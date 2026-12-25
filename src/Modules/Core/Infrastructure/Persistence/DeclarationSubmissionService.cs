@@ -67,6 +67,8 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
     // Dlaczego nie można teraz zlecić wysyłki (null — można).
     private async Task<string?> Blocking(Declaration row, string environment, CancellationToken ct)
     {
+        if (EuSummaryForms.IsKnown(row.FormCode))
+            return $"{row.FormCode} nie przechodzi przez bramkę JPK. Wyślij plik na stronie Ministerstwa Finansów, a potem wpisz numer referencyjny i dołącz UPO.";
         if (row.FileSha256 is null || row.FileStoreYear is null) return "Ta deklaracja nie ma pliku w bazie plików — nie ma czego wysłać.";
         if (await db.DeclarationSubmissions.AnyAsync(x => x.DeclarationId == row.Id &&
                 (x.Status == DeclarationSubmissionStatus.ToSign || x.Status == DeclarationSubmissionStatus.Ready || x.Status == DeclarationSubmissionStatus.Sending), ct))

@@ -36,13 +36,14 @@ public static partial class JpkDeclarationReader
         }
         catch (XmlException error) { return new(null, [$"Plik nie jest poprawnym XML (wiersz {error.LineNumber}): {error.Message}"]); }
         var root = document.Root;
-        if (root?.Name.LocalName != "JPK") return new(null, ["To nie jest plik JPK: brak elementu głównego JPK."]);
+        if (root?.Name.LocalName == "Deklaracja") return EuSummaryFile.ReadInfo(document); // ADR-096: VAT-UE i VAT-UEK
+        if (root?.Name.LocalName != "JPK") return new(null, ["To nie jest plik JPK ani VAT-UE: brak elementu głównego JPK albo Deklaracja."]);
         var header = Child(root, "Naglowek");
         var form = header is null ? null : Child(header, "KodFormularza");
         var system = form?.Attribute("kodSystemowy")?.Value.Trim();
         var known = SystemCode().Match(system ?? "") is { Success: true } match ? (Kind: match.Groups[1].Value, Variant: match.Groups[2].Value) : default;
         if (known.Kind is null || (!anyForm && !JpkV7Forms.IsKnown(known.Kind) && !JpkLedgerKinds.All.Contains(known.Kind)))
-            return new(null, ["Obsługiwane są tylko pliki JPK_V7M, JPK_V7K, JPK_PKPIR, JPK_EWP i JPK_ST."]);
+            return new(null, ["Obsługiwane są tylko pliki JPK_V7M, JPK_V7K, JPK_PKPIR, JPK_EWP, JPK_ST, VAT-UE i VAT-UEK."]);
         var code = known.Kind;
         if (!JpkV7Forms.IsKnown(code) && Text(header!, "DataOd") is not null) return Ledger(root, header!, code, known.Variant);
         var year = Int(Text(header!, "Rok")); var month = Int(Text(header!, "Miesiac"));

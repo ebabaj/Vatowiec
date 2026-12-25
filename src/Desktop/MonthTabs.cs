@@ -23,6 +23,10 @@ public sealed class MonthTabs : StackPanel
     public static readonly StyledProperty<string> CountLabelProperty = AvaloniaProperty.Register<MonthTabs, string>(nameof(CountLabel), "do uzupełnienia");
     public string CountLabel { get => GetValue(CountLabelProperty); set => SetValue(CountLabelProperty, value); }
 
+    // Ekran jednego miesiąca (np. VAT-UE) — bez „Zakres…”.
+    public static readonly StyledProperty<bool> SingleMonthProperty = AvaloniaProperty.Register<MonthTabs, bool>(nameof(SingleMonth));
+    public bool SingleMonth { get => GetValue(SingleMonthProperty); set => SetValue(SingleMonthProperty, value); }
+
     private readonly Button previous = Tab("‹", "Poprzedni rok"), next = Tab("›", "Następny rok"), range = Tab("Zakres…", "Zakres miesięcy (od – do)");
     private readonly TextBlock year = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = Avalonia.Media.FontWeight.Bold, Margin = new Thickness(4, 0) };
     private readonly Button[] months = new Button[12];
@@ -85,6 +89,7 @@ public sealed class MonthTabs : StackPanel
     {
         base.OnPropertyChanged(change);
         if (change.Property == CountsProperty || change.Property == CountLabelProperty) Show();
+        if (change.Property == SingleMonthProperty) range.IsVisible = !SingleMonth;
         if (change.Property != AutomationPrefixProperty) return;
         var prefix = AutomationPrefix;
         AutomationProperties.SetAutomationId(previous, prefix + "PeriodPrevious");

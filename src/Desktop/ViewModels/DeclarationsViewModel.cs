@@ -14,7 +14,8 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
         "DocumentNumber" => Item.DocumentNumber,
         "FormCode" => Item.FormCode,
         "Period" => PeriodText,
-        "Purpose" => Item.Purpose is null ? null : JpkLedgerText.Purpose(Item.Purpose),
+        // VAT-UEK ma w pliku cel „1” jak VAT-UE, a jest korektą.
+        "Purpose" => Item.FormCode == EuSummaryForms.Correction ? VatRegisterText.Purpose(2) : Item.Purpose is null ? null : JpkLedgerText.Purpose(Item.Purpose),
         "PeriodFrom" => Item.PeriodFrom,
         "PeriodTo" => Item.PeriodTo,
         "IsOnDemand" => Item.IsOnDemand,
@@ -48,6 +49,8 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
     };
 
     // ADR-088/089: wszystkie pliki oprócz JPK_V7 mają okres „od–do”, JPK_V7 — miesiąc.
+    // ADR-096: VAT-UE i VAT-UEK wysyła się poza programem, przez inną bramkę niż JPK.
+    public bool IsEuSummary => EuSummaryForms.IsKnown(Item.FormCode);
     public bool IsLedger => Item.FormCode is not ("JPK_V7M" or "JPK_V7K");
     public string? PeriodText => Item is { PeriodFrom: { } from, PeriodTo: { } to } && IsLedger
         ? from is { Month: 1, Day: 1 } && to is { Month: 12, Day: 31 } ? $"{to.Year}" : $"{from:dd.MM}–{to:dd.MM.yyyy}"
@@ -55,7 +58,7 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
 
     // ADR-074: kod i opis z bramki JPK; bez kodu — informacja, że program sprawdzi sam.
     public string? Gateway => Item.GatewayStatusCode is { } code ? $"{code} — {Item.GatewayStatusText}"
-        : Item.ReferenceNumber is not null && Item.UpoFileName is null ? "czeka na sprawdzenie" : null;
+        : Item.ReferenceNumber is not null && Item.UpoFileName is null && !IsEuSummary ? "czeka na sprawdzenie" : null;
 
     public string? Upo => (Item.UpoFileName, Item.UpoPdfFileName) switch
     {
@@ -115,10 +118,10 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     public bool CanOpenFile => selected?.Item.FileName is not null || selected?.Item.FileAvailable == true;
     public bool CanOpenUpo => selected?.Item.UpoPdfFileName is not null || selected?.Item.UpoFileName is not null;
     // ADR-076: wysyłka do bramki MF — deklaracja z plikiem w bazie plików; prawo i blokady sprawdza serwer (panel je pokazuje).
-    public bool CanOpenSubmission => selected?.Item.FileAvailable == true;
+    public bool CanOpenSubmission => selected is { IsEuSummary: false, Item.FileAvailable: true };
     public DeclarationSubmissionViewModel? Submission => submission;
     public bool HasSubmission => submission is not null;
-    public string Folder => ReportFolders.Jpk(companyName);
+    public string Folder => ReportFolders.For(companyName, selected?.Item.FormCode);
     // ADR-079 §10: pod tabelą tylko stan pustej listy; liczba wierszy — na pasku stanu okna.
     public string Status => all.Length == 0 ? "Brak deklaracji." : "";
     public string CountText => TableCounts.Text("Deklaracje", TableCounts.Local(rows.Length, all.Length), rows.Length, false);
@@ -211,7 +214,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         if (kind == DeclarationFileKinds.Xml && LocalXml(row.Item) is { } own) return own;
         var (path, sha) = kind switch
         {
-            DeclarationFileKinds.Xml => (Path.Combine(Folder, DeclarationFileNames.Safe(row.Item.FileName, DeclarationFileNames.Xml, $"{row.Item.Id}")), row.Item.FileSha256),
+            DeclarationFileKinds.Xml => (Path.Combine(FolderOf(row.Item), DeclarationFileNames.Safe(row.Item.FileName, DeclarationFileNames.Xml, $"{row.Item.Id}")), row.Item.FileSha256),
             DeclarationFileKinds.UpoPdf => (UpoPath(row.Item, true), row.Item.UpoPdfSha256),
             _ => (UpoPath(row.Item, false), row.Item.UpoSha256)
         };
@@ -252,7 +255,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         });
     }
 
-    public void OpenFolder() => Shell(ReportFolders.EnsureJpk(companyName));
+    public void OpenFolder() => Shell(ReportFolders.EnsureFor(companyName, selected?.Item.FormCode));
 
     public Task OpenSubmission()
     {
@@ -282,7 +285,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     // Plik spoza katalogu, o innej treści i każdy HTML obok XML zostaje. Kopia w bazie plików na serwerze jest niezmienna (ADR-073).
     public static LocalFilesRemoval RemoveLocalFiles(DeclarationResponse item, string companyName)
     {
-        var folder = Path.GetFullPath(ReportFolders.Jpk(companyName)).TrimEnd('\\');
+        var folder = Path.GetFullPath(ReportFolders.For(companyName, item.FormCode)).TrimEnd('\\');
         var xml = Path.GetFullPath(item.FilePath ?? Path.Combine(folder, item.FileName ?? ""));
         if (item.FileSha256 is not { } sha) return new([], null);
         var own = string.Equals(Path.GetDirectoryName(xml)?.TrimEnd('\\'), folder, StringComparison.OrdinalIgnoreCase)
@@ -333,8 +336,9 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     // Plik spoza katalogu raportów trafia do Raporty\JPK (bez nadpisywania innego pliku o tej samej nazwie).
     private async Task<string> Place(string fileName, byte[] content, string? sourcePath)
     {
-        var folder = ReportFolders.EnsureJpk(companyName);
-        if (sourcePath is not null && DeclarationFileNames.IsXmlPath(sourcePath) && InFolder(sourcePath)) return Path.GetFullPath(sourcePath);
+        var form = IsEuSummaryFile(content) ? EuSummaryForms.Summary : null;
+        var folder = ReportFolders.EnsureFor(companyName, form);
+        if (sourcePath is not null && DeclarationFileNames.IsXmlPath(sourcePath) && InFolder(sourcePath, form)) return Path.GetFullPath(sourcePath);
         return await GeneratedJpk.SaveBeside(Path.Combine(folder, DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "deklaracja")), content);
     }
 
@@ -344,13 +348,26 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     {
         var extension = pdf ? DeclarationFileNames.Pdf : DeclarationFileNames.Xml;
         var baseName = Path.GetFileNameWithoutExtension(DeclarationFileNames.Safe(item.FilePath ?? item.FileName, DeclarationFileNames.Xml, $"deklaracja_{item.Id}"));
-        var directory = LocalXml(item) is { } xml ? Path.GetDirectoryName(xml)! : Folder;
+        var directory = LocalXml(item) is { } xml ? Path.GetDirectoryName(xml)! : FolderOf(item);
         return Path.Combine(directory, (pdf ? item.UpoPdfFileName : item.UpoFileName) is { } name
             ? DeclarationFileNames.Safe(name, extension, baseName + "_UPO") : baseName + "_UPO" + extension);
     }
 
-    private bool InFolder(string path) => string.Equals(Path.GetDirectoryName(Path.GetFullPath(path))?.TrimEnd('\\'),
-        Path.GetFullPath(Folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+    // Informacja VAT-UE ma korzeń „Deklaracja”, pliki JPK — „JPK”. Treść sprawdza serwer; tu chodzi tylko o katalog.
+    private static bool IsEuSummaryFile(byte[] content)
+    {
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(new MemoryStream(content), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+            return reader.MoveToContent() == System.Xml.XmlNodeType.Element && reader.LocalName == "Deklaracja";
+        }
+        catch (System.Xml.XmlException) { return false; }
+    }
+
+    private string FolderOf(DeclarationResponse item) => ReportFolders.For(companyName, item.FormCode);
+
+    private bool InFolder(string path, string? form) => string.Equals(Path.GetDirectoryName(Path.GetFullPath(path))?.TrimEnd('\\'),
+        Path.GetFullPath(ReportFolders.For(companyName, form)).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
     // Plik ze ścieżki deklaracji: z katalogu Raporty\JPK, a z innego miejsca tylko na dysku tego komputera, zawsze o treści
     // deklaracji (SHA-256). Ścieżki sieciowej spoza katalogu raportów program nawet nie sprawdza.
@@ -359,7 +376,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         if (item.FilePath is not { } path || !DeclarationFileNames.IsXmlPath(path)) return null;
         try
         {
-            if (InFolder(path)) return GeneratedJpk.Existing(path, item.FileSha256);
+            if (InFolder(path, item.FormCode)) return GeneratedJpk.Existing(path, item.FileSha256);
             return DeclarationFileNames.IsLocal(path) && item.FileSha256 is { } sha && GeneratedJpk.Existing(path, sha) == path ? path : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
@@ -372,6 +389,11 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     private static void Shell(string path)
     {
         if (!Directory.Exists(path) && Path.GetExtension(path).ToLowerInvariant() is not (".xml" or ".html" or ".pdf")) return;
+        Launch(path);
+    }
+
+    internal static void Launch(string path)
+    {
         if (LauncherForTests.Value is { } launch) { launch(path); return; }
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception) { }

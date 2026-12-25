@@ -16,7 +16,7 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
     // Próbny plik (ADR-089 §3): szkic definicji zamiast obowiązującej.
     private readonly JpkBookEntry? _trial;
     public JpkVatFileService(CompanyDbContext db, CompanyFileStorage files, TimeProvider clock, JpkDefinitionBook definitions, JpkBookEntry trial) : this(db, files, clock, definitions) => _trial = trial;
-    private static readonly string[] Submitted = [DeclarationStatus.Sent, DeclarationStatus.Processing, DeclarationStatus.Accepted];
+    internal static readonly string[] Submitted = [DeclarationStatus.Sent, DeclarationStatus.Processing, DeclarationStatus.Accepted];
 
     private sealed record Context(string? Form, int Period, int[] FileMonths, int[] DeclarationMonths, bool DeclarationAllowed, string? TaxOfficeCode,
         bool MergeParts, JpkV7Subject Subject, IReadOnlyList<JpkV7Entry> Entries, byte Purpose, Declaration? Corrects, int Unsent,
@@ -46,7 +46,7 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         var loadMonths = Enumerable.Range(first, period - first + 1).ToArray();
 
         var subject = await JpkSubjectReader.Read(db, TablePeriods.Next(period).AddDays(-1), ct);
-        var entries = await Entries(loadMonths, ct);
+        var entries = await Entries(db, loadMonths, ct);
         var sameForm = form is null ? [] : await db.Declarations.AsNoTracking().Where(x => x.FormCode == form && x.Period == period).ToListAsync(ct);
         var corrects = sameForm.Where(x => Submitted.Contains(x.Status)).OrderByDescending(x => x.Id).FirstOrDefault();
         var unsent = sameForm.Count(x => x.Status == DeclarationStatus.Created);
@@ -54,8 +54,8 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
             corrects is null ? (byte)1 : (byte)2, corrects, unsent, errors);
     }
 
-    // Wiersze ewidencji miesięcy (ExportToJpk = 1) z numerem dokumentu i kontrahentem na dzień wystawienia (ADR-075 §5).
-    private async Task<IReadOnlyList<JpkV7Entry>> Entries(int[] months, CancellationToken ct)
+    // Wiersze ewidencji miesięcy (ExportToJpk = 1) z numerem dokumentu i kontrahentem na dzień wystawienia (ADR-075 §5). Wspólne z VAT-UE (ADR-096).
+    internal static async Task<IReadOnlyList<JpkV7Entry>> Entries(CompanyDbContext db, int[] months, CancellationToken ct)
     {
         var selected = db.VatRegisterEntries.AsNoTracking().Where(e => months.Contains(e.Period) && e.ExportToJpk);
         var rows = await (
@@ -108,7 +108,7 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
     // ADR-089: wiersze ewidencji kolejnych miesięcy dla pliku JPK innego niż JPK_V7 — z tą samą kolejnością i oznaczeniami.
     internal async Task<(JpkV7RowsResult Sales, JpkV7RowsResult Purchases)> Rows(int first, int last, CancellationToken ct)
     {
-        var entries = await Entries([.. Enumerable.Range(first, last - first + 1)], ct);
+        var entries = await Entries(db, [.. Enumerable.Range(first, last - first + 1)], ct);
         var merge = await db.CompanyProfiles.AsNoTracking().Select(x => x.JpkMergeEntryParts).SingleAsync(ct);
         return (JpkV7Rows.Build(entries.Where(x => x.Register == VatRegisterKind.Sale), merge), JpkV7Rows.Build(entries.Where(x => x.Register == VatRegisterKind.Purchase), merge));
     }

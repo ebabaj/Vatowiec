@@ -1,0 +1,106 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.EuSummaryView" x:DataType="vm:MainViewModel">
+  <!-- ADR-096 §3, ADR-092: RAPORTY → „VAT-UE” — wiersze kontrahentów miesiąca, pod nimi dokumenty zaznaczonego kontrahenta albo uwagi
+       i porównanie z JPK_VAT, miesiące na dole, operacje w kolumnie po prawej. -->
+  <desktop:WorkScreen DataContext="{Binding EuSummary}" x:DataType="vm:EuSummaryViewModel" Title="Informacja podsumowująca VAT-UE" AutomationProperties.AutomationId="EuSummaryScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <StackPanel Spacing="2">
+        <SelectableTextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="EuSummaryHeader"
+                             ToolTip.Tip="Informację składa się za każdy miesiąc z transakcjami, do 25. dnia następnego miesiąca. Kwoty pochodzą z ewidencji VAT. Części F (magazyn call-off stock) program nie obsługuje."/>
+        <CheckBox IsChecked="{Binding InstructionsAccepted, Mode=TwoWay}" IsVisible="{Binding NeedsInstructions}" AutomationProperties.AutomationId="EuSummaryInstructions"
+                  AutomationProperties.Name="Znam pouczenie">
+          <TextBlock TextWrapping="Wrap" Text="Znam pouczenie: za podanie nieprawdy lub zatajenie prawdy grozi odpowiedzialność przewidziana w Kodeksie karnym skarbowym."/>
+        </CheckBox>
+      </StackPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Strip>
+      <desktop:MonthTabs DataContext="{Binding Period}" AutomationPrefix="EuSummary" SingleMonth="True"/>
+    </desktop:WorkScreen.Strip>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding FooterText}" TextWrapping="Wrap" IsVisible="{Binding FooterText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             AutomationProperties.AutomationId="EuSummaryFooter"/>
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding ResultText}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding ResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             AutomationProperties.AutomationId="EuSummaryResult"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryDetailsShare, Mode=TwoWay}">
+      <desktop:ConfigurableTable Name="EuSummaryTable" TableId="EuSummary"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummarySort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="EuSummaryColumns" SettingsLabel="Konfiguracja kolumn informacji VAT-UE">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="EuSummaryRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:EuSummaryTableRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryColumns}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <Border Grid.Row="2" Classes="surfaceCard" AutomationProperties.AutomationId="EuSummaryDetails">
+        <DockPanel>
+          <WrapPanel DockPanel.Dock="Top" Margin="8,4">
+            <TabStrip ItemsSource="{Binding TabChoices}" SelectedItem="{Binding Tab, Mode=TwoWay}" Margin="0,0,16,0" AutomationProperties.AutomationId="EuSummaryTabs">
+              <TabStrip.Styles>
+                <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>
+              </TabStrip.Styles>
+            </TabStrip>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowsReason}">
+              <TextBlock Text="Powód niewykazania" Classes="cardLabel" VerticalAlignment="Center"/>
+              <TextBox Text="{Binding Reason, Mode=TwoWay}" Width="320" MaxLength="500" AutomationProperties.AutomationId="EuSummaryReason" AutomationProperties.Name="Powód niewykazania"
+                       ToolTip.Tip="Dla „Nie wykazuj” przy zaznaczonych dokumentach. Powód można też wpisać wprost w komórce dokumentu."/>
+            </StackPanel>
+          </WrapPanel>
+          <Panel>
+            <DockPanel IsVisible="{Binding ShowsDocuments}">
+              <TextBlock DockPanel.Dock="Top" Classes="cardHint" Margin="12,4" TextWrapping="Wrap" Text="{Binding DocumentsStatus}"
+                         IsVisible="{Binding DocumentsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="EuSummaryDocumentsStatus"/>
+              <desktop:ConfigurableTable Name="EuSummaryDocumentTable" TableId="EuSummaryDocuments"
+                                         Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryDocumentColumns}"
+                                         View="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryDocumentTable}"
+                                         Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryDocumentSort}"
+                                         Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryDocumentFilters}"
+                                         Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                         SettingsId="EuSummaryDocumentColumns" SettingsLabel="Konfiguracja kolumn dokumentów informacji VAT-UE">
+                <ListBox ItemsSource="{Binding Documents}" desktop:RowSelection.Rows="{Binding Marked, Mode=TwoWay}" desktop:RowSelection.IsMany="True" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                         AutomationProperties.AutomationId="EuSummaryDocumentRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EuSummaryDocumentRow">
+                      <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummaryDocumentColumns}"
+                                          CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummary.CellStates}"
+                                          EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).EuSummary.EditableColumns, FallbackValue={x:Null}}"/>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </desktop:ConfigurableTable>
+            </DockPanel>
+            <ScrollViewer IsVisible="{Binding ShowsRemarks}" AutomationProperties.AutomationId="EuSummaryRemarks">
+              <StackPanel Spacing="4" Margin="12,4">
+                <TextBlock Text="Do poprawy" Classes="cardSection" IsVisible="{Binding HasErrors}"/>
+                <ItemsControl ItemsSource="{Binding Errors}">
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" Classes="cardError" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Do sprawdzenia" Classes="cardSection" IsVisible="{Binding HasWarnings}"/>
+                <ItemsControl ItemsSource="{Binding Warnings}">
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" Foreground="{x:Static vm:MessageTones.WarningBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Porównanie z JPK_VAT" Classes="cardSection" IsVisible="{Binding HasComparison}"/>
+                <ItemsControl ItemsSource="{Binding Comparison}" AutomationProperties.AutomationId="EuSummaryComparison">
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:EuSummaryLine"><SelectableTextBlock Text="{Binding Text}" ToolTip.Tip="{Binding Hint}" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </desktop:ListDetailsGrid>
+  </desktop:WorkScreen>
+</UserControl>

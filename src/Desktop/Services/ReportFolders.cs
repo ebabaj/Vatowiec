@@ -1,3 +1,5 @@
+using Vatowiec.SharedContracts;
+
 namespace Vatowiec.Desktop.Services;
 
 /// <summary>
@@ -11,6 +13,7 @@ public static class ReportFolders
 
     public const string ReportsFolderName = "Raporty";
     public const string JpkFolderName = "JPK";
+    public const string EuSummaryFolderName = "VAT-UE";
     public const string JpkPreviewsFolderName = "Podglądy";
 
     public static string DocumentsRoot => DocumentsRootForTests.Value
@@ -29,6 +32,12 @@ public static class ReportFolders
 
     public static string Jpk(string companyName) => Path.Combine(Reports(companyName), JpkFolderName);
 
+    /// <summary>Pliki VAT-UE i VAT-UEK (ADR-096).</summary>
+    public static string EuSummary(string companyName) => Path.Combine(Reports(companyName), EuSummaryFolderName);
+
+    /// <summary>Katalog plików deklaracji o podanym formularzu: VAT-UE i VAT-UEK osobno, pozostałe w JPK.</summary>
+    public static string For(string companyName, string? formCode) => EuSummaryForms.IsKnown(formCode) ? EuSummary(companyName) : Jpk(companyName);
+
     /// <summary>Podglądy HTML deklaracji i UPO — katalog, w którym program sam nadpisuje i usuwa pliki.</summary>
     public static string JpkPreviews(string companyName) => Path.Combine(Jpk(companyName), JpkPreviewsFolderName);
 
@@ -36,5 +45,7 @@ public static class ReportFolders
     public static string EnsureReports(string companyName) => Directory.CreateDirectory(Reports(companyName)).FullName;
 
     /// <summary>Tworzy (gdy trzeba) i zwraca katalog plików JPK firmy.</summary>
-    public static string EnsureJpk(string companyName) => Directory.CreateDirectory(Jpk(companyName)).FullName;
+    public static string EnsureJpk(string companyName) => EnsureFor(companyName, null);
+
+    public static string EnsureFor(string companyName, string? formCode) => Directory.CreateDirectory(For(companyName, formCode)).FullName;
 }

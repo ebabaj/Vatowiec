@@ -732,7 +732,7 @@ i terminy ryczałtu, skali i podatku liniowego są w zestawach reguł z formuła
 | VAT-006 | Korekty JPK/deklaracji, powiązanie ze złożoną wersją i przyczyną | P1 |
 | VAT-007 | `JPK_PKPIR(3)`, `JPK_EWP(4)`, `JPK_ST(1)` tam, gdzie dotyczą podatnika i okresu — wdrożone, także na żądanie urzędu (ADR-088); definiowanie nowych plików JPK i pól własnych przez administratora — wdrożone (ADR-089, [instrukcja](docs/definicje-plikow-jpk.md)) | P1 |
 | VAT-008 | Rejestr wysyłek, identyfikatory, statusy, UPO, pobieranie i archiwizacja | P1 |
-| VAT-009 | VAT-UE i korekty VAT-UEK — propozycja [ADR-096](docs/adr/ADR-096-informacja-podsumowujaca-vat-ue.md) | P1* |
+| VAT-009 | VAT-UE i korekty VAT-UEK — wdrożone, wysyłka pliku poza programem: [ADR-096](docs/adr/ADR-096-informacja-podsumowujaca-vat-ue.md), [instrukcja](docs/vat-ue.md) | P1* |
 | VAT-010 | Inne formularze, np. VAT-8, VAT-9M i dokumenty na żądanie | P2 |
 | VAT-011 | JPK_FA / inne struktury na żądanie, jeśli właściwe | P2 |
 

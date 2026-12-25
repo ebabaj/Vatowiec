@@ -46,6 +46,8 @@ public sealed partial class MainViewModel
         KpirInventoryEditor.ItemsTableId => KpirInventoryItemColumns,
         RevenueViewModel.TableId => RevenueColumns,
         RevenueViewModel.PendingTableId => RevenuePendingColumns,
+        EuSummaryViewModel.TableId => EuSummaryColumns,
+        EuSummaryViewModel.DocumentsTableId => EuSummaryDocumentColumns,
         VatRegistersViewModel.PendingTableId => VatPendingColumns,
         VatRegistersViewModel.BadDebtTableId => VatBadDebtColumns,
         DocumentLinesTableId => DocumentLineColumns,
@@ -75,6 +77,8 @@ public sealed partial class MainViewModel
         KpirViewModel.InventoriesTableId or KpirInventoryEditor.ItemsTableId => kpir?.ArrangeInventories() ?? Task.CompletedTask,
         RevenueViewModel.TableId => revenue?.Arrange() ?? Task.CompletedTask,
         RevenueViewModel.PendingTableId => revenue?.ArrangePending() ?? Task.CompletedTask,
+        EuSummaryViewModel.TableId => euSummary?.Arrange() ?? Task.CompletedTask,
+        EuSummaryViewModel.DocumentsTableId => euSummary?.ArrangeDocuments() ?? Task.CompletedTask,
         VatRegistersViewModel.PendingTableId => vatRegisters?.ArrangePending() ?? Task.CompletedTask,
         VatRegistersViewModel.BadDebtTableId => vatRegisters?.ArrangeBadDebts() ?? Task.CompletedTask,
         DocumentLinesTableId => ArrangeDocumentLines(),
@@ -100,7 +104,8 @@ public sealed partial class MainViewModel
             nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters),
             nameof(DetailFilters), nameof(CardHistorySort), nameof(CardHistoryFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters), nameof(DocumentLineSort), nameof(DocumentLineFilters), nameof(DocumentSummarySort), nameof(DocumentSummaryFilters), nameof(VatSupplierSort), nameof(VatSupplierFilters), nameof(IncomeTaxSort), nameof(IncomeTaxFilters),
             nameof(RevenueSort), nameof(RevenueFilters), nameof(RevenuePendingSort), nameof(RevenuePendingFilters), nameof(LumpSumSort), nameof(LumpSumFilters), nameof(TaxRuleSort), nameof(TaxRuleFilters), nameof(AssetSort), nameof(AssetFilters), nameof(JpkLedgerSort), nameof(JpkLedgerFilters),
-            nameof(LegacyImportSort), nameof(LegacyImportFilters), nameof(JpkDefinitionSort), nameof(JpkDefinitionFilters) })
+            nameof(LegacyImportSort), nameof(LegacyImportFilters), nameof(JpkDefinitionSort), nameof(JpkDefinitionFilters),
+            nameof(EuSummarySort), nameof(EuSummaryFilters), nameof(EuSummaryDocumentSort), nameof(EuSummaryDocumentFilters) })
             Changed(name);
     }
 
@@ -166,6 +171,8 @@ public sealed partial class MainViewModel
             _ when legacyImport != null && tableId == legacyImport.TableId => legacyImport.ColumnValues(columnId, search, others),
             _ when assets != null && tableId == assets.TableId => assets.ColumnValues(columnId, search, others),
             _ when lumpSum != null && tableId == lumpSum.TableId => lumpSum.ColumnValues(columnId, search, others),
+            EuSummaryViewModel.TableId when euSummary != null => euSummary.ColumnValues(columnId, search, others),
+            EuSummaryViewModel.DocumentsTableId when euSummary != null => euSummary.DocumentColumnValues(columnId, search, others),
             VatRegistersViewModel.PendingTableId when vatRegisters != null => vatRegisters.PendingColumnValues(columnId, search, others),
             VatRegistersViewModel.BadDebtTableId when vatRegisters != null => vatRegisters.BadDebtColumnValues(columnId, search, others),
             DocumentLinesTableId when documents?.Editor is { } lines => lines.LineColumnValues(columnId, search, others),

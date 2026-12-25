@@ -64,7 +64,7 @@ public sealed class SideMenuUiTests
         // Wszystkie pozycje dawnego menu górnego są w menu po lewej; otwarty ekran jest wyróżniony.
         string[] ids = [.. menu.Groups.OfType<SideMenuGroup>().SelectMany(x => x.Entries.OfType<Button>()).Select(x => AutomationProperties.GetAutomationId(x)!)];
         Assert.Equal(["MenuContractors", "MenuProducts", "MenuDocuments", "MenuKsef", "MenuVatRegisters", "MenuKpir", "MenuRevenue", "MenuAssets", "MenuIncomeTax", "MenuLumpSum", "MenuSocialContributions",
-            "MenuDeclarations", "MenuJpkV7", "MenuJpkLedger", "MenuReportsFolder", "MenuVatImport", "MenuFakturaXl", "MenuLegacyImport", "MenuLegacyContractors", "MenuLegacyProducts", "MenuCurrencies", "MenuRates", "MenuDocumentDictionaries",
+            "MenuDeclarations", "MenuJpkV7", "MenuEuSummary", "MenuJpkLedger", "MenuReportsFolder", "MenuVatImport", "MenuFakturaXl", "MenuLegacyImport", "MenuLegacyContractors", "MenuLegacyProducts", "MenuCurrencies", "MenuRates", "MenuDocumentDictionaries",
             "CompanySettings", "CompanyBackups", "ChangeCompany", "MenuReportBug", "MenuAbout", "MenuLicenses", "OwnPassword", "ForgetLoginSignedIn", "InstallationSettings", "LogoutWorkspace"], ids);
         Assert.True(menu.IsPinned); Assert.Equal(WorkScreenMetrics.MenuWidth, menu.Bounds.Width);
         Assert.Contains("current", Part<Button>("MenuDocuments").Classes);

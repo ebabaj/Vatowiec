@@ -206,3 +206,16 @@ public sealed class AuthorizationIncome : ITrackedEntity
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 }
+
+// ADR-096 §3 pkt 2: decyzja użytkownika przy dokumencie — czy wykazać go w danej części informacji VAT-UE (Part: Supply, Acquisition, Service).
+public sealed class EuSummaryDecisionRow : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public int DocumentId { get; set; }
+    public string Part { get; set; } = "";
+    public bool IsIncluded { get; set; }
+    public string? Reason { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}

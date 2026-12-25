@@ -42,7 +42,7 @@ public sealed class BugReportPlaceTests
             .. TaxRulesViewModel.Sections.Concat(JpkDefinitionsViewModel.Lists).Concat(JpkDefinitionsViewModel.Sections).Select(x => x.Label),
             LegacyImportViewModel.FindingsTab, LegacyImportViewModel.YearsTab, LegacyImportViewModel.FilesTab, LegacyImportViewModel.MappingsTab, LegacyImportViewModel.ContractorsTab, LegacyImportViewModel.ProductsTab,
             LegacyImportViewModel.DocumentsTab, LegacyImportViewModel.VatCheckTab, LegacyImportViewModel.LedgerTab, LegacyImportViewModel.TaxCheckTab, LegacyImportViewModel.AssetsTab,
-            LegacyImportViewModel.ClosingTab, JpkLedgerViewModel.RemarksTab, JpkLedgerViewModel.ChangesTab,
+            LegacyImportViewModel.ClosingTab, JpkLedgerViewModel.RemarksTab, JpkLedgerViewModel.ChangesTab, .. EuSummaryViewModel.Tabs,
             .. new[] { "DocumentsView.axaml", "DocumentDetailsView.axaml", "PrintTemplatesView.axaml", "MainWindow.axaml" }
                 .SelectMany(x => Regex.Matches(File.ReadAllText(Path.Combine(Desktop(), x)), "<TabItem Header=\"([^\"]+)\"").Select(m => m.Groups[1].Value))
         ];

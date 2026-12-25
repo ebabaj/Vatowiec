@@ -117,6 +117,7 @@ public sealed partial class MainViewModel
             "KsefInvoices" => Ksef is { } k ? (k.Period.Value.From, k.Period.Value.To) : null,
             KpirViewModel.TableId => kpir is { } b ? (b.Period.From, b.Period.To) : null,
             RevenueViewModel.TableId => revenue is { } r ? (r.Period.From, r.Period.To) : null,
+            EuSummaryViewModel.TableId or EuSummaryViewModel.DocumentsTableId => euSummary is { } e ? (e.Period.From, e.Period.To) : null,
             _ when IsVatEntryTable(tableId) => vatRegisters is { } v ? (v.Period.Value.From, v.Period.Value.To) : null,
             _ => null
         };

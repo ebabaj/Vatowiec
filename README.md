@@ -20,6 +20,7 @@ Działa na Twoim komputerze z Windows, a dane zostają u Ciebie.</p>
 - **Dokumenty i KSeF.** Pobiera faktury sprzedaży i zakupu z KSeF i z FakturaXL. Kategorię i rejestr VAT wybierasz wprost w tabeli,
   także dla wielu faktur naraz, a program od razu wpisuje je do ewidencji.
 - **VAT i JPK.** Rejestry VAT, korekty, marża, ulga na złe długi, plik JPK_V7M lub JPK_V7K, wysyłka do Ministerstwa Finansów i odbiór UPO.
+  Informacja VAT-UE i jej korekta z ewidencji VAT.
 - **Podatek dochodowy.** Księga przychodów i rozchodów, ryczałt, najem prywatny, zaliczki według skali i liniowe, także dla wspólników spółki cywilnej.
 - **Środki trwałe.** Karty, amortyzacja i wyposażenie.
 - **Kontrahenci.** Sprawdzanie w wykazie podatników VAT, VIES i GUS, numery rachunków, historia nazw i adresów.
@@ -67,6 +68,7 @@ Możesz też napisać w [Issues](https://github.com/ebabaj/Vatowiec/issues).
 - wystawiania faktur i wysyłania ich do KSeF — program je tylko pobiera,
 - gotowych zeznań rocznych (dla PIT-28 jest zestawienie roczne),
 - rocznej korekty proporcji VAT i korekt po zmianie przeznaczenia,
+- wysyłki VAT-UE wprost z programu — plik wysyłasz na stronie ministerstwa,
 - podpisu kartą wprost w programie — plik podpisujesz na gov.pl albo w programie dostawcy podpisu,
 - instalatora serwera dla kilku stanowisk,
 - rozrachunków, magazynu, kadr i płac.
@@ -80,6 +82,7 @@ gdy sprawdza kontrahentów, gdy wysyła i odbiera deklaracje oraz gdy sam wyśle
 
 - **Instrukcje:** [import ze starego VATowca](docs/import-ze-starego-vatowca.md) · [środki trwałe](docs/srodki-trwale.md) ·
   [reguły podatkowe](docs/reguly-podatkowe.md) · [wydruki](docs/wydruki.md) · [pliki JPK księgi, ryczałtu i środków trwałych](docs/pliki-jpk-ksiega-ryczalt-srodki.md) ·
+  [VAT-UE](docs/vat-ue.md) ·
   [kopie zapasowe](docs/company-backups.md)
 - **Zmiany:** [rejestr zmian](CHANGELOG.md) · [szczegółowa historia prac](docs/historia-prac.md)
 - **Dla programistów:** [budowanie i uruchamianie](docs/dla-programistow.md) · [zasady współpracy](CONTRIBUTING.md) · [specyfikacja](SPECYFIKACJA.md) ·

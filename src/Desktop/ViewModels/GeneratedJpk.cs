@@ -22,10 +22,10 @@ public static class GeneratedJpk
         }
     }
 
-    public static async Task<string> Save(string companyName, string fileName, string contentBase64)
+    public static async Task<string> Save(string companyName, string fileName, string contentBase64, string? formCode = null)
     {
         var content = Convert.FromBase64String(contentBase64);
-        return await SaveBeside(Path.Combine(ReportFolders.EnsureJpk(companyName), DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "JPK")), content);
+        return await SaveBeside(Path.Combine(ReportFolders.EnsureFor(companyName, formCode), DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "JPK")), content);
     }
 
     // Plik o tej nazwie i innej treści (np. dwóch firm o takiej samej nazwie albo zmieniony przez użytkownika) zostaje: nowy dostaje

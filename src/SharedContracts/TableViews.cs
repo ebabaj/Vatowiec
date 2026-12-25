@@ -188,6 +188,28 @@ public static class TableCatalog
         new("Change", "Zmiana", "Text", 0, true, Width: 110, Hint: "Wiersz dodany, usunięty albo zmieniony w stosunku do złożonego pliku."),
         new("Text", "Wiersz", "Text", 1, true, CanHide: false, Width: 900)]);
 
+    // ADR-096: RAPORTY → VAT-UE: pozycje kontrahentów i dokumenty zaznaczonej pozycji (listy w pamięci).
+    public static readonly TableDefinition EuSummary = new("EuSummary", "ViewDocuments", [
+        new("Part", "Część", "Text", 0, true, CanHide: false, Width: 170, Hint: "Część formularza VAT-UE: dostawy, nabycia albo usługi."),
+        new("CountryCode", "Kraj", "Text", 1, true, Width: 80),
+        new("Number", "Numer VAT UE", "Text", 2, true, Width: 135),
+        new("Name", "Kontrahent", "Text", 3, true, Width: 210),
+        new("IsTriangular", "Trójstronna", "Boolean", 4, true, Format: "YesNo", Width: 130, Hint: "Transakcja trójstronna, w której firma jest drugim podatnikiem w kolejności."),
+        new("Filed", "Było (zł)", "Integer", 5, true, Format: "N0", Width: 100, Hint: "Kwota ze złożonej informacji i jej korekt."),
+        new("Amount", "Jest (zł)", "Integer", 6, true, Format: "N0", Width: 100, Hint: "Kwota do informacji w pełnych złotych, z ewidencji VAT."),
+        new("Exact", "Kwota dokładna", "Decimal", 9, true, Format: "N2", Width: 150, Hint: "Suma dokumentów co do grosza, przed zaokrągleniem."),
+        new("Documents", "Dokumenty", "Integer", 10, true, Width: 120),
+        new("State", "Stan", "Text", 7, true, Width: 130),
+        new("Problem", "Uwaga", "Text", 8, true, Width: 420)]);
+
+    public static readonly TableDefinition EuSummaryDocuments = new("EuSummaryDocuments", "ViewDocuments", [
+        new("Number", "Numer", "Text", 0, true, CanHide: false, Width: 170),
+        new("IssueDate", "Data wystawienia", "Date", 1, true, Format: "dd.MM.yyyy", Width: 150),
+        new("Amount", "Kwota w złotych", "Decimal", 2, true, Format: "N2", Width: 150, Hint: "Kwota dokumentu w ewidencji VAT tego miesiąca."),
+        new("State", "Stan", "Text", 3, true, Width: 110),
+        new("Reason", "Powód niewykazania", "Text", 4, true, Width: 300, Hint: "Wpisany powód wyłącza dokument z informacji, wyczyszczony — przywraca go."),
+        new("Problem", "Uwaga", "Text", 5, true, Width: 420)]);
+
     // ADR-080: IMPORTY → Import ze starego VATowca: uwagi, lata i pliki rozpoznanej paczki (listy w pamięci).
     public static readonly TableDefinition LegacyFindings = new("LegacyFindings", "ViewDocuments", [
         new("Kind", "Rodzaj", "Text", 0, true, Width: 120, Hint: "Uwaga „wstrzymuje” nie pozwala przyjąć danych, „do sprawdzenia” — nie wstrzymuje."),
@@ -963,6 +985,8 @@ public static class TableCatalog
         "Declarations" => Declarations,
         "JpkLedgerRemarks" => JpkLedgerRemarks,
         "JpkLedgerChanges" => JpkLedgerChanges,
+        "EuSummary" => EuSummary,
+        "EuSummaryDocuments" => EuSummaryDocuments,
         "LegacyFindings" => LegacyFindings,
         "LegacyYears" => LegacyYears,
         "LegacyFiles" => LegacyFiles,

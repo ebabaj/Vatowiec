@@ -15,6 +15,8 @@ public static class TableDisplayNames
         "Users" => "Użytkownicy",
         "VatImports" => "Importy JPK",
         "Declarations" => "Deklaracje",
+        "EuSummary" => "Informacja podsumowująca VAT-UE",
+        "EuSummaryDocuments" => "VAT-UE — dokumenty kontrahenta",
         "SocialContributions" => "Składki ZUS",
         "IncomeTaxPeriods" => "Zaliczki na podatek dochodowy",
         "IncomeTaxAdjustments" => "Zaliczki — korekty i odliczenia",

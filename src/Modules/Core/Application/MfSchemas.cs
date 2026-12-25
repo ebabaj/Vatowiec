@@ -8,7 +8,7 @@ namespace Vatowiec.Core.Application;
 // rozwiązujemy wyłącznie z zasobów — nigdy z sieci. Nazwy plików schematów typów są niepowtarzalne między katalogami.
 public static class MfSchemas
 {
-    private static readonly string[] Folders = ["JPKV7", "JPKPD", "KUS", "FA3"];
+    private static readonly string[] Folders = ["JPKV7", "JPKPD", "KUS", "FA3", "VATUE"];
 
     public static XmlSchemaSet Load(string targetNamespace, string file)
     {

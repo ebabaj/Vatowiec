@@ -31,6 +31,10 @@ danych i dostosowuje je do nowej wersji.
 - Księga i ewidencja przychodów przeliczają dokumenty w walucie na złote. Wcześniej trzeba było wpisywać je ręcznie.
 - Dokumenty zapisane wcześniej bez kursu: zaznacz je i wybierz „Uzupełnij kurs”. Zanim cokolwiek się zapisze, zobaczysz, co się zmieni.
 - Gdy kursu nie da się ustalić (brak daty, nieznana faktura pierwotna, import towarów), program mówi dlaczego i czeka na Twój wpis.
+- **Informacja podsumowująca VAT-UE** (RAPORTY → VAT-UE). Program zbiera dostawy, nabycia i usługi z ewidencji VAT miesiąca, pokazuje dokumenty każdego
+  kontrahenta i porównuje sumy z JPK_VAT. Plik jest sprawdzony schematem ministerstwa.
+- Gdy po złożeniu VAT-UE zmieni się ewidencja, program sam przygotuje korektę VAT-UEK z kwotami „było” i „jest”.
+- Plik VAT-UE wysyłasz na stronie Ministerstwa Finansów. Numer i UPO wpisujesz potem w Deklaracjach.
 
 ## 0.2.5 — 24 grudnia 2026
 

@@ -105,6 +105,7 @@ public sealed class CompanyDbContext(
     public DbSet<VatRegisterCoverage> VatRegisterCoverage => Set<VatRegisterCoverage>();
     public DbSet<Declaration> Declarations => Set<Declaration>();
     public DbSet<DeclarationEntry> DeclarationEntries => Set<DeclarationEntry>();
+    public DbSet<EuSummaryDecisionRow> EuSummaryDecisions => Set<EuSummaryDecisionRow>(); // ADR-096
     public DbSet<DeclarationSubmission> DeclarationSubmissions => Set<DeclarationSubmission>();
     public DbSet<DeclarationSubmissionPart> DeclarationSubmissionParts => Set<DeclarationSubmissionPart>();
     public DbSet<AuthorizationIncome> AuthorizationIncomes => Set<AuthorizationIncome>();
@@ -253,6 +254,7 @@ public sealed class CompanyDbContext(
         // ADR-072/073: deklaracje i katalog rocznych baz plików.
         modelBuilder.ApplyConfiguration(new DeclarationConfiguration());
         modelBuilder.ApplyConfiguration(new DeclarationEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new EuSummaryDecisionConfiguration());
         modelBuilder.ApplyConfiguration(new FileStoreConfiguration());
         Filter<Declaration>(modelBuilder); Filter<FileStore>(modelBuilder);
         // ADR-076: wysyłka deklaracji przez bramkę JPK MF i kwota przychodu do danych autoryzujących.

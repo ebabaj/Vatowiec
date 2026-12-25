@@ -43,6 +43,7 @@ public partial class MainWindow : Window, IProgramWindow
             else if (e.Row is DetailTableRow detail) Run(() => model.Card?.WriteDetailCell(detail, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-060
             else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069
             else if (e.Row is DeclarationRow declaration) Run(() => model.Declarations?.WriteCell(declaration, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-072
+            else if (e.Row is EuSummaryDocumentRow euDocument) Run(() => model.EuSummary?.WriteCell(euDocument, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-096
             else if (e.Row is SocialContributionRow contribution) Run(() => model.SocialContributions?.WriteCell(contribution, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-081
             else if (e.Row is IncomeTaxTableRow lumpSum && model.LumpSum is { } lumpSumScreen) Run(() => lumpSumScreen.WriteCell(lumpSum, e.Column.Id, e.Text)); // ADR-085
             else if (e.Row is RevenueEntryRow revenue) Run(() => model.Revenue?.WriteCell(revenue, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-085
@@ -78,6 +79,7 @@ public partial class MainWindow : Window, IProgramWindow
         WireTable(JpkDefinitionsScreen.JpkDefinitionTable); // ADR-089
         WireTable(AssetsScreen.AssetTable); // ADR-087
         WireTable(JpkLedgerScreen.JpkLedgerTable); // ADR-088
+        WireTable(EuSummaryScreen.EuSummaryTable); WireTable(EuSummaryScreen.EuSummaryDocumentTable); // ADR-096
         WireTable(LegacyImportScreen.LegacyImportTable); // ADR-080
         WireTable(KpirScreen.KpirTable); WireTable(KpirScreen.KpirPendingTable); // ADR-082
         WireTable(KpirScreen.KpirInventoryTable); WireTable(KpirScreen.KpirInventoryItemTable); // ADR-082 §8: spisy z natury
@@ -390,6 +392,7 @@ public partial class MainWindow : Window, IProgramWindow
     private void KpirClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKpir()); // ADR-082
     private void JpkVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkVat()); // ADR-075
     private void JpkLedgerClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkLedger()); // ADR-088
+    private void EuSummaryClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenEuSummary()); // ADR-096
     private void LegacyImportClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLegacyImport()); // ADR-080
     private void LegacyContractorsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLegacyContractors()); // ADR-080 §10.12
     private void LegacyProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLegacyProducts());

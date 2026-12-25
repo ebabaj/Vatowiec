@@ -315,6 +315,10 @@ public interface IVatowiecApiClient : IDisposable
     Task<JpkLedgerGenerated> GenerateJpkLedger(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
     Task<JpkCounterpartyFillResult> FillJpkCounterparties(Guid companyId, JpkCounterpartyFillRequest value) => throw new NotSupportedException();
     Task<string> JpkLedgerPrint(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
+    // ADR-096: informacja podsumowująca VAT-UE.
+    Task<EuSummaryPreviewResponse> EuSummaryPreview(Guid companyId, EuSummaryRequest value) => throw new NotSupportedException();
+    Task<EuSummaryGenerateResponse> GenerateEuSummary(Guid companyId, EuSummaryRequest value) => throw new NotSupportedException();
+    Task DecideEuSummary(Guid companyId, EuSummaryDecisionRequest value) => throw new NotSupportedException();
     Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
@@ -670,6 +674,16 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<JpkCounterpartyFillResult> FillJpkCounterparties(Guid companyId, JpkCounterpartyFillRequest value) =>
         Post<JpkCounterpartyFillResult>(JpkLedgerPath(companyId) + "/counterparties", value);
     public Task<string> JpkLedgerPrint(Guid companyId, JpkLedgerRequest value) => PostText(JpkLedgerPath(companyId) + "/print", value);
+    public Task<EuSummaryPreviewResponse> EuSummaryPreview(Guid companyId, EuSummaryRequest value) => Post<EuSummaryPreviewResponse>($"api/v1/companies/{companyId}/eu-summary/preview", value);
+    public Task<EuSummaryGenerateResponse> GenerateEuSummary(Guid companyId, EuSummaryRequest value) => Post<EuSummaryGenerateResponse>($"api/v1/companies/{companyId}/eu-summary", value);
+    public async Task DecideEuSummary(Guid companyId, EuSummaryDecisionRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/companies/{companyId}/eu-summary/decisions") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        using var response = await http.SendAsync(request);
+        await EnsureSuccess(response, false, request.RequestUri);
+    }
     public Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => Post<JpkVatPreviewResponse>($"api/v1/companies/{companyId}/jpk-vat/preview", value);
     public Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => Post<JpkVatGenerateResponse>($"api/v1/companies/{companyId}/jpk-vat", value);
     public Task<VatBadDebtCandidate[]> VatBadDebtCandidates(Guid companyId, VatPendingRequest value) =>

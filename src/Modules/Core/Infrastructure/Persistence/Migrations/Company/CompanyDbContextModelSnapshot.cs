@@ -4494,6 +4494,54 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("DocumentVatSummaries", "doc");
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.EuSummaryDecisionRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsIncluded")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Part")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId", "Part")
+                        .IsUnique();
+
+                    b.ToTable("EuSummaryDecisions", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_EuSummaryDecisions_Part", "[Part] IN ('Supply', 'Acquisition', 'Service')");
+
+                            t.HasCheckConstraint("CK_EuSummaryDecisions_Reason", "[IsIncluded] = 1 OR LEN(LTRIM([Reason])) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.ExchangeRateKind", b =>
                 {
                     b.Property<int>("Id")
@@ -9598,6 +9646,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .WithMany()
                         .HasForeignKey("VatRateId")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.EuSummaryDecisionRow", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.ExternalVerification", b =>

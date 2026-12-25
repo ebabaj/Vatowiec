@@ -72,7 +72,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
 
     private static string? Clean(string? text, int max) => text?.Trim() is { Length: > 0 } value ? value.Length <= max ? value : value[..max] : null;
 
-    // ADR-072 §2.4: dopisanie deklaracji z pliku XML JPK_V7M/V7K, a od ADR-088 też JPK_PKPIR/EWP/ST (także wytworzonej i wysłanej poza Vatowcem).
+    // ADR-072 §2.4: dopisanie deklaracji z pliku XML JPK_V7M/V7K, a od ADR-088 też JPK_PKPIR/EWP/ST i od ADR-096 VAT-UE/VAT-UEK (także wytworzonej i wysłanej poza Vatowcem).
     public async Task<(DeclarationResponse Result, bool Replay)> Add(DeclarationAddRequest? request, DeclarationActor actor, CancellationToken ct)
     {
         if (request is null || request.OperationId == Guid.Empty) throw Error(400, "operation_key_missing", "Brak klucza operacji.");
@@ -427,17 +427,19 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             throw Error(409, "upo_confirmed", "Deklaracja ma już UPO pobrane z bramki Ministerstwa Finansów — nie można go zastąpić innym plikiem.");
         if (row.ReferenceNumber is { } reference && !string.Equals(reference.Trim(), upo.ReferenceNumber, StringComparison.OrdinalIgnoreCase))
             throw Error(409, "upo_mismatch", $"To UPO dotyczy innego numeru referencyjnego ({upo.ReferenceNumber}) niż deklaracja ({reference}).");
-        if (row.FileSha256 is { } file && JpkUpoReader.HashOf(upo) is { } hash && !hash.AsSpan().SequenceEqual(file))
+        // VAT-UE podpisuje się dopiero na stronie MF, więc skrót w UPO może dotyczyć pliku z podpisem, nie zapisanego u nas.
+        if (!EuSummaryForms.IsKnown(row.FormCode) && row.FileSha256 is { } file && JpkUpoReader.HashOf(upo) is { } hash && !hash.AsSpan().SequenceEqual(file))
             throw Error(409, "upo_mismatch", "To UPO dotyczy innego pliku — skrót dokumentu w UPO nie zgadza się z plikiem deklaracji.");
     }
 
     // Nagłówek PDF stoi na początku pliku, najwyżej za krótkim wstępem.
     private static bool IsPdf(byte[] content) => content.AsSpan(0, Math.Min(content.Length, 1024)).IndexOf("%PDF-"u8) >= 0;
 
-    // ADR-074: deklaracje do sprawdzenia w bramce JPK — z numerem referencyjnym, bez UPO, bez kodu końcowego.
+    // ADR-074: deklaracje do sprawdzenia w bramce JPK — z numerem referencyjnym, bez UPO, bez kodu końcowego. Numeru VAT-UE nadaje bramka
+    // e-Deklaracji, więc bramka JPK go nie zna (ADR-096).
     public static async Task<Declaration[]> GatewayPending(CompanyDbContext db, DateTimeOffset now, TimeSpan interval, CancellationToken ct)
     {
-        var rows = await db.Declarations.AsNoTracking().Where(x => x.ReferenceNumber != null && x.UpoSha256 == null &&
+        var rows = await db.Declarations.AsNoTracking().Where(x => x.ReferenceNumber != null && x.UpoSha256 == null && !EuSummaryForms.All.Contains(x.FormCode) &&
             (x.GatewayStatusCode == null || x.GatewayStatusCode < 200 || (x.GatewayStatusCode > 300 && x.GatewayStatusCode < 400))).ToArrayAsync(ct);
         return [.. rows.Where(x => JpkGatewayRules.IsReference(x.ReferenceNumber) &&
             JpkGatewayRules.IsDue(x.GatewayStatusCode, x.GatewayCheckedAtUtc, x.SentAtUtc ?? x.CreatedAtUtc, now, interval))

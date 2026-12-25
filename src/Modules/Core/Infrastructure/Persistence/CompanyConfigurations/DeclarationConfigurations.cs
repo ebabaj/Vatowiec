@@ -174,3 +174,22 @@ internal sealed class AuthorizationIncomeConfiguration : IEntityTypeConfiguratio
         b.HasIndex(x => x.Year).IsUnique();
     }
 }
+
+// ADR-096: jedna decyzja na dokument i część informacji; niewykazanie wymaga powodu.
+internal sealed class EuSummaryDecisionConfiguration : IEntityTypeConfiguration<EuSummaryDecisionRow>
+{
+    public void Configure(EntityTypeBuilder<EuSummaryDecisionRow> b)
+    {
+        b.ToTable("EuSummaryDecisions", "tax", t =>
+        {
+            t.HasCheckConstraint("CK_EuSummaryDecisions_Part", "[Part] IN ('Supply', 'Acquisition', 'Service')");
+            t.HasCheckConstraint("CK_EuSummaryDecisions_Reason", "[IsIncluded] = 1 OR LEN(LTRIM([Reason])) > 0");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Part).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Reason).HasMaxLength(500);
+        DocumentModel.Tracked(b);
+        b.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.DocumentId, x.Part }).IsUnique();
+    }
+}

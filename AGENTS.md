@@ -190,6 +190,10 @@ kartoteki kontrahentów. „Dokumenty kontrahenta” (ADR-092 §11.21) otwiera w
 ma dwa kursy całego dokumentu — `DOCUMENT` do VAT i `INCOME` do podatku dochodowego; ewidencja VAT nigdy nie bierze kursu `INCOME`. Dzień i tabelę wskazuje wyłącznie
 `ExchangeRateRules`, kurs wpisuje `DocumentRates` (nowa ścieżka zapisu dokumentu też musi go wywołać), na złote przelicza księgę `LedgerCurrency`. Kursu z faktury
 i wpisanego przez użytkownika program nie zastępuje, a gdy kursu nie da się ustalić — mówi dlaczego, nie bierze starszej tabeli.
+**Informacja VAT-UE i korekta VAT-UEK (właściciel 2026-12-25: „Akceptuję ADR-096, wdrażaj, rób commity i pushe”, [ADR-096](docs/adr/ADR-096-informacja-podsumowujaca-vat-ue.md) §6,
+instrukcja [docs/vat-ue.md](docs/vat-ue.md)):** źródłem są wyłącznie wiersze ewidencji VAT miesiąca; liczy je tylko `EuSummaryCalculator`, plik buduje i czyta `EuSummaryFile` (e-Deklaracja,
+poza definicjami ADR-089), wzór dla miesiąca podaje `EuSummaryForms`, zapis — `EuSummaryService`. Dokument wyłącza z informacji tylko użytkownik, z powodem. „Było” w korekcie wynika wyłącznie
+ze złożonych plików w Deklaracjach. Bramka JPK tych plików nie dotyczy (wysyłka ręczna; wysyłka z programu — osobna decyzja). Katalog pliku podaje `ReportFolders.For`. Punkty niepotwierdzone — ADR §4.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**
