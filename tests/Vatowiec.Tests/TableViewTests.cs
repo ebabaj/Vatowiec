@@ -380,6 +380,10 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     public List<DocumentPartyViewsRequest> PartyViewRequests = [];
     // Dane własnej firmy (kontrahent 0) — podmiana, np. firma bez NIP (ostrzeżenie przy nowym dokumencie).
     public DocumentPartyView? OwnCompanyView;
+    // ADR-092 §11.20: parametry podatkowe do pierwszych kroków na pulpicie (null — jak starsze API bez tej metody).
+    public CompanyTaxSettingsResponse? TaxSettingsData;
+    public Task<CompanyTaxSettingsResponse> TaxSettings(Guid companyId) =>
+        TaxSettingsData is { } tax ? Task.FromResult(tax with { CompanyId = companyId }) : throw new NotSupportedException();
     public Task<DocumentPartyView[]> DocumentPartyViews(Guid companyId, DocumentPartyViewsRequest value)
     {
         PartyViewRequests.Add(value);

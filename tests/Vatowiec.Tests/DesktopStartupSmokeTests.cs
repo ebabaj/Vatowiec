@@ -67,6 +67,7 @@ public sealed class DesktopStartupSmokeTests
                             await DocumentWindowChecks.SwitchedCompanyKeepsMenu();
                             await DocumentWindowChecks.CounterpartyIsTakenFromSuggestions();
                             await DocumentWindowChecks.NewDocumentIsTypedInTableRow();
+                            await DocumentWindowChecks.EmptyCompanyShowsFirstSteps();
                             await DocumentWindowChecks.EmptyLineDateStaysEmpty();
                             await DocumentWindowChecks.TypedDateIsSavedWhenAnotherDocumentIsClicked();
                             await DocumentWindowChecks.AddedLineKeepsDescriptionAssignment();

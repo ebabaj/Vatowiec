@@ -17,6 +17,8 @@ danych i dostosowuje je do nowej wersji.
 - Kontrahent kliknięty myszą na liście podpowiedzi nowego dokumentu jest od razu wybrany. Wcześniej działał tylko wybór klawiszem Enter albo Tab.
 - Po przełączeniu firmy w menu wszystkie pozycje menu działają. Wcześniej menu mogło zostać niedostępne aż do ponownego otwarcia firmy.
 - Twoja firma jest od razu widoczna jako sprzedawca albo nabywca nowego dokumentu.
+- Po otwarciu nowej firmy program pokazuje, od czego zacząć: dane firmy, forma opodatkowania, VAT i pierwsze dokumenty. Przyciski prowadzą
+  do właściwych miejsc, a lista znika, gdy niczego nie brakuje.
 
 ## 0.2.5 — 24 grudnia 2026
 

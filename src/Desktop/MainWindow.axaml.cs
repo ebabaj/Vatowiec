@@ -109,6 +109,7 @@ public partial class MainWindow : Window, IProgramWindow
         // ADR-059: klawiatura — po zmianie ekranu (lista, karta) albo zamknięciu menu kursor trafia do treści:
         // na zaznaczony wiersz tabeli albo do karty. Strzałki chodzą po wierszach, a nie otwierają menu.
         model.PropertyChanged += (_, _) => ScheduleContentFocus(false);
+        model.SettingsPlaceRequested += ShowSettingsPlace;
         ApplicationMenu.Closed += (_, _) => ScheduleContentFocus(true);
         expiryTimer.Tick += (_, _) => model.CheckExpiry();
         expiryTimer.Start();
@@ -270,6 +271,13 @@ public partial class MainWindow : Window, IProgramWindow
     private void RefreshCompanyBackupsClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.RefreshCompanyBackups() ?? Task.CompletedTask);
     private void SaveBackupScheduleClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.SaveBackupSchedule() ?? Task.CompletedTask);
     private void CloseCompanyBackupsClick(object? sender, RoutedEventArgs e) => model.CloseCompanyBackups();
+    // ADR-092 §11.20: przyciski pierwszych kroków prowadzą do właściwych ekranów.
+    private void CompanyStartClick(object? sender, RoutedEventArgs e) => Run(() => (sender as Control)?.DataContext is CompanyStartAction action ? action.Run() : Task.CompletedTask);
+    private void ShowSettingsPlace(string place) => Dispatcher.UIThread.Post(() =>
+    {
+        if (this.GetVisualDescendants().OfType<Control>().FirstOrDefault(x => x.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetAutomationId(x) == place) is not { } target) return;
+        target.BringIntoView(new Avalonia.Rect(0, 0, target.Bounds.Width, target.Bounds.Height + 120)); target.Focus(); // razem z przyciskiem zapisu pod polem
+    }, DispatcherPriority.Background);
     private void BackupFromReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.BackupFromReminder() ?? Task.CompletedTask);
     private void SnoozeBackupReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.SnoozeBackupReminder() ?? Task.CompletedTask);
     private void PasswordPolicyClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenPasswordPolicy());

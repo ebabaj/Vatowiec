@@ -106,6 +106,40 @@
       <StackPanel IsVisible="{Binding IsDashboard}" Spacing="10" AutomationProperties.AutomationId="Dashboard">
         <TextBlock Text="{Binding DashboardCompany}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="DashboardCompany"/>
         <TextBlock Text="Wybierz pozycję z menu." Opacity="0.7"/>
+        <!-- ADR-092 §11.20: pierwsze kroki firmy; znika, gdy niczego nie brakuje. -->
+        <Border Classes="surfaceCard" Padding="20,16" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyStart}" x:DataType="vm:CompanyStartViewModel"
+                IsVisible="{Binding IsVisible, FallbackValue=False, TargetNullValue=False}" AutomationProperties.AutomationId="CompanyStart">
+          <StackPanel Spacing="14">
+            <StackPanel Spacing="4">
+              <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedTextBrush}"/>
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Steps}" AutomationProperties.AutomationId="CompanyStartSteps">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CompanyStartStep">
+                  <Border BorderBrush="{DynamicResource AppLineBrush}" BorderThickness="0,1,0,0" Padding="0,12">
+                    <Grid ColumnDefinitions="28,*">
+                      <TextBlock Text="✓" IsVisible="{Binding Done}" FontWeight="Bold" Foreground="{DynamicResource AppAccentBrush}" AutomationProperties.Name="Gotowe"/>
+                      <Border IsVisible="{Binding IsPending}" Width="12" Height="12" CornerRadius="6" BorderThickness="2" BorderBrush="{DynamicResource AppMissingBorderBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,4,0,0" AutomationProperties.Name="Do zrobienia"/>
+                      <StackPanel Grid.Column="1" Spacing="6">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedTextBrush}"/>
+                        <ItemsControl ItemsSource="{Binding Actions}" IsVisible="{Binding HasActions}">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CompanyStartAction">
+                              <Button Classes.primary="{Binding IsPrimary}" Content="{Binding Caption}" Margin="0,2,8,2" Click="CompanyStartClick" ToolTip.Tip="{Binding Hint}" AutomationProperties.AutomationId="{Binding Id}"/>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
         <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="DashboardBackupReminder">
           <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
             <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}"/>

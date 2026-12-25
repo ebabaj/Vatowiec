@@ -635,3 +635,15 @@ wystawiania faktur! Możliwość wystawienia faktury jest dodatkiem, a nie jego 
 - **„Usuń dokument” na liście** — z pytaniem, pusty wiersz bez pytania. Dokumentu z ewidencji VAT serwer nie usuwa jak dotąd.
 - Kolumny netto, stawka VAT i kwota VAT są domyślnie widoczne, w kolejności wpisywania; waluta stoi za kategoriami. Zapisane układy zostają,
   dochodzi w nich tylko nowa kolumna „Stawka VAT”.
+
+### 11.20 Pierwsze kroki na pulpicie (2026-12-25)
+
+Zgłoszenie właściciela 2026-12-25: „Zero informacji od czego zacząć, żeby firma działała”.
+
+- **Pulpit pustej firmy pokazuje „Od czego zacząć”:** dane firmy (NIP, nazwa, adres), podatek dochodowy (forma i urząd), VAT (urząd i rodzaj pliku
+  JPK_VAT, zbędne przy zwolnieniu) i pierwsze dokumenty. Zrobiony krok ma ✓, a przycisk prowadzi do właściwego miejsca: karty własnej firmy, pola
+  w Ustawieniach firmy, nowego wiersza dokumentu albo importu.
+- **Firma z dokumentami** widzi tylko to, czego jej brakuje („Do uzupełnienia w tej firmie”). Gdy niczego nie brakuje, listy nie ma.
+- Lista tylko czyta (`CompanyStartViewModel`): niczego nie zapisuje, nie wybiera za użytkownika i nie blokuje. Danych, których nie udało się
+  odczytać, nie zgłasza jako braku. Bez prawa do zmiany nie ma przycisku.
+- Odczyt następuje, gdy pulpit się pokazuje (`FollowDashboard`), więc po powrocie z ekranu lista jest aktualna.

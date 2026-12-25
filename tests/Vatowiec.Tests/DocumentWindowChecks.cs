@@ -145,6 +145,22 @@ internal static class DocumentWindowChecks
         Assert.DoesNotContain(screen.CellStates.Values, x => x.Kind is "Error" or "Conflict" or "Validation");
     });
 
+    // ADR-092 §11.20: pusta firma — pulpit pokazuje pierwsze kroki, a przycisk kliknięty myszą prowadzi do celu.
+    public static Task EmptyCompanyShowsFirstSteps() => InWindow(async (window, model, api) =>
+    {
+        api.KeepNewDocuments = true; api.DocumentList = []; api.DocumentCount = new(0, 0);
+        api.TaxSettingsData = new(WorkspaceTestApi.A, null, null, null, null, null, "AAAAAAAAAAE=", true);
+        model.CloseDocumentArea(); await Settle(200);
+        Assert.True(model.IsDashboard);
+        Button[] Buttons() => [.. window.GetVisualDescendants().OfType<Button>().Where(x => x.IsEffectivelyVisible && x.DataContext is CompanyStartAction)];
+        Assert.Equal(["StartTaxForm", "StartIncomeTaxOffice", "StartVat", "StartAddDocument", "StartKsef"], Buttons().Select(AutomationProperties.GetAutomationId).Take(5));
+        Assert.Equal("StartTaxForm", AutomationProperties.GetAutomationId(Assert.Single(Buttons(), x => x.Classes.Contains("primary"))));
+        await Click(window, Buttons().Single(x => AutomationProperties.GetAutomationId(x) == "StartAddDocument")); await Settle(300);
+        Assert.False(model.IsDashboard);
+        Assert.Single(api.SavedDocuments);
+        Assert.Single(model.Documents!.Rows);
+    });
+
     // Zgłoszenie właściciela 2026-12-25: kontrahent wybrany myszą albo klawiaturą z listy podpowiedzi jest kontrahentem dokumentu.
     public static async Task CounterpartyIsTakenFromSuggestions()
     {

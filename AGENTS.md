@@ -180,6 +180,8 @@ Rejestru program sam nie wybiera; dane, których prosty formularz nie pokazuje, 
 **Nowy dokument to wiersz tabeli (właściciel 2026-12-25, ADR-092 §11.19):** program działa przez edycję tabel — „Nowy dokument” dodaje wiersz na liście (`AddRow`), a treść
 wpisuje się w komórkach. Formularz i wystawianie faktury to **dodatek**, nie główna funkcja; nie rób z formularza głównej drogi na żadnym ekranie. Stawkę i kwoty
 w wierszu listy zmienia wyłącznie `DocumentListAmounts` (dokument z jedną pozycją). W zakresie poleceń z 2026-12-25 agent sam robi commity i push, **bez wydawania nowej wersji**.
+**Pierwsze kroki (właściciel 2026-12-25, ADR-092 §11.20):** czego brakuje firmie, żeby działała, mówi na pulpicie wyłącznie `CompanyStartViewModel` — tylko czyta i prowadzi
+do ekranów, danych nieodczytanych nie zgłasza jako braku. Nowe ustawienie, bez którego firma nie ruszy, dopisz tam jako krok.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

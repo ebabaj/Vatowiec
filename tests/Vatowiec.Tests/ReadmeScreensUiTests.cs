@@ -1,9 +1,11 @@
 using System.Runtime.Versioning;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Vatowiec.Desktop;
 using Vatowiec.Desktop.Services;
 using Vatowiec.Desktop.ViewModels;
@@ -30,12 +32,13 @@ public sealed class ReadmeScreensUiTests
         var input = PersonalSetupTests.Input("a", Company); input.UserName = "demo"; input.Nip = "1234563218";
         var created = await backend.Send(input); Assert.True(created.Success, created.Message);
         var ready = await backend.Send(new() { Operation = "serve" }); Assert.True(ready.Success, ready.Message);
-        int seller;
-        using (var api = backend.Connect(ready.ApiAddress!))
+        async Task<int> FillCompany()
         {
+            using var api = backend.Connect(ready.ApiAddress!);
             await api.Login("demo", "a");
-            seller = await Fill(api, Assert.Single(await api.Companies()).CompanyId);
+            var wood = await Fill(api, Assert.Single(await api.Companies()).CompanyId);
             await api.Logout();
+            return wood;
         }
 
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -52,6 +55,8 @@ public sealed class ReadmeScreensUiTests
                     {
                         window.Show(); await Settle(model);
                         await model.Login("a"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await Settle(model);
+                        await FirstSteps(window, model, output);
+                        var seller = await Task.Run(FillCompany);
                         await Screens(window, model, output, seller);
                         completion.TrySetResult();
                     }
@@ -66,6 +71,26 @@ public sealed class ReadmeScreensUiTests
         thread.Join(TimeSpan.FromSeconds(10));
         Assert.True(await backend.ShutdownAsync());
     });
+
+    // ADR-092 §11.20: pusta firma — pulpit mówi, od czego zacząć, a przyciski prowadzą do właściwych ekranów i z powrotem.
+    private static async Task FirstSteps(MainWindow window, MainViewModel model, string output)
+    {
+        async Task Shot(string name) { await Settle(model); Save(window, output, name); }
+        async Task Press(string id)
+        {
+            var button = window.GetVisualDescendants().OfType<Button>().Single(x => x.IsEffectivelyVisible && AutomationProperties.GetAutomationId(x) == id);
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); await Settle(model);
+        }
+        Assert.True(model.CompanyStart!.IsVisible); await Shot("pierwsze-kroki");
+        await Press("StartOwnCompany"); Assert.True(model.IsEditing); await Shot("pierwsze-kroki-firma");
+        model.CancelEditor(); await Settle(model); Assert.True(model.IsDashboard);
+        await Press("StartTaxForm"); Assert.True(model.IsDataPortSettings); await Shot("pierwsze-kroki-podatek");
+        model.CloseDataPortSettings(); await Settle(model); Assert.True(model.IsDashboard);
+        await Press("StartKsef"); await Shot("pierwsze-kroki-ksef");
+        model.CloseDataPortSettings(); await Settle(model);
+        await Press("StartAddDocument"); Assert.Single(model.Documents!.Rows); await Shot("pierwsze-kroki-dokument");
+        await model.Documents.Remove(); await Settle(model); Assert.Empty(model.Documents.Rows);
+    }
 
     private static async Task Screens(MainWindow window, MainViewModel model, string output, int seller)
     {
