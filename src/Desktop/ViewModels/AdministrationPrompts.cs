@@ -5,6 +5,8 @@ namespace Vatowiec.Desktop.ViewModels;
 public interface IAdministrationPrompts
 {
     Task<bool> Confirm(string text);
+    // Pytanie z nazwanymi odpowiedziami; null — „Anuluj”.
+    Task<int?> Choose(string text, string[] answers) => Task.FromResult<int?>(null);
     // null — rezygnacja; Password == null — hasło wygeneruje serwer.
     Task<TemporaryPasswordChoice?> ChooseTemporaryPassword(string action, string description);
     Task ShowTemporaryPassword(string login, string password, bool generated);

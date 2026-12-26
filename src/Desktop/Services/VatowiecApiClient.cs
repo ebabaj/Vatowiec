@@ -223,7 +223,9 @@ public interface IVatowiecApiClient : IDisposable
     Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value) => throw new NotSupportedException();
     Task<DocumentResponse> Document(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) => throw new NotSupportedException();
-    Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => throw new NotSupportedException();
+    // ADR-092 §11.24: ask — serwer pyta także o dokument, którego nie ma w ewidencjach.
+    Task DeleteDocument(Guid companyId, int documentId, string rowVersion, DocumentAgreement? agreement = null, bool ask = false) => throw new NotSupportedException();
+    Task<DocumentSeriesGaps[]> NumberingGaps(Guid companyId, int seriesId) => throw new NotSupportedException();
     // ADR-092: pola dokumentu z tabeli razem z ewidencją VAT i księgą; liczby przy zakładkach miesięcy.
     Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value) => throw new NotSupportedException();
     Task<DocumentBatchResult[]> BatchDocuments(Guid companyId, DocumentBatchRequest value) => throw new NotSupportedException();
@@ -549,10 +551,12 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
         return await Send<DocumentFieldsResponse>(request);
     }
-    public async Task DeleteDocument(Guid companyId, int documentId, string rowVersion)
+    public Task<DocumentSeriesGaps[]> NumberingGaps(Guid companyId, int seriesId) => Get<DocumentSeriesGaps[]>($"api/v1/companies/{companyId}/numbering-series/{seriesId}/gaps");
+    public async Task DeleteDocument(Guid companyId, int documentId, string rowVersion, DocumentAgreement? agreement = null, bool ask = false)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
-        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/v1/companies/{companyId}/documents/{documentId}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/v1/companies/{companyId}/documents/{documentId}?rowVersion={Uri.EscapeDataString(rowVersion)}" + (ask ? "&ask=true" : "") +
+            (agreement is null ? "" : $"&agreement={Uri.EscapeDataString(agreement.Token)}&renumber={Uri.EscapeDataString(string.Join(',', agreement.Renumber))}"));
         request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
         using var response = await http.SendAsync(request);
         await EnsureSuccess(response, false, request.RequestUri);

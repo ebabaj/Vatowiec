@@ -41,6 +41,10 @@ public sealed class CompanyDocumentSettingsViewModel(Func<Func<Task>, Task> run,
         : "Zmiana wymaga prawa „Parametry podatkowe firmy” albo roli administratora instalacji.";
     public int QuantityDecimals { get => quantityDecimals; set { quantityDecimals = value; Changed(); Changed(nameof(Example)); } }
     public int PriceDecimals { get => priceDecimals; set { priceDecimals = value; Changed(); Changed(nameof(Example)); } }
+    // ADR-092 §11.24: stawka podpowiadana przy zakupie od polskiego dostawcy, gdy nie wynika z kartoteki towarów i usług.
+    public Choice[] VatRates { get; private set; } = [];
+    public Choice? DefaultPurchaseRate { get => defaultPurchaseRate; set { if (value is null) return; defaultPurchaseRate = value; Changed(); } }
+    private Choice? defaultPurchaseRate;
     public string Example
     {
         get
@@ -65,6 +69,8 @@ public sealed class CompanyDocumentSettingsViewModel(Func<Func<Task>, Task> run,
     {
         settings = value;
         quantityDecimals = value.QuantityDecimals; priceDecimals = value.PriceDecimals;
+        VatRates = [.. value.VatRates.Where(x => x.IsActive || x.Id == value.DefaultPurchaseVatRateId).Select(x => new Choice(x.Id, x.Name is { Length: > 0 } name ? name : x.Code))];
+        defaultPurchaseRate = VatRates.FirstOrDefault(x => x.Id == value.DefaultPurchaseVatRateId);
         Fields = [.. DocumentHeaderFields.All.Select(f => new DocumentHeaderFieldChoice(f, !value.HiddenFields.Contains(f.Id, StringComparer.Ordinal)))];
     }
 
@@ -75,12 +81,12 @@ public sealed class CompanyDocumentSettingsViewModel(Func<Func<Task>, Task> run,
     public Task Save() => run(async () =>
     {
         if (!CanEdit || api is null || companyId is not { } company || settings is not { } seen) return;
-        var request = new CompanyDocumentSettingsRequest(quantityDecimals, priceDecimals, Hidden(), seen.RowVersion);
+        var request = new CompanyDocumentSettingsRequest(quantityDecimals, priceDecimals, Hidden(), seen.RowVersion, defaultPurchaseRate?.Id);
         try { Accept(await api.SaveDocumentSettings(company, request)); }
         catch (ApiException ex) when (ex.Code == "document_settings_stale")
         {
             var fresh = await api.DocumentSettings(company);
-            if (fresh.QuantityDecimals != seen.QuantityDecimals || fresh.PriceDecimals != seen.PriceDecimals ||
+            if (fresh.QuantityDecimals != seen.QuantityDecimals || fresh.PriceDecimals != seen.PriceDecimals || fresh.DefaultPurchaseVatRateId != seen.DefaultPurchaseVatRateId ||
                 !fresh.HiddenFields.Order().SequenceEqual(seen.HiddenFields.Order()))
             {
                 Accept(fresh); ChangedAll();
@@ -93,11 +99,11 @@ public sealed class CompanyDocumentSettingsViewModel(Func<Func<Task>, Task> run,
         report("Zapisano ustawienia dokumentów firmy. Otwarte dokumenty pokażą je po ponownym otwarciu.");
     });
 
-    public void Reset() { settings = null; api = null; companyId = null; Fields = []; ChangedAll(); }
+    public void Reset() { settings = null; api = null; companyId = null; Fields = []; VatRates = []; defaultPurchaseRate = null; ChangedAll(); }
 
     private void ChangedAll()
     {
-        foreach (var name in new[] { nameof(Fields), nameof(HasSettings), nameof(CanEdit), nameof(Permission), nameof(QuantityDecimals), nameof(PriceDecimals), nameof(Example) })
+        foreach (var name in new[] { nameof(Fields), nameof(HasSettings), nameof(CanEdit), nameof(Permission), nameof(QuantityDecimals), nameof(PriceDecimals), nameof(Example), nameof(VatRates), nameof(DefaultPurchaseRate) })
             Changed(name);
     }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));

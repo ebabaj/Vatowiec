@@ -34,6 +34,47 @@ public static class DocumentAmounts
     public static LineAmounts? FromGross(decimal gross, bool known, decimal? percent) =>
         known ? new(gross - VatFromGross(gross, percent), VatFromGross(gross, percent), gross) : null;
 
+    // Pola pozycji, z których wynikają kwoty. FromGross — podstawą jest cena albo wartość brutto; nie jest polem dokumentu.
+    public sealed record LineValues(decimal? Quantity, decimal? PriceNet, decimal? PriceGross, decimal? Discount, decimal? Net, decimal? Vat, decimal? Gross, bool FromGross);
+
+    public static bool IsFromGross(decimal? priceNet, decimal? priceGross, decimal? net, decimal? gross) =>
+        priceNet is null && (priceGross is not null || net is null && gross is not null);
+
+    // Zmiana jednego pola pozycji (nazwa kolumny tabeli pozycji): wpisana wartość zostaje, zmieniają się pola z niej wynikające. Ta sama reguła
+    // w formularzu, na liście i w pozycjach pod listą. Pozycja ma jedną cenę — netto albo brutto; wpisanie jednej usuwa drugą.
+    public static LineValues Follow(LineValues x, string field, bool known, decimal? percent)
+    {
+        switch (field)
+        {
+            case "UnitPriceNet": x = x with { FromGross = false, PriceGross = x.PriceNet is null ? x.PriceGross : null }; return FromPrice();
+            case "UnitPriceGross": x = x with { FromGross = true, PriceNet = x.PriceGross is null ? x.PriceNet : null }; return FromPrice();
+            case "Quantity": case "Discount": return FromPrice();
+            // Nowa stawka liczy od wartości, którą pozycja już ma — także poprawionej ręcznie.
+            case "VatRate": return (x.FromGross ? x.Gross : x.Net) is null ? FromPrice() : FromAmount();
+            case "NetAmount": x = x with { FromGross = false }; return FromAmount();
+            case "GrossAmount": x = x with { FromGross = true }; return FromAmount();
+            case "VatAmount": return x is { Net: { } net, Vat: { } vat } ? x with { Gross = net + vat } : x;
+            default: return x;
+        }
+
+        LineValues FromAmount() => x.FromGross ? x.Gross is { } gross ? Apply(FromGross(gross, known, percent)) : x : x.Net is { } net ? Apply(FromNet(net, known, percent)) : x;
+
+        LineValues FromPrice()
+        {
+            if (x.Quantity is not { } quantity || (x.FromGross ? x.PriceGross : x.PriceNet) is not { } price) return x;
+            if (!x.FromGross) return Apply(FromNetPrice(quantity, price, known, percent, x.Discount ?? 0));
+            return FromGrossPrice(quantity, price, known, percent, x.Discount ?? 0) is { } amounts ? Apply(amounts) : x with { Gross = Value(quantity, price, x.Discount ?? 0) };
+        }
+
+        LineValues Apply(LineAmounts? a) => a is null ? x : x with
+        {
+            Net = field == "NetAmount" ? x.Net : a.Net,
+            Vat = a.Vat ?? x.Vat,
+            // Bez znanej stawki kwota VAT wpisana przez użytkownika zostaje, a brutto jest sumą.
+            Gross = field == "GrossAmount" ? x.Gross : a.Gross ?? (x.Vat is { } typed ? a.Net + typed : x.Gross)
+        };
+    }
+
     public sealed record Line(int? CategoryId, int? RateId, decimal? Net, decimal? Vat, decimal? Gross, bool FromGross, bool IsBeforeCorrection);
     public sealed record Summary(int CategoryId, int? RateId, decimal Net, decimal Vat);
 
@@ -49,6 +90,12 @@ public static class DocumentAmounts
             static decimal Sign(Line x) => x.IsBeforeCorrection ? -1 : 1;
             var known = group.Key.RateId is { } id && rates.ContainsKey(id);
             var percent = known ? rates[group.Key.RateId!.Value] : null;
+            // Jedna pozycja: podsumowanie ma jej kwoty, także z kwotą VAT wpisaną ręcznie.
+            if (group.ToArray() is [{ Vat: { } own } one] && (one.Net ?? one.Gross - own) is { } value)
+            {
+                result.Add(new(group.Key.CategoryId!.Value, group.Key.RateId, Sign(one) * value, Sign(one) * own));
+                continue;
+            }
             if (known && group.All(x => x.FromGross && x.Gross is not null))
             {
                 var gross = group.Sum(x => Sign(x) * x.Gross!.Value);

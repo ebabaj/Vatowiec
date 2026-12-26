@@ -318,6 +318,50 @@ public sealed class DocumentDesktopTests
         Assert.Equal("AAAAAAAAAAE=", saved.RowVersion);
     }
 
+    // ADR-092 §11.24: z pola serii w rodzaju dokumentu prosto do wzoru, a przy serii z kontrolą — brakujące numery.
+    [Fact]
+    public async Task DocumentKind_OpensItsSeries_WithMissingNumbers()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocumentDictionaries("DocumentKinds");
+        var screen = model.DocumentDictionaries!;
+        screen.Selected = Assert.Single(screen.Rows); screen.Open();
+        var series = screen.Fields!.Where(x => x.OpensSeries).ToArray();
+        Assert.Equal(["Załóż serię…", "Otwórz serię…"], series.Select(x => x.SeriesText).Order(StringComparer.Ordinal).Reverse());
+        // Niezapisany wpis nie znika.
+        var name = screen.Fields!.Single(x => x.Column.Name == "Name"); name.Text = "Zmiana";
+        await screen.OpenSeries(series[0]);
+        Assert.Equal("DocumentKinds", screen.Definition?.Name);
+        name.Text = "Faktura sprzedaży";
+        await screen.OpenSeries(series.Single(x => x.Column.Name == "DocumentNumberSeriesId")); await screen.GapsReading;
+        Assert.Equal(("NumberingSeries", "Wpis nr 5"), (screen.Definition?.Name, screen.EditorTitle));
+        Assert.Equal("Brakuje numerów dokumentów: 15/2026, 17/2026.", screen.GapsText);
+        screen.Cancel(); await screen.Show("DocumentKinds");
+        screen.Selected = Assert.Single(screen.Rows); screen.Open();
+        await screen.OpenSeries(screen.Fields!.Single(x => x.Column.Name == "NumberingSeriesId"));
+        Assert.Equal(("NumberingSeries", "Nowy wpis"), (screen.Definition?.Name, screen.EditorTitle));
+        Assert.Null(screen.GapsText);
+    }
+
+    // §11.24: jedno pytanie serwera o dokument i jego wpisy; odmowa niczego nie usuwa.
+    [Fact]
+    public async Task RemovingDocument_AsksOnceAndSendsConsent()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"], RemovalQuestion = new("zgoda", [new("document_removal", "FV 1/2026 jest w rejestrze VAT. Usunąć?")]) };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = model.Documents!;
+        List<string> asked = []; var agree = false;
+        screen.Confirm = text => { asked.Add(text); return Task.FromResult(agree); };
+        screen.Selected = Assert.Single(screen.Rows);
+        await screen.Remove();
+        Assert.Equal(["FV 1/2026 jest w rejestrze VAT. Usunąć?"], asked); Assert.Single(api.DocumentList);
+        agree = true;
+        await screen.Remove();
+        Assert.Empty(api.DocumentList); Assert.Equal((7, "zgoda", true), (api.Removals[^1].Id, api.Removals[^1].Agreement!.Token, api.Removals[^1].Ask));
+    }
+
     // ADR-057 krok 5: lista dokumentów na wspólnej tabeli — porcje przy przewijaniu, miesiąc i zapamiętana data podziału.
     [Fact]
     public async Task Documents_LoadInChunksByMonthAndRememberDateKind()

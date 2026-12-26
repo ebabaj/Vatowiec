@@ -73,6 +73,7 @@ internal sealed class DocumentKindConfiguration : IEntityTypeConfiguration<Docum
         b.HasIndex(x => x.Symbol).IsUnique();
         b.HasOne<DocumentKind>().WithMany().HasForeignKey(x => x.CorrectionKindId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<NumberingSeries>().WithMany().HasForeignKey(x => x.NumberingSeriesId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<NumberingSeries>().WithMany().HasForeignKey(x => x.DocumentNumberSeriesId).OnDelete(DeleteBehavior.NoAction);
         // ADR-069 §5, §9 pkt 4 i 12. Zgodność rodzaju rejestru (Sale/Purchase) pilnuje API słowników.
         b.HasOne<VatRegister>().WithMany().HasForeignKey(x => x.DefaultSaleVatRegisterId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<VatRegister>().WithMany().HasForeignKey(x => x.DefaultPurchaseVatRegisterId).OnDelete(DeleteBehavior.NoAction);
@@ -103,6 +104,7 @@ internal sealed class NumberingSeriesConfiguration : IEntityTypeConfiguration<Nu
         b.Property(x => x.Pattern).HasMaxLength(100);
         b.Property(x => x.ResetPeriod).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.DateSource).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.CheckContinuity).HasDefaultValue(false);
         DocumentModel.Tracked(b);
         b.HasIndex(x => x.Code).IsUnique();
     }

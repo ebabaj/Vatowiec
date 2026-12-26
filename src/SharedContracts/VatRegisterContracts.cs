@@ -75,6 +75,8 @@ public sealed record VatRegisterEntryItem(int Id, string Register, int Period, i
     public VatEntryLineItem[] Lines { get; init; } = [];
     // Pozycje przypisane, których nie da się jednoznacznie dopasować do bieżącego dokumentu (§9 pkt 8).
     public int UnmatchedLines { get; init; }
+    // Dokument wiersza — w historii zmian także po wycofaniu z ewidencji (ADR-092 §11.24).
+    public int DocumentId { get; init; }
     // §7.11: zwiększenie po zapłacie wskazuje wiersz zmniejszenia; §7.7: wartość nabycia i opis kalkulacji marży.
     public int? RelatedEntryId { get; init; }
     public decimal? MarginPurchaseValue { get; init; }

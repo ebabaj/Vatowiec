@@ -40,6 +40,17 @@ public sealed class TableLayoutTests
         Assert.Equal(["Code", "Shown"], TableLayouts.Effective(shown, [], own, global).VisibleColumns.Order());
     }
 
+    // ADR-092 §11.22: nowa kolumna staje przy swojej poprzedniczce, a nie na końcu zapisanego układu.
+    [Fact]
+    public void NewColumn_StandsAfterItsNeighbour()
+    {
+        string[] before = [.. TableCatalog.Documents.Columns.Select(c => c.Id).Where(x => x != DocumentFields.ItemName)];
+        var saved = new TableLayout(["Number", "CounterpartyName", "NetTotal"], ["Number", "NetTotal", "CounterpartyName", .. before.Except(["Number", "NetTotal", "CounterpartyName"])], []);
+        var result = TableLayouts.Effective(TableCatalog.Documents, [], saved, null);
+        Assert.Equal(["Number", "NetTotal", "CounterpartyName", DocumentFields.ItemName], result.ColumnOrder![..4]);
+        Assert.Contains(DocumentFields.ItemName, result.VisibleColumns);
+    }
+
     // Serwer odrzuca układ dłuższy niż 4096 znaków — najszersza tabela musi się w nim zmieścić ze wszystkimi kolumnami.
     [Fact]
     public void WidestTable_FitsStoredLayoutLimit()

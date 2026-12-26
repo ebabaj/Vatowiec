@@ -166,7 +166,8 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
             var line = data.Lines![i];
             var shown = LineRow.From(list, line, products: response.Products);
             shown.HeaderDate = () => DocumentText.Date(data.Header.SaleDate ?? data.Header.IssueDate);
-            row.Show(shown.Cell, column => column switch
+            // Pozycja „od brutto” (samo P_11A): wartość netto pokazuje się wyliczona, dokument jej nie dostaje.
+            row.Show(column => column == "NetAmount" && line.NetAmount is null && line.GrossAmount - line.VatAmount is { } net ? net : shown.Cell(column), column => column switch
             {
                 DocumentFields.VatCategory => line.VatCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 DocumentFields.AccountingCategory => line.AccountingCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),

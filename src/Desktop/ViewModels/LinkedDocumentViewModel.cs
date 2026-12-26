@@ -6,7 +6,11 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Desktop.ViewModels;
 
 public sealed record LinkedDocumentAccess(IVatowiecApiClient Api, Guid CompanyId, bool CanEdit, bool CanSearchContractors, Func<Func<Task>, Task> Run,
-    Action<string> Report, Func<string, Task<bool>> Confirm, Action<Action> Discard, TableArrangement Lines, TableArrangement Summaries);
+    Action<string> Report, Func<string, Task<bool>> Confirm, Action<Action> Discard, TableArrangement Lines, TableArrangement Summaries)
+{
+    // ADR-092 §11.24: pytanie z trzema odpowiedziami (luka w numeracji).
+    public Func<string, string[], Task<int?>>? Choose { get; init; }
+}
 
 // ADR-092 §3.2, krok 6: szczegóły dokumentu pod listą na ekranach, których wiersz nie jest dokumentem, tylko go wskazuje (faktura z KSeF,
 // wiersz ewidencji VAT, wpis księgi albo ewidencji przychodów). Ekran podaje zaznaczony wiersz przez Follow; tu jest odczyt dokumentu, zapis
@@ -47,6 +51,7 @@ public sealed class LinkedDocumentViewModel(LinkedDocumentAccess access) : INoti
             writer = new DocumentCellWriter(access.Api, access.CompanyId, access.CanEdit, access.CanSearchContractors, access.Report, () => Choices, access.Confirm)
             {
                 Registers = registers,
+                Choose = access.Choose,
                 AfterWrite = async id => { await Details.Refresh(id); RefreshList(); }
             };
             writer.StatesChanged += () => Details.ChangedCellStates();

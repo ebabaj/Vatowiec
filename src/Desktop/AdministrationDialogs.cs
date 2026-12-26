@@ -38,6 +38,24 @@ internal static class AdministrationDialogs
         };
         window.Opened += (_, _) => no.Focus(); return await window.ShowDialog<bool>(owner);
     }
+    // Kilka nazwanych odpowiedzi zamiast „Potwierdzam”; „Anuluj” i Esc — null.
+    public static async Task<int?> Choose(Window owner, string text, string[] answers)
+    {
+        var window = Dialog(owner, "Wybierz, co zrobić");
+        var cancel = new Button { Content = "Anuluj", IsCancel = true }; cancel.SetValue(AutomationProperties.AutomationIdProperty, "CancelChoice");
+        cancel.Click += (_, _) => window.Close(null);
+        var buttons = new WrapPanel { Children = { cancel } };
+        cancel.Margin = new Thickness(0, 0, 12, 8);
+        for (var i = 0; i < answers.Length; i++)
+        {
+            var index = i;
+            var button = new Button { Content = answers[i], Margin = new Thickness(0, 0, 12, 8) }; button.SetValue(AutomationProperties.AutomationIdProperty, $"Choice{i}");
+            button.Click += (_, _) => window.Close((int?)index);
+            buttons.Children.Add(button);
+        }
+        window.Content = new StackPanel { Margin = new Thickness(24), Spacing = 16, Children = { new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, buttons } };
+        window.Opened += (_, _) => cancel.Focus(); return await window.ShowDialog<int?>(owner);
+    }
     public static async Task<PasswordChoice?> ChooseTemporaryPassword(Window owner, string action, string description)
     {
         var window = Dialog(owner, action);

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Api.Security;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
 
@@ -274,7 +275,7 @@ public static class TaxSettingsEndpoints
     {
         await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), http.RequestAborted);
         var profile = await access.Context.CompanyProfiles.AsNoTracking().SingleAsync(http.RequestAborted);
-        return Results.Ok(DocumentSettings(profile, await CanEdit(access, system, http)));
+        return Results.Ok(await DocumentSettings(access.Context, profile, await CanEdit(access, system, http), http.RequestAborted));
     }
 
     private static async Task<IResult> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
@@ -293,6 +294,7 @@ public static class TaxSettingsEndpoints
             errors["PriceDecimals"] = [$"Cena: od 0 do {DocumentHeaderFields.MaxPriceDecimals} miejsc po przecinku (wzór FA(3))."];
         var hidden = value.HiddenFields ?? [];
         if (hidden.Any(x => !DocumentHeaderFields.IsKnown(x))) errors["HiddenFields"] = ["Nieznane pole nagłówka dokumentu."];
+        if (value.DefaultPurchaseVatRateId is { } rate && !await access.Context.VatRates.AnyAsync(x => x.Id == rate, ct)) errors["DefaultPurchaseVatRateId"] = ["Nie ma takiej stawki VAT."];
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
         var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
@@ -308,6 +310,8 @@ public static class TaxSettingsEndpoints
                 return Error(409, "document_settings_stale", "Ktoś zmienił parametry firmy. Odśwież ustawienia i ponów zmianę.");
             var before = DocumentSnapshot(profile);
             profile.SetDocumentSettings(value.QuantityDecimals, value.PriceDecimals, hidden);
+            // Starszy klient nie podaje stawki — zostaje dotychczasowa.
+            if (value.DefaultPurchaseVatRateId is { } chosen) profile.DefaultPurchaseVatRateId = chosen;
             var after = DocumentSnapshot(profile);
             if (before != after)
             {
@@ -315,7 +319,7 @@ public static class TaxSettingsEndpoints
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
             }
-            return Results.Ok(DocumentSettings(profile, true));
+            return Results.Ok(await DocumentSettings(db, profile, true, ct));
         }
         catch (DbUpdateConcurrencyException) { return Error(409, "document_settings_stale", "Ktoś zmienił parametry firmy. Odśwież ustawienia i ponów zmianę."); }
         catch (DbUpdateException) { return Error(503, "document_settings_save_failed", "Nie zapisano ustawień ani audytu. Ponów operację."); }
@@ -323,13 +327,17 @@ public static class TaxSettingsEndpoints
 
     private static string DocumentSnapshot(CompanyProfile profile) => JsonSerializer.Serialize(new
     {
-        DocumentSettings = new { profile.DocumentQuantityDecimals, profile.DocumentPriceDecimals, profile.DocumentHiddenFields }
+        DocumentSettings = new { profile.DocumentQuantityDecimals, profile.DocumentPriceDecimals, profile.DocumentHiddenFields, profile.DefaultPurchaseVatRateId }
     });
 
-    private static CompanyDocumentSettingsResponse DocumentSettings(CompanyProfile profile, bool canEdit) =>
+    private static async Task<CompanyDocumentSettingsResponse> DocumentSettings(CompanyDbContext db, CompanyProfile profile, bool canEdit, CancellationToken ct) =>
         new(profile.DocumentQuantityDecimals, profile.DocumentPriceDecimals,
             (profile.DocumentHiddenFields ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(DocumentHeaderFields.IsKnown).ToArray(),
-            Convert.ToBase64String(profile.RowVersion), canEdit);
+            Convert.ToBase64String(profile.RowVersion), canEdit)
+        {
+            DefaultPurchaseVatRateId = await DocumentWriter.DefaultPurchaseRate(db, ct),
+            VatRates = await db.VatRates.AsNoTracking().OrderBy(x => x.Id).Select(x => new DocumentVatRateItem(x.Id, x.Code, x.Rate, x.Name, x.IsActive)).ToArrayAsync(ct)
+        };
 
     internal static async Task<bool> CanEdit(AuthorizedCompanyDatabase access, SystemDbContext system, HttpContext http) =>
         (access.Permissions & CompanyPermission.ManageCompanyTaxSettings) != 0

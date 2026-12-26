@@ -38,6 +38,7 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
         builder.Property(x => x.DocumentQuantityDecimals);
         builder.Property(x => x.DocumentPriceDecimals);
         builder.Property(x => x.DocumentHiddenFields).HasMaxLength(400);
+        builder.HasOne<VatRate>().WithMany().HasForeignKey(x => x.DefaultPurchaseVatRateId).OnDelete(DeleteBehavior.NoAction);
     }
 }
 

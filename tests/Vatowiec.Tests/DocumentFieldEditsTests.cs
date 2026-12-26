@@ -72,9 +72,9 @@ public sealed class DocumentFieldEditsTests
         var data = Data(Line(1, 100, 23), Line(5, 50, 11.50m));
         var changed = Apply(data, net, "120.5", 1);
         Assert.Equal("120.5", Current(changed, net, 1));
-        Assert.Equal(data.Lines![0] with { NetAmount = 120.5m }, changed.Lines![0]);
+        Assert.Equal(data.Lines![0] with { NetAmount = 120.5m, GrossAmount = 143.5m }, changed.Lines![0]); // stawka nieznana: kwota VAT zostaje
         Assert.Same(data.Lines[1], changed.Lines[1]);
-        Assert.Same(data.VatSummaries, changed.VatSummaries); // kwot podsumowania program nie przelicza
+        Assert.Same(data.VatSummaries, changed.VatSummaries); // podsumowanie idzie za pozycjami osobno (DocumentListAmounts.Follow)
         Assert.Null(Current(data, net, 3));
         Assert.Equal((6, 7m), (Apply(data, net, "7", 3).Lines![2].LineNumber, Apply(data, net, "7", 3).Lines![2].NetAmount));
         Assert.Equal("document_line_not_found", Refused(() => Current(data, net, 4)));

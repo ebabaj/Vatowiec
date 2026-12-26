@@ -68,7 +68,7 @@ Lp. liczy wyłącznie `RevenueOrder`: od 1 w każdym roku, według miesiąca, da
 
 Nic nie zapisuje się samo. Zapis — `RevenueEntryService`: blokada „Kpir” (wspólna z księgą), wersja wiersza, audyt
 `RevenueEntry`, trwały wynik dodania, zamknięty okres PIT, forma „ryczałt” w miesiącu. Dokument jest albo w księdze, albo
-w ewidencji. Dokumentu z wpisem nie można usunąć (`document_in_revenue_records`). Wpis zbiorczy — do 500 dokumentów; wynik
+w ewidencji. Dokument z wpisem usuwa się razem z nim, po zgodzie użytkownika (od 2026-12-26, ADR-092 §11.24). Wpis zbiorczy — do 500 dokumentów; wynik
 podaje, ile zapisano ze stawką podstawową.
 
 Zakres: miesiące od stycznia 2018 r. (od ADR-086; wcześniej od 2026 r.), w układzie wzoru z danego roku. Import historii — ADR-080.

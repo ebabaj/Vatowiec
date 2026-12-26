@@ -4,8 +4,10 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Contractors;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
 
@@ -32,6 +34,12 @@ public static class DocumentDictionaryEndpoints
         });
         root.MapGet("/document-dictionaries/{name}", (Guid companyId, string name, HttpContext http, CompanyDatabaseResolver resolver,
             IWebHostEnvironment env, string? text, int offset = 0, int limit = 200) => Dispatch(name, new ListCall(companyId, http, resolver, env, text, offset, limit)));
+        // ADR-092 §11.24: brakujące numery serii z włączoną kontrolą ciągłości.
+        root.MapGet("/numbering-series/{id:int}/gaps", async (Guid companyId, int id, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock) =>
+        {
+            await using var access = await DocumentEndpoints.Resolve(companyId, http, resolver, env, false);
+            return Results.Ok(await DocumentWriter.SeriesGaps(access.Context, clock, id, http.RequestAborted));
+        });
         // ADR-057 krok 6: tabela słownika — sortowanie, autofiltr i porcje po stronie serwera (CSRF jak inne wyszukiwania).
         root.MapPost("/document-dictionaries/{name}/search", (Guid companyId, string name, DocumentDictionarySearchRequest value, HttpContext http,
             CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf) =>
@@ -154,6 +162,8 @@ public static class DocumentDictionaryEndpoints
             await db.VatRegisters.AsNoTracking().Where(x => x.Id == registerId).Select(x => x.Kind).SingleOrDefaultAsync(ct) is { } kind &&
             kind != V("Kind") && await db.VatRegisterEntries.AnyAsync(x => x.VatRegisterId == registerId, ct))
             return Error(409, "vat_register_kind_locked", "Rejestr ma wiersze ewidencji — jego rodzaju (sprzedaż/zakup) nie można zmienić. Załóż nowy rejestr.");
+        if (name == "NumberingSeries" && DocumentNumbering.PatternProblem(V("Pattern")) is { } problem)
+            return Results.Json(new { code = "validation_failed", errors = new Dictionary<string, string[]> { ["Pattern"] = [problem] } }, statusCode: 400);
         if (name == "DocumentKinds")
         {
             var errors = new Dictionary<string, string[]>();

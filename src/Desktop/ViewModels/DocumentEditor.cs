@@ -859,38 +859,17 @@ public sealed partial class DocumentEditor : EditorRow
         var percents = Percents;
         var known = row.VatRate.Id is { } rate && percents.ContainsKey(rate);
         var percent = known ? percents[row.VatRate.Id!.Value] : null;
-        void Apply(DocumentAmounts.LineAmounts? a)
-        {
-            if (a is null) return;
-            if (field != nameof(LineRow.NetAmount)) row.NetAmount = Money(a.Net);
-            if (a.Vat is { } vat) row.VatAmount = Money(vat);
-            if (a.Gross is { } gross && field != nameof(LineRow.GrossAmount)) row.GrossAmount = Money(gross);
-        }
-        void FromAmount()
-        {
-            if (row.FromGross && Read(row.GrossAmount) is { } gross) Apply(DocumentAmounts.FromGross(gross, known, percent));
-            else if (!row.FromGross && Read(row.NetAmount) is { } net) Apply(DocumentAmounts.FromNet(net, known, percent));
-        }
-        void FromPrice()
-        {
-            var price = Read(row.FromGross ? row.UnitPriceGross : row.UnitPriceNet);
-            if (Read(row.Quantity) is not { } quantity || price is null) { if (field == nameof(LineRow.VatRate)) FromAmount(); return; }
-            // Rabat (P_10) to kwota na pozycję; nieczytelnego program nie zgaduje — wartości nie przelicza.
-            var discount = Read(row.Discount);
-            if (discount is null && !string.IsNullOrWhiteSpace(row.Discount)) return;
-            if (!row.FromGross) Apply(DocumentAmounts.FromNetPrice(quantity, price.Value, known, percent, discount ?? 0));
-            else if (DocumentAmounts.FromGrossPrice(quantity, price.Value, known, percent, discount ?? 0) is { } a) Apply(a);
-            else row.GrossAmount = Money(DocumentAmounts.Value(quantity, price.Value, discount ?? 0));
-        }
-        switch (field)
-        {
-            case nameof(LineRow.UnitPriceNet): row.FromGross = false; FromPrice(); break;
-            case nameof(LineRow.UnitPriceGross): row.FromGross = true; FromPrice(); break;
-            case nameof(LineRow.Quantity): case nameof(LineRow.VatRate): case nameof(LineRow.Discount): FromPrice(); break;
-            case nameof(LineRow.NetAmount): row.FromGross = false; FromAmount(); break;
-            case nameof(LineRow.GrossAmount): row.FromGross = true; FromAmount(); break;
-            default: if (Read(row.NetAmount) is { } n && Read(row.VatAmount) is { } v) row.GrossAmount = Money(n + v); break;
-        }
+        // Rabat (P_10) to kwota na pozycję; nieczytelnego program nie zgaduje — wartości z ceny nie przelicza.
+        if (Read(row.Discount) is null && !string.IsNullOrWhiteSpace(row.Discount) && field is not (nameof(LineRow.NetAmount) or nameof(LineRow.VatAmount) or nameof(LineRow.GrossAmount))) return;
+        var before = new DocumentAmounts.LineValues(Read(row.Quantity), Read(row.UnitPriceNet), Read(row.UnitPriceGross), Read(row.Discount),
+            Read(row.NetAmount), Read(row.VatAmount), Read(row.GrossAmount), row.FromGross);
+        var after = DocumentAmounts.Follow(before, field, known, percent);
+        row.FromGross = after.FromGross;
+        if (after.PriceNet != before.PriceNet) row.UnitPriceNet = "";
+        if (after.PriceGross != before.PriceGross) row.UnitPriceGross = "";
+        if (after.Net != before.Net) row.NetAmount = Money(after.Net!.Value);
+        if (after.Vat != before.Vat) row.VatAmount = Money(after.Vat!.Value);
+        if (after.Gross != before.Gross) row.GrossAmount = Money(after.Gross!.Value);
     }
 
     private DocumentAmounts.Summary[]? LineSummaries() => DocumentAmounts.Summaries([.. Lines.Select(x => new DocumentAmounts.Line(x.VatCategory.Id, x.VatRate.Id,
@@ -937,6 +916,23 @@ public sealed partial class DocumentEditor : EditorRow
                 VatAmountPLN = pln.GetValueOrDefault((x.CategoryId, x.RateId)) ?? ""
             });
         if (string.IsNullOrWhiteSpace(TotalAmount) || before is not null && total == DocumentAmounts.Total(before)) TotalAmount = Money(DocumentAmounts.Total(now));
+    }
+
+    // §11.22: dokument zapisany bez podsumowania VAT i wartości brutto — program dolicza brakujące kwoty w szkicu, a zapis zostawia użytkownikowi.
+    // Wpisanych kwot nie zmienia; faktury z KSeF nie dotyka.
+    public bool CompleteAmounts()
+    {
+        if (IsNew || !string.IsNullOrWhiteSpace(KsefNumber) || VatSummaries.Count > 0 || !string.IsNullOrWhiteSpace(TotalAmount)) return false;
+        computing = true;
+        try
+        {
+            foreach (var row in Lines)
+                if (Read(row.VatAmount) is null) Compute(row, nameof(LineRow.VatRate));
+                else if (Read(row.GrossAmount) is null) Compute(row, nameof(LineRow.VatAmount));
+        }
+        finally { computing = false; }
+        LinesChanged();
+        return IsDirty;
     }
 
     public bool CanRecalculate => LineSummaries() is { } now && (!Same(Footer(), now) || Read(TotalAmount) != DocumentAmounts.Total(now));

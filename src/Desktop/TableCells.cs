@@ -127,6 +127,29 @@ public sealed class TableCells : StackPanel
         return true;
     }
 
+    // Otwarta komórka wiersza, który lista właśnie podmienia: nic nie zapisujemy, a ten sam edytor otwiera się w nowym wierszu.
+    internal sealed record Draft(string Column, string? Text, int Caret, bool Entering);
+    internal Draft? Suspend()
+    {
+        if (!editing || Editor is not { } editor || ConfigurableTable.GetCurrentColumn(this) is not { } column) return null;
+        var box = editor as TextBox ?? editor.GetVisualDescendants().OfType<TextBox>().FirstOrDefault();
+        var draft = new Draft(column, editor is ComboBox combo ? combo.Tag as string : box?.Text, box?.CaretIndex ?? 0, entering);
+        editing = false; Editor = null;
+        return draft;
+    }
+    internal bool Resume(Draft draft)
+    {
+        if (!BeginEdit(draft.Column, draft.Text) || Editor is not { } editor) return false;
+        entering = draft.Entering;
+        if (editor is not ComboBox && (editor as TextBox ?? editor.GetVisualDescendants().OfType<TextBox>().FirstOrDefault()) is { } box) Focus(box, () => PlaceCaret(box, draft.Caret));
+        return true;
+    }
+    private static void PlaceCaret(TextBox box, int? at = null)
+    {
+        var place = Math.Min(at ?? int.MaxValue, box.Text?.Length ?? 0);
+        box.CaretIndex = place; box.SelectionStart = place; box.SelectionEnd = place;
+    }
+
     // Delete na zaznaczonej komórce: wartość pusta idzie tą samą drogą co wpisana — o tym, czy pole może być puste, decyduje zapis
     // ekranu. Pola Tak/Nie i listy bez pozycji pustej nie mają czego czyścić.
     public bool Clear(string columnId)
@@ -493,7 +516,7 @@ public sealed class TableCells : StackPanel
         {
             var found = choices.Where(c => c.Label.Contains(text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
             if (found.Length == 0) return; // znak, po którym nic by nie zostało, jest pomijany
-            typed = text;
+            typed = text; combo.Tag = text;
             // Zaczynające się od wpisanego tekstu mają pierwszeństwo wyboru; kolejność listy zostaje.
             var pick = text.Length == 0 ? initial : found.FirstOrDefault(c => c.Label.StartsWith(text, StringComparison.CurrentCultureIgnoreCase)) ?? found[0];
             combo.ItemsSource = found; combo.SelectedItem = pick;
@@ -552,7 +575,23 @@ public sealed class TableCells : StackPanel
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
         };
         box.Classes.Add("tableCellLookup");
-        if (spec.Search is { } search) box.AsyncPopulator = async (text, token) => (await search(text ?? "", token)).Cast<object>();
+        // ADR-092 §11.22: gdy do wpisanego tekstu pasuje tylko jedna pozycja, Enter i Tab ją przyjmują, także naciśnięte, zanim przyszła odpowiedź.
+        CellChoice[] found = []; string? foundFor = null, asked = null; Move? waiting = null;
+        CellChoice? Only() => foundFor == box.Text && found is [var one] ? one : null;
+        if (spec.Search is { } search) box.AsyncPopulator = async (text, token) =>
+        {
+            var answer = (await search(text ?? "", token)).ToArray();
+            if (token.IsCancellationRequested) return answer.Cast<object>();
+            (found, foundFor) = (answer, text ?? "");
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (waiting is not { } move || !editing || Editor != box) return;
+                waiting = null;
+                if (Only() is { } one) Commit(column, one.Value, move, one);
+                else if (found.Length == 0) Invalid(box, "Nie znaleziono pozycji. Popraw wpisany tekst. Esc — rezygnacja.");
+            });
+            return answer.Cast<object>();
+        };
         Move? closing = null;
         void Finish(Move move)
         {
@@ -560,6 +599,8 @@ public sealed class TableCells : StackPanel
             if (box.SelectedItem is CellChoice chosen && chosen.Label == box.Text) Commit(column, chosen.Value, move, chosen);
             else if (text == (current ?? "")) { if (move != Move.Stay) Commit(column, current, move); else Cancel(true); }
             else if (text.Length == 0) Commit(column, null, move);
+            else if (Only() is { } one) Commit(column, one.Value, move, one);
+            else if (foundFor != box.Text && asked != box.Text && text.Length >= box.MinimumPrefixLength && spec.Search is not null) (waiting, asked) = (move, box.Text);
             else Invalid(box, "Wybierz pozycję z listy podpowiedzi (wpisz co najmniej 2 znaki). Esc — rezygnacja.");
         }
         box.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -570,8 +611,14 @@ public sealed class TableCells : StackPanel
         });
         box.AddHandler(KeyDownEvent, (_, e) =>
         {
+            waiting = null;
             if (box.IsDropDownOpen)
             {
+                if (EditKey(e, false) is { } accept && box.SelectedItem is null && Only() is { } one)
+                {
+                    e.Handled = true; Commit(column, one.Value, accept, one); box.IsDropDownOpen = false;
+                    return;
+                }
                 // Lista podpowiedzi otwarta: Enter wybiera pozycję (AutoCompleteBox), Tab przyjmuje wskazaną; potem przejście jak bez listy.
                 closing = EditKey(e, false);
                 if (e.Key == Key.Tab) { e.Handled = true; box.IsDropDownOpen = false; }
@@ -593,7 +640,15 @@ public sealed class TableCells : StackPanel
             else if ((box.Text?.Trim() ?? "") == (current ?? "")) Cancel(false);
             else KeepInvalid(column, box.Text, "Nie wybrano pozycji z listy podpowiedzi — wartość nie została zapisana.");
         });
-        Focus(box, () => { if (box.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() is { } inner) { if (initialText is null) inner.SelectAll(); else inner.CaretIndex = inner.Text?.Length ?? 0; } });
+        // AutoCompleteBox po otrzymaniu fokusu sam zaznacza całą treść — druga wpisana litera zastąpiłaby pierwszą. Fokus dostaje więc od razu pole
+        // tekstowe, a kursor stoi za wpisanym tekstem.
+        Focus(box, () =>
+        {
+            if (box.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() is not { } inner) return;
+            if (initialText is null) { inner.SelectAll(); return; }
+            PlaceCaret(inner);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (Editor == box && inner.SelectionStart != inner.SelectionEnd) PlaceCaret(inner); }, Avalonia.Threading.DispatcherPriority.Loaded);
+        });
         return box;
     }
 

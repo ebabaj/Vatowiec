@@ -61,6 +61,7 @@ public sealed partial class MainViewModel
             SummarySort = () => DocumentSummarySort,
             SummaryFilters = () => DocumentSummaryFilters,
             Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false),
+            Choose = (text, answers) => AdministrationPrompts?.Choose(text, answers) ?? Task.FromResult<int?>(null),
             Discard = RequestDiscard
         };
         SharePeriod(documents.Period);
@@ -125,7 +126,8 @@ public sealed partial class MainViewModel
     {
         var linked = new LinkedDocumentViewModel(new(api!, selectedCompany!.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false), RequestDiscard,
-            new(() => DocumentLineSort, () => DocumentLineFilters), new(() => DocumentSummarySort, () => DocumentSummaryFilters)));
+            new(() => DocumentLineSort, () => DocumentLineFilters), new(() => DocumentSummarySort, () => DocumentSummaryFilters))
+        { Choose = (text, answers) => AdministrationPrompts?.Choose(text, answers) ?? Task.FromResult<int?>(null) });
         linked.PropertyChanged += (_, e) =>
         {
             if (LinkedDocument != linked) return;
@@ -192,11 +194,11 @@ public sealed partial class MainViewModel
         DocumentOperation("Kopiuj dokument", "CopyOpenDocument", () => Fire(d.Copy), () => d.CanCopy, gap: true, hint: d.CopyHint),
         DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }, gap: true),
         DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
-            hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu." : null),
+            hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu. " + DocumentsViewModel.RemovalRules : null),
         CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKsef ? "Wróć do faktur z KSeF (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : IsDocumentFromEuSummary ? "Wróć do VAT-UE (Esc)" : "Zamknij dokument (Esc)")
     ] : [
-        DocumentOperation("Nowy dokument", "NewDocument", () => Fire(d.AddRow), () => d.CanAddRow,
-            hint: "Dodaje nowy wiersz na górze tabeli — wartości wpisujesz w jego komórkach."),
+        DocumentOperation("Nowy (Ctrl+N)", "NewDocument", () => Fire(d.AddRow), () => d.CanAddRow,
+            hint: "Dodaje wiersz na górze tabeli z fakturą sprzedaży (FS); zakup — zmień rodzaj na FZ. Przy sprzedaży wpisujesz kontrahenta, nazwę i kwotę, resztę uzupełnia program. Przy zakupie podajesz też numer i datę z faktury oraz wybierasz rejestr VAT i kategorię."),
         DocumentOperation("Cofnij (Ctrl+Z)", "UndoDocumentChange", () => Fire(d.Undo), () => d.CanUndo, hint: d.UndoHint),
         DocumentOperation("Odśwież", "SearchDocuments", () => Fire(d.Search), () => true),
         // ADR-092 §3.3: druga grupa — zaznaczony dokument.
@@ -274,6 +276,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Nowy wpis", "NewDictionaryEntry", s.New, () => s.CanEdit && s.Definition != null, gap: s.IsEditing,
             hint: s.CanEdit ? null : "Zmiany słowników wymagają prawa do edycji dokumentów."),
         DocumentOperation("Otwórz (Ctrl+O)", "OpenDictionaryEntry", s.Open, () => s.CanOpen, hint: s.CellHint),
+        .. s.SeriesTarget is { } target ? new[] { DocumentOperation(target == "NumberingSeries" ? "Serie numeracji…" : "Rodzaje dokumentów…", "DictionarySeries", () => Fire(() => s.Show(target)), () => !s.IsEditing,
+            gap: true, hint: DocumentDictionariesViewModel.SeriesHint) } : [],
         DocumentOperation("Odśwież", "SearchDictionary", () => Fire(s.Search), () => s.Definition != null, gap: true),
         CloseOperation("CloseDictionaries", CloseDocumentArea)
     ];

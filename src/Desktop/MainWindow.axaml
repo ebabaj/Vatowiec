@@ -658,6 +658,10 @@
             <TextBlock Text="{Binding Example}" Opacity="0.7" TextWrapping="Wrap"/>
             <TextBlock Opacity="0.7" TextWrapping="Wrap"
                        Text="To tylko sposób wyświetlania: program niczego nie zaokrągla, a wartość z większą liczbą cyfr pokazuje się w całości. Wzór FA(3) dopuszcza do 6 miejsc po przecinku w ilości i do 8 w cenie."/>
+            <TextBlock Text="Domyślna stawka VAT przy zakupie" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
+            <WrapPanel><ComboBox ItemsSource="{Binding VatRates}" SelectedItem="{Binding DefaultPurchaseRate, Mode=TwoWay}" MinWidth="160" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DocumentDefaultPurchaseRate"/></WrapPanel>
+            <TextBlock Opacity="0.7" TextWrapping="Wrap"
+                       Text="Program podpowiada ją w nowym zakupie od polskiego dostawcy, gdy towaru albo usługi nie ma w kartotece ze stawką VAT."/>
             <TextBlock Text="Pola widoczne w nagłówku formularza dokumentu" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
             <ItemsControl ItemsSource="{Binding Fields}" AutomationProperties.AutomationId="DocumentHeaderFieldChoices">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

@@ -100,17 +100,21 @@ public sealed class TaxProfileSqlTests
         var documentSettings = (await otherClient.GetFromJsonAsync<CompanyDocumentSettingsResponse>(root + "/document-settings", Web))!;
         Assert.Equal((2, 2), (documentSettings.QuantityDecimals, documentSettings.PriceDecimals));
         Assert.Empty(documentSettings.HiddenFields); Assert.False(documentSettings.CanEdit);
-        var documentRequest = new CompanyDocumentSettingsRequest(4, 6, ["InternalNumber", "DueDate"], documentSettings.RowVersion);
+        // ADR-092 §11.24: domyślna stawka przy zakupie to na początku 23%.
+        Assert.Equal(documentSettings.VatRates.Single(x => x.Code == "23").Id, documentSettings.DefaultPurchaseVatRateId);
+        var eight = documentSettings.VatRates.Single(x => x.Code == "8").Id;
+        var documentRequest = new CompanyDocumentSettingsRequest(4, 6, ["InternalNumber", "DueDate"], documentSettings.RowVersion, eight);
         Assert.Equal(HttpStatusCode.Forbidden, (await otherClient.PutAsJsonAsync(root + "/document-settings", documentRequest, Web)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await ownerClient.GetAsync($"/api/v1/companies/{B}/document-settings")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest with { QuantityDecimals = 7 }, Web)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest with { PriceDecimals = 9 }, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest with { DefaultPurchaseVatRateId = int.MaxValue }, Web)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest with { HiddenFields = ["KsefNumber"] }, Web)).StatusCode);
         using (var savedDocuments = await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest, Web))
         {
             Assert.Equal(HttpStatusCode.OK, savedDocuments.StatusCode);
             var after = (await savedDocuments.Content.ReadFromJsonAsync<CompanyDocumentSettingsResponse>(Web))!;
-            Assert.Equal((4, 6), (after.QuantityDecimals, after.PriceDecimals));
+            Assert.Equal((4, 6, eight), (after.QuantityDecimals, after.PriceDecimals, after.DefaultPurchaseVatRateId));
             Assert.Equal(["DueDate", "InternalNumber"], after.HiddenFields.Order());
             Assert.True(after.CanEdit);
         }

@@ -7,6 +7,7 @@ namespace Vatowiec.Desktop;
 internal sealed class WindowAdministrationPrompts(Window owner) : IAdministrationPrompts
 {
     public Task<bool> Confirm(string text) => AdministrationDialogs.Confirm(owner, text);
+    public Task<int?> Choose(string text, string[] answers) => AdministrationDialogs.Choose(owner, text, answers);
 
     public async Task<TemporaryPasswordChoice?> ChooseTemporaryPassword(string action, string description) =>
         await AdministrationDialogs.ChooseTemporaryPassword(owner, action, description) is { } choice ? new TemporaryPasswordChoice(choice.Password) : null;

@@ -49,6 +49,8 @@
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="DictionaryForm">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding EditorTitle}" Classes="cardSection"/>
+            <TextBlock Text="{Binding Help}" IsVisible="{Binding Help, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" FontSize="12" Opacity="0.8" MaxWidth="900" HorizontalAlignment="Left" AutomationProperties.AutomationId="DictionaryHelp"/>
+            <SelectableTextBlock Text="{Binding GapsText}" IsVisible="{Binding GapsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" AutomationProperties.AutomationId="SeriesGaps"/>
             <ItemsControl ItemsSource="{Binding Fields}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
@@ -58,6 +60,8 @@
                     <TextBox Text="{Binding Text, Mode=TwoWay}" IsVisible="{Binding IsText}" MaxLength="512"/>
                     <CheckBox IsChecked="{Binding Flag, Mode=TwoWay}" IsVisible="{Binding IsFlag}"/>
                     <ComboBox ItemsSource="{Binding References}" SelectedItem="{Binding Reference, Mode=TwoWay}" IsVisible="{Binding IsReference}" HorizontalAlignment="Stretch"/>
+                    <Button Content="{Binding SeriesText}" Click="OpenSeriesClick" IsVisible="{Binding OpensSeries}" ToolTip.Tip="Wzór numeru, zerowanie i kontrola ciągłości"
+                            AutomationProperties.AutomationId="OpenSeries"/>
                     <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Option, Mode=TwoWay}" IsVisible="{Binding IsOption}" HorizontalAlignment="Stretch"/>
                   </StackPanel>
                 </DataTemplate>

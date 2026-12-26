@@ -351,6 +351,8 @@ public sealed class Review98c977dSqlTests
         var number = "R30/" + Guid.NewGuid().ToString("N")[..6];
         var imported = await Review20261224SqlTests.FromKsef(f, number, new(2099, 1, 5), x => x);
         using (var deleted = await f.Edit.DeleteAsync(Root + $"/documents/{imported.Id}?rowVersion={Uri.EscapeDataString(imported.RowVersion)}")) deleted.EnsureSuccessStatusCode();
+        // Faktura zostaje w skrzynce, traci tylko powiązanie.
+        Assert.Contains(await f.Db.KsefInvoices.AsNoTracking().Where(x => x.InvoiceNumber == number).ToListAsync(), x => x.DocumentId == null);
         var data = f.Data(f.Purchase, new(2099, 1, 5));
         var request = new DocumentWriteRequest(data with { Header = data.Header with { Number = number, AuthorContractorId = imported.Data.Header.AuthorContractorId, TotalAmount = 123m } }, OperationId: Guid.NewGuid());
         var first = await Ok<DocumentResponse>(f.Edit.PostAsJsonAsync(Root + "/documents", request, Web));

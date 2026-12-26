@@ -66,8 +66,12 @@ public sealed class DesktopStartupSmokeTests
                             await OversizedWindowFitsScreen(window);
                             await DocumentWindowChecks.SwitchedCompanyKeepsMenu();
                             await DocumentWindowChecks.RememberedVatRegisterIsShown();
+                            await DocumentWindowChecks.NumberGapIsAskedInWindow_AndKindOpensItsSeries();
                             await DocumentWindowChecks.CounterpartyIsTakenFromSuggestions();
                             await DocumentWindowChecks.NewDocumentIsTypedInTableRow();
+                            await DocumentWindowChecks.NewSaleNeedsThreeValues();
+                            await DocumentWindowChecks.NewPurchaseStartsFromKind();
+                            await DocumentWindowChecks.SaleIsTypedWhileServerAnswers();
                             await DocumentWindowChecks.EmptyCompanyShowsFirstSteps();
                             await DocumentWindowChecks.EmptyLineDateStaysEmpty();
                             await DocumentWindowChecks.TypedDateIsSavedWhenAnotherDocumentIsClicked();
@@ -87,7 +91,7 @@ public sealed class DesktopStartupSmokeTests
         })
         { IsBackground = true, Name = "Avalonia headless startup smoke test" };
         thread.Start();
-        await finished.Task.WaitAsync(TimeSpan.FromSeconds(60)); Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(120)); Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
     }
 
     private sealed class MarkedRows : System.ComponentModel.INotifyPropertyChanged

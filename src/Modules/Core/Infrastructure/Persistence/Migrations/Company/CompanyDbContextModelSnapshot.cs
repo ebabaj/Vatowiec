@@ -609,6 +609,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int?>("DefaultPurchaseVatRateId")
+                        .HasColumnType("int");
+
                     b.Property<string>("DocumentHiddenFields")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
@@ -658,6 +661,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasKey("SingletonKey");
 
                     b.HasAlternateKey("CompanyId");
+
+                    b.HasIndex("DefaultPurchaseVatRateId");
 
                     b.ToTable("CompanyProfile", "core", t =>
                         {
@@ -3451,6 +3456,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasColumnType("varchar(16)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<int?>("DocumentNumberSeriesId")
+                        .HasColumnType("int");
+
                     b.Property<string>("InvoiceKind")
                         .HasColumnType("varchar(16)")
                         .UseCollation("Latin1_General_100_BIN2");
@@ -3495,6 +3503,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasIndex("DefaultPurchaseVatRegisterId");
 
                     b.HasIndex("DefaultSaleVatRegisterId");
+
+                    b.HasIndex("DocumentNumberSeriesId");
 
                     b.HasIndex("NumberingSeriesId");
 
@@ -6696,6 +6706,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("CheckContinuity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -9229,6 +9244,14 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.CompanyProfile", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.VatRate", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultPurchaseVatRateId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.Contractor", b =>
                 {
                     b.HasOne("Vatowiec.Core.Domain.LegalForm", null)
@@ -9516,6 +9539,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasOne("Vatowiec.Core.Domain.VatRegister", null)
                         .WithMany()
                         .HasForeignKey("DefaultSaleVatRegisterId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Vatowiec.Core.Domain.NumberingSeries", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentNumberSeriesId")
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Vatowiec.Core.Domain.NumberingSeries", null)

@@ -8,10 +8,29 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
-- **Nowy dokument to nowy wiersz tabeli.** „Nowy dokument” dodaje wiersz na górze listy i ustawia kursor w pierwszej pustej komórce. Wpisujesz wartości
+- **Nowa sprzedaż w trzech krokach.** „Nowy” albo Ctrl+N na liście dokumentów dodaje fakturę sprzedaży, w której wpisujesz tylko kontrahenta, nazwę
+  i kwotę, zatwierdzając klawiszem Enter. Numer, daty, płatność, VAT, rejestr i kategorię księgową (także stawkę ryczałtu) program wpisuje sam,
+  według ustawień firmy i dotychczasowych faktur. Gdy czegoś nie da się ustalić, zostawia puste pole.
+- **Zakup tą samą drogą.** Kursor nowego wiersza stoi na rodzaju dokumentu: wpisz FZ, a Enter poprowadzi przez kontrahenta, numer, datę, nazwę i kwotę.
+  Stawkę VAT program bierze z kartoteki towarów i usług, a gdy jej tam nie ma — domyślną z Ustawień firmy → Dokumenty. Termin zapłaty wynika z warunków
+  na karcie kontrahenta. Rejestr VAT i kategorię księgową wybierasz sam.
+- **Własny wzór numeru faktury.** SŁOWNIKI → Słowniki dokumentów → „Serie numeracji”: wpisz wzór, na przykład `{NR}/{RRRR}`, i wybierz tę serię przy
+  rodzaju dokumentu. Numeracja ciągnie się dalej od faktur, które już są w programie. Osobną serię możesz ustawić dla numeru ewidencyjnego.
+- **Kontrola ciągłości numerów.** Włączasz ją w serii ptaszkiem „Kontroluj ciągłość numerów”. Gdy usunięcie albo zmiana dokumentu zostawia lukę, program
+  pyta: zostawić ją czy przenumerować następne dokumenty. Zostawiony numer zaproponuje przy następnej fakturze, a brakujące numery pokazuje w serii.
+- **Usuwanie dokumentu razem z ewidencją.** Program pyta raz, wymienia rejestr VAT, księgę albo ewidencję przychodów i po zgodzie usuwa wszystko naraz.
+  Sprzedaży, która jest w KSeF albo w wysłanym JPK, nie usuniesz — taką fakturę koryguje się do zera. Zakup z wysłanego JPK usuniesz po wysłaniu
+  korekty bez niego.
+- **Kwoty liczą się też w pozycjach pod listą.** Wpisujesz ilość i cenę, a wartość netto, VAT, brutto, podsumowanie VAT i wartość dokumentu liczą się
+  od razu. Kwoty poprawione ręcznie zostają, a program mówi, gdy nie zgadzają się z pozycjami. Faktur z KSeF nie zmienia.
+- Po zapisaniu komórki kursor zostaje w tym samym wierszu, a tekst pisany w trakcie zapisu nie ginie. Wcześniej Tab potrafił przejść do filtrów
+  nad tabelą.
+- Gdy program nie przyjmie wpisanej wartości, powód widać od razu w komunikacie.
+- Lista dokumentów ma kolumnę „Towar lub usługa”. Gdy do wpisanego tekstu pasuje jeden kontrahent, Enter od razu go wybiera.
+- **Nowy dokument to nowy wiersz tabeli** na górze listy. Wpisujesz wartości
   jak w arkuszu, Tab przechodzi do następnego pola, a każda wartość zapisuje się od razu.
 - Wartość netto, stawkę VAT, kwotę VAT i wartość brutto wpisujesz wprost w wierszu. Wystarczy jedna kwota i stawka, resztę program policzy.
-  Dokument z kilkoma pozycjami dalej poprawiasz w pozycjach pod listą.
+  Kwoty dokumentu z kilkoma pozycjami poprawiasz w pozycjach pod listą.
 - Formularz został jako dodatek pod „Nowy w formularzu…”. Przydaje się, gdy sam wystawiasz fakturę z ilościami i cenami.
 - Rodzaj niezaksięgowanego dokumentu możesz zmienić w tabeli także ze sprzedaży na zakup. Dokument usuniesz wprost z listy.
 - Kontrahent kliknięty myszą na liście podpowiedzi nowego dokumentu jest od razu wybrany. Wcześniej działał tylko wybór klawiszem Enter albo Tab.

@@ -197,11 +197,11 @@ public sealed class VatRegisterImportSqlTests
         Assert.Equal(new[] { VatRegister.PurchaseId, VatRegister.SaleId }, serviceEntries.Select(x => x.VatRegisterId));
         Assert.All(serviceEntries, x => Assert.Equal(service.IssueDate, x.SaleDate));
 
-        // ADR-069: dokumentu ujętego w ewidencji nie usuwa się — najpierw wycofanie z ewidencji.
+        // ADR-092 §11.24: sprzedaży z numerem KSeF nie usuwa się — tylko korekta do zera.
         var version = Uri.EscapeDataString(Convert.ToBase64String((await db.Documents.AsNoTracking().SingleAsync(x => x.Id == sale.Id)).RowVersion));
         using var refused = await admin.DeleteAsync($"/api/v1/companies/{A}/documents/{sale.Id}?rowVersion={version}");
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        Assert.Contains("document_in_vat_register", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("document_in_ksef", await refused.Content.ReadAsStringAsync());
         Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == sale.Id));
 
         // ADR-069 §9 (krok 5): wiersz z importu poprawiony ręcznie — przy kolejnym imporcie konflikt do decyzji.

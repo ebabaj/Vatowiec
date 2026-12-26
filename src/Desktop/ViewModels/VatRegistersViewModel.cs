@@ -502,7 +502,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             };
             var index = Rows.IndexOf(row);
             var replaced = new VatEntryTableRowView(item);
-            if (index >= 0) Rows[index] = replaced;
+            if (index >= 0) TableRows.Replace(Rows, index, replaced);
             if (current == row) Current = replaced;
         }
         else throw new JsonException("Odpowiedź nie zawiera zapisywanego wiersza.");

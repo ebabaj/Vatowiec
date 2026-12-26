@@ -512,7 +512,8 @@ wszystkie 5 punktów”.
   - Podsumowanie VAT: grupa to kategoria VAT i stawka, podatek od sumy wartości netto grupy (art. 106e ust. 1 pkt 14), a gdy wszystkie pozycje grupy
     są w cenach brutto — od sumy wartości brutto (art. 106e ust. 7 i 8). Pozycja „stan przed korektą” wchodzi ze znakiem minus.
   - Kwota należności ogółem = suma netto i VAT podsumowania.
-- Formularz (`DocumentEditor`) liczy tylko w odpowiedzi na zmianę wpisaną przez użytkownika — **nigdy przy odczycie**. Faktura z KSeF czy z importu
+- Formularz (`DocumentEditor`) liczy tylko w odpowiedzi na zmianę wpisaną przez użytkownika — **nigdy przy odczycie** (wyjątek: niedokończony dokument
+  bez podsumowania VAT i wartości brutto, §11.22). Faktura z KSeF czy z importu
   zostaje taka, jak ją wystawiono (ADR-049), dopóki użytkownik czegoś w niej nie zmieni.
   - Ilość, cena netto, rabat, stawka → wartość netto, VAT i brutto; cena brutto → brutto, VAT i netto; wpisana wartość netto albo brutto zostaje, a pozostałe
     kwoty pozycji wynikają z niej; wpisany VAT zmienia tylko brutto. Pole właśnie wpisywane nie jest przepisywane.
@@ -626,7 +627,7 @@ wystawiania faktur! Możliwość wystawienia faktury jest dodatkiem, a nie jego 
 - **Stawka i kwoty w wierszu** (`DocumentFields.Amounts`: netto, stawka VAT, VAT, brutto) — tylko dokument z najwyżej jedną pozycją. Reguły ma
   wyłącznie `DocumentListAmounts`, liczy `DocumentAmounts`. Podstawą jest kwota wpisana: pozycja „od brutto” nie ma wartości netto (jak P_11A),
   więc zmiana stawki zachowuje brutto. Kwota VAT wpisana ręcznie przed wyborem stawki zostaje. Bez stawki program nie dzieli kwoty — odmawia
-  z wyjaśnieniem. Kwoty zablokowane: kilka pozycji albo stawek, pozycja z ceną lub rabatem, VAT przeliczony na złote, kwoty niezgodne między
+  z wyjaśnieniem. Kwoty zablokowane: kilka pozycji albo stawek, VAT przeliczony na złote, kwoty niezgodne między
   sobą, faktura z KSeF. Bez podsumowania VAT lista pokazuje kwoty jedynej pozycji.
 - **Pierwsza kategoria albo kwota zakłada jedyną pozycję** dokumentu bez treści. Podsumowanie VAT powstaje, gdy są obie kwoty i kategoria VAT.
 - **Kategoria księgowa wybrana przed datą lub kwotami** nie przepada: wpis księgi powstaje, gdy dokument da się już ująć (`Completed`).
@@ -661,3 +662,131 @@ Polecenie właściciela 2026-12-25: „chcę mieć przycisk, który pokaże od r
 - „Nowy dokument” na tej liście ma kontrahenta już wpisanego.
 - „Zamknij” wraca do tego samego kontrahenta: na zaznaczony wiersz kartoteki albo na kartę. Karta otwarta z dokumentu (ADR-061) nie ma tego
   przycisku, bo jej „Wróć do dokumentu” trzyma otwarty dokument.
+
+### 11.22 Nowa sprzedaż: trzy wartości (2026-12-26)
+
+Polecenie właściciela 2026-12-26: „zoptymalizuj ten proces do wpisania, kliknięcia jak najmniejszą liczbę razy. Wszystko, co się da ustalić w sposób
+deterministyczny, ma się wpisywać samo”. Zmienia §11.18 i ADR-085 §3 dla nowego wiersza sprzedaży: rejestr VAT i kategorię ze stawką podstawową
+ryczałtu program wpisuje sam, bez osobnego zatwierdzania.
+
+- **„Nowa sprzedaż”** (od §11.23 wspólne „Nowy”, Ctrl+N na liście dokumentów) dodaje wiersz faktury sprzedaży. Użytkownik wpisuje **kontrahenta, towar lub usługę i wartość netto**
+  (albo brutto). Enter prowadzi po tych polach i zostaje w wierszu, gdy wszystkie są wypełnione. Tab działa jak w każdej tabeli. Tak samo zachowuje się
+  „Nowy dokument”, gdy jego rodzajem jest zwykła faktura sprzedaży.
+- **Resztę wpisuje serwer** (`DocumentDefaults`, wywołuje je wyłącznie `DocumentWriter`, gdy żądanie ma `Defaults`):
+
+  | Pole | Skąd |
+  |---|---|
+  | Data wystawienia i sprzedaży | dziś |
+  | Waluta | PLN, chyba że warunki kontrahenta mówią inaczej |
+  | Numer | następny według układu dotychczasowych numerów tego rodzaju (`DocumentNumberSequence`), nadany pod blokadą |
+  | Miejsce, wystawca, jednostka, stawka VAT | wspólna wartość 20 ostatnich faktur tego rodzaju |
+  | Termin i forma płatności | warunki kontrahenta, potem jego faktury, potem wszystkie ostatnie |
+  | Ilość i cena | 1 sztuka, cena równa wartości netto |
+  | Kategoria VAT | transakcja krajowa — tylko polski nabywca i stawka krajowa |
+  | Kategoria księgowa | ryczałt: kategoria ze stawką podstawową firmy; księga: jedyna kategoria sprzedaży towarów i usług |
+  | Rejestr VAT | domyślny rejestr rodzaju dokumentu, a bez niego jedyny rejestr sprzedaży |
+
+- **Program nie zgaduje.** Gdy wcześniejsze dokumenty mają różne wartości albo układu numeru nie da się ustalić, pole zostaje puste. Wartości wpisanej
+  ani wyczyszczonej przez użytkownika w tej samej zmianie program nie zmienia.
+- Do ewidencji VAT dokument trafia w chwili, w której staje się kompletny (nabywca, data, podsumowanie VAT). Wycofanego z ewidencji program nie
+  wpisuje ponownie. Zamknięty miesiąc albo zwolnienie z VAT: bez wpisu; o zamkniętym miesiącu program mówi.
+- Uzupełnianie nie zatrzymuje wpisanej wartości: gdy serwer go odmówi albo użytkownik nie zgodzi się na jego skutek, klient zapisuje samą wartość
+  i podaje powód.
+- **Kolumna „Towar lub usługa”** (`ItemName`) jest domyślnie widoczna za kontrahentem i zastępuje „Pozycja 1 — nazwa”. W wierszu zmienia się też ilość
+  i cenę jedynej pozycji. Kolumna nieznana zapisanemu układowi staje za swoją poprzedniczką, a nie na końcu (`TableLayouts.Effective`).
+- Gdy do wpisanego tekstu pasuje jeden kontrahent, Enter i Tab go wybierają bez wskazywania na liście.
+
+Uwagi właściciela po pierwszej próbie (2026-12-26): druga litera kasowała pierwszą, po zapisie kursor uciekał z tabeli, a ilość i cena wpisane
+w „Pozycjach” nie dawały kwot, więc dokumentu nie dało się dokończyć.
+
+- **„Pozycje” liczą tak jak formularz.** Zmiana ilości, ceny, rabatu, stawki, netto, VAT albo brutto przelicza resztę pozycji. Reguła jest jedna:
+  `DocumentAmounts.Follow` (formularz, lista i serwer). Pozycja ma jedną cenę: wpisana cena brutto usuwa cenę netto i odwrotnie. Zmiana stawki liczy
+  od wartości, którą pozycja już ma. Wyczyszczona kwota VAT wraca do wyliczonej.
+- **Podsumowanie VAT i wartość brutto dokumentu** idą za pozycjami, gdy były puste albo zgodne z pozycjami sprzed zmiany
+  (`DocumentListAmounts.Follow`). Poprawione ręcznie, z kwotą VAT w złotych i z faktury z KSeF zostają; o różnicy program mówi. Podsumowanie jednej
+  pozycji ma dokładnie jej kwoty, także z kwotą VAT wpisaną ręcznie.
+- **Kwoty jedynej pozycji zmienia się też na liście**, mimo ceny, ilości i rabatu (zmienia §11.19). Wpisana wartość zostaje, a gdy nie wynika
+  z ilości i ceny, program podaje różnicę.
+- **Uzupełnianie działa także z „Pozycji”** i po ponownym uruchomieniu programu: niedokończona sprzedaż to faktura bez numeru KSeF, wartości brutto
+  i rejestru. W gotowej fakturze program uzupełnia tylko nowo dopisaną pozycję. Brakujące podsumowanie VAT powstaje przy dowolnej zmianie takiej
+  faktury, także przy samym wyborze rejestru.
+- **Formularz niedokończonego dokumentu** dolicza przy otwarciu brakujące kwoty w szkicu i mówi o tym (`DocumentEditor.CompleteAmounts`). Zapisuje
+  użytkownik; wtedy dokument trafia też do zwykłego rejestru VAT i do księgi.
+- **Kursor zostaje w tabeli.** Po zapisie komórki lista tworzy wiersz od nowa, więc podmienia go wyłącznie `TableRows.Replace`, a `ConfigurableTable`
+  oddaje nowemu wierszowi kursor i otwartą komórkę z wpisanym tekstem. Dotyczy wszystkich tabel, które podmieniają wiersze.
+- Powód odrzucenia wartości jest od razu na pasku komunikatów, nie tylko w dymku komórki.
+
+### 11.23 Jeden „Nowy” i serie numerów (2026-12-26)
+
+Polecenia właściciela 2026-12-26: „funkcja nowy dokument i nowa sprzedaż to jest w tej chwili to samo. Zostaw tylko nowy. Domyślnie niech wchodzi
+sprzedaż, ale kursor zostaje na FS i może zmienić na FZ i dalej ma być tak samo łatwo, z tym, że kategoria księgowa nie jest deterministyczna, ani
+rejestr — tu user musi podjąć świadomie decyzję”; o serii numeracji przy rodzaju dokumentu: „Tutaj to ma sobie user sam zdefiniować, a jak chce używać
+dodatkowo numeru ewidencyjnego, to jego kształt też ma być definiowalny w tej kartotece”.
+
+- **„Nowy” (Ctrl+N)** zastępuje „Nowy dokument” i „Nową sprzedaż”. Rodzaj: z filtru rodzaju, a bez niego FS (FZ, gdy lista pokazuje sam zakup) —
+  nie z zaznaczonego dokumentu (zmienia §11.19). Kursor stoi na rodzaju; Enter idzie do kontrahenta.
+- **FS zmieniona na FZ:** numer, daty, miejsce i wystawca, które program wpisał dla sprzedaży, znikają, a wpisane przez użytkownika zostają
+  (`DocumentDefaults.Cleared`: porównanie z chwilą dodania wiersza). Strony odwraca `DocumentFieldEdits.Turn`.
+- **Zakup:** Enter prowadzi przez kontrahenta, numer, datę wystawienia, nazwę, kwotę, stawkę (gdy jej nie ustalono), rejestr VAT i kategorię księgową
+  (gdy firma jej potrzebuje — przy ryczałcie nie). Pole pominięte wraca na końcu. Program uzupełnia walutę PLN, kategorię VAT „transakcja krajowa” dla polskiego
+  dostawcy oraz stawkę VAT, termin i formę płatności według §11.24. Ilości i jednostki nie wymyśla. **Rejestru VAT i kategorii księgowej przy zakupie nie wpisuje nigdy.**
+- **Seria numeru dokumentu** (`doc.DocumentKinds.DocumentNumberSeriesId`, migracja `DocumentNumberSeriesAdr092`) jest osobna od **serii numeru
+  ewidencyjnego** (`NumberingSeriesId`, ADR-049 pkt 3.2a). Obie wskazują słownik „Serie numeracji” ze wzorem, zerowaniem i datą.
+- **Następny numer** liczy `DocumentNumbering.Next` z dokumentów wszystkich rodzajów tej serii, których numer pasuje do wzoru, a nie z licznika: seria
+  założona w środku roku ciągnie dotychczasową numerację, a usunięcie ostatniego dokumentu nie zostawia luki. Numer dostaje nowy dokument bez numeru,
+  także z formularza. Bez serii FS numeruje się jak w §11.22 (`DocumentNumberSequence`). Zmiana daty nie zmienia nadanego numeru.
+- **Numer ewidencyjny** ma dalej licznik. Gdy nowy wiersz zmienia rodzaj, numer nadaje seria nowego rodzaju, a ostatni numer dawnej do niej wraca.
+- Wzór musi mieć `{NR}` i same znane znaczniki (`DocumentNumbering.PatternProblem`, sprawdza API słowników).
+- Między rodzajami i seriami przechodzi operacja „Serie numeracji…” / „Rodzaje dokumentów…”, a znaczniki wzoru opisuje tekst nad formularzem.
+
+### 11.24 Usuwanie dokumentu z ewidencji i ciągłość numerów (2026-12-26)
+
+Właściciel 2026-12-26, po tym, jak program usunął fakturę ze środka numeracji bez pytania o lukę: „Aby kontrola ciągłości była definiowana a nie
+obligatoryjna”; „Program powinien zapytać, co ma zrobić. Czy zostawić dziurę — wtedy ją zapamiętać i podpowiedzieć przy najbliższej okazji, lub
+spróbować przenumerować dokumenty. Usunięcie dokumentu z kartoteki dokumentów powinno skutkować pytaniem o pozostałe ewidencje, odpowiedź twierdząca
+powinna usuwać dokument z ewidencji”; „wysłany JPK, KSeF to brak możliwości usuwania — tylko korekta do zera”.
+
+**Usuwanie.** Robi je wyłącznie `DocumentWriter.Delete`, w jednej transakcji z wpisami ewidencji.
+
+| Dokument | Co robi program |
+| --- | --- |
+| nie ma go w ewidencjach | pyta „Usunąć …?”; pusty wiersz z listy usuwa od razu |
+| jest w rejestrze VAT, księdze albo ewidencji przychodów | wymienia te miejsca z miesiącami; po zgodzie usuwa dokument razem z wpisami |
+| ewidencja jest w zamkniętym miesiącu | odmowa `period_closed` |
+| sprzedaż z numerem KSeF | odmowa `document_in_ksef` — tylko korekta do zera |
+| sprzedaż z wysłanego JPK, także już wycofana z ewidencji | odmowa `document_in_sent_jpk` — tylko korekta do zera |
+| zakup z wysłanego JPK | odmowa, dopóki nie wycofasz go z ewidencji i nie wyślesz korekty pliku bez niego |
+| zakup z KSeF, którego nie ma w wysłanym JPK | można usunąć; faktura zostaje w „Fakturach z KSeF” |
+
+Zakupu z KSeF nie trzeba wykazywać w żadnej ewidencji. Bez zmian zostają odmowy dla dokumentu z kartą albo zestawieniem środków trwałych, ze wskazaniem
+w korekcie i ze źródłem marży. Zmiana wpisu ewidencji w miesiącu z wysłanym JPK dalej tylko pyta (§4.3).
+
+O tym, co jest w wysłanym pliku, rozstrzyga wyłącznie `SentDocuments`: liczą się pliki JPK_V7, JPK_PKPIR i JPK_EWP o statusie „Wysłany”, „Przetwarzany”
+albo „Przyjęty” (odrzucony i wysłany na środowisko TEST — nie). Wiersze pliku z VATowca zna tabela `tax.DeclarationEntries`. Plik dopisany z zewnątrz
+nie ma spisu wierszy, więc przyjmujemy, że zawierał dokumenty będące wtedy w ewidencji tego miesiąca.
+
+**Ciągłość numerów.** Seria numeracji ma pole „Kontroluj ciągłość numerów” (`doc.NumberingSeries.CheckContinuity`, domyślnie wyłączone). Bez niego program
+o luki nie pyta. Działa tak samo dla numeru dokumentu i dla numeru ewidencyjnego.
+
+- Pytanie `number_gap` pojawia się, gdy usunięcie albo zmiana numeru, rodzaju lub daty zwalnia numer ze środka serii (data — gdy
+  wzór nie zawiera roku albo miesiąca), a także gdy wpisany numer
+  przeskakuje wolne. Zwolnienie ostatniego numeru luki nie robi. Odpowiedzi: „Zostaw lukę”, „Przenumeruj następne”, „Anuluj”.
+- „Przenumeruj następne” najpierw pokazuje listę zmian z uwagą, że program nie wie, czy fakturę bez KSeF wydano już klientowi. Numer dowodu w księdze
+  i ewidencji przychodów zmienia się razem z numerem dokumentu, chyba że wpisano tam własny. Przenumerowania nie da się cofnąć przez „Cofnij”.
+- Przenumerować się nie da, gdy któryś z następnych dokumentów ma numer KSeF, jest w wysłanym JPK, jest zestawieniem odpisów albo ma wpis w zamkniętym
+  miesiącu podatku dochodowego. Program wskazuje ten dokument. Dla numeru ewidencyjnego KSeF nie przeszkadza, a JPK i księga — tylko wtedy, gdy dokument
+  nie ma własnego numeru, bo wtedy trafia do nich numer ewidencyjny.
+- Zostawiony numer program proponuje przy następnym nowym dokumencie serii: „Wolny jest numer 15/2026. Użyć go zamiast 18/2026?”, z uwagą, gdy dokument
+  miałby późniejszą datę niż numer następny. Pyta raz na dokument. Osobnej listy luk nie ma — wynikają z numerów dokumentów (`DocumentSeries`).
+- Otwarta seria z włączoną kontrolą pokazuje brakujące numery, także sprzed włączenia. Do serii prowadzi przycisk przy polu serii w rodzaju dokumentu.
+
+Zwolniony numer i odpowiedź użytkownika zapisuje historia zmian (`DocumentConsent`). Odpowiedź serwera na pytanie niesie proponowane zmiany, a żądanie —
+`Agreement` i `Renumber`; w kliencie pyta wyłącznie `DocumentNumberQuestions`. Numer ewidencyjny można teraz poprawić w komórce listy.
+
+**Podpowiedzi przy zakupie** („Ma podpowiadać domyślną stawkę VAT, jeżeli nie ustali innej ze słownika towarów i usług, a termin z kontrahenta”):
+
+- stawka VAT z kartoteki towarów i usług (towar powiązany albo jedyny o tej nazwie), a bez niej **domyślna stawka przy zakupie** z Ustawień firmy →
+  Dokumenty (`core.CompanyProfile.DefaultPurchaseVatRateId`, na początku 23%). Stawkę domyślną dostaje tylko zakup od polskiego dostawcy;
+- termin i forma płatności tylko z warunków zakupu na karcie kontrahenta. Bez warunków pola zostają puste.
+
+Wcześniejszych faktur dostawcy program do tego nie używa. Migracja bazy firmy: `NumberContinuityAdr092`.

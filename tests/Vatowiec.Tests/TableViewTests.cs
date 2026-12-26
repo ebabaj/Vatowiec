@@ -415,10 +415,12 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     public List<DocumentDictionaryWriteRequest> SavedDictionaryRows = [];
     public DocumentListItem[] DocumentList = [new(7, 1, "FS", "Sale", "FV 1/2026", "S/1", new(2026, 11, 2), null, "PLN", 123m, null, "Usługa", 1, "Dane fikcyjne", "AAAAAAAAAAE=")];
     public Task<DocumentLookups> DocumentLookups(Guid companyId) => Task.FromResult(new DocumentLookups(
-        [new(1, "FS", "Faktura sprzedaży", "Sale", "VAT", null, null, true)],
+        [new(1, "FS", "Faktura sprzedaży", "Sale", DocumentInvoiceKind, null, null, true), .. HasPurchaseKind ? new DocumentKindItem[] { new(2, "FZ", "Faktura zakupu", "Purchase", "VAT", null, null, true) } : []],
         [new(1, "Seller", "Sprzedawca", true), new(2, "Buyer", "Nabywca", true)], [new(1, "COR", "Korekta", true)],
         [new(1, "DESC", "Dodatkowy opis", true)], [new(4, "LINE", "Kurs dla pozycji", true)], [new(1, "23", 23m, "23%", true)],
         [new(1, "KR", "Transakcja krajowa", true)], [], [], AccountingCategoryList, [], [new("TRANSFER", "Przelew", 6, true)], ["PLN", "EUR"]));
+    public string? DocumentInvoiceKind = "VAT";
+    public bool HasPurchaseKind;
     public DocumentLookupItem[] AccountingCategoryList = [];
     public List<DocumentSearchRequest> DocumentSearches = [];
     public List<DocumentColumnValuesRequest> DocumentValueRequests = [];
@@ -456,16 +458,27 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     }
     // ADR-092 §11.19: nowy dokument jest od razu na liście.
     public bool KeepNewDocuments;
-    public Task DeleteDocument(Guid companyId, int documentId, string rowVersion) { DocumentList = [.. DocumentList.Where(x => x.Id != documentId)]; return Task.CompletedTask; }
+    public Task DeleteDocument(Guid companyId, int documentId, string rowVersion, DocumentAgreement? agreement = null, bool ask = false)
+    {
+        Removals.Add((documentId, agreement, ask));
+        if (RemovalQuestion is { } question && agreement?.Token != question.Token) throw new ApiException(409, "Potwierdź.") { Code = DocumentConfirmation.Code, Confirmation = question };
+        DocumentList = [.. DocumentList.Where(x => x.Id != documentId)]; return Task.CompletedTask;
+    }
+    // ADR-092 §11.24: pytanie serwera przed usunięciem.
+    public DocumentConfirmation? RemovalQuestion;
+    public List<(int Id, DocumentAgreement? Agreement, bool Ask)> Removals = [];
     // ADR-092: zapis pojedynczych pól z tabeli i liczby przy miesiącach.
     public List<DocumentFieldsRequest> DocumentPatches = [];
-    public Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
+    // Odpowiedź serwera po chwili, jak w prawdziwej pracy.
+    public TimeSpan PatchDelay;
+    public async Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
     {
+        if (PatchDelay > TimeSpan.Zero) await Task.Delay(PatchDelay);
         var index = Array.FindIndex(DocumentList, x => x.Id == documentId);
         var (saved, response) = DocumentPatchFake.Apply(Document(companyId, documentId).Result, DocumentList[index], value, CatalogProducts);
         DocumentPatches.Add(value); DocumentList[index] = response.Item;
         if (DocumentContents.ContainsKey(documentId)) DocumentContents[documentId] = saved; else OpenedDocument = saved;
-        return Task.FromResult(response);
+        return response;
     }
     // ADR-092 §4.7: zapis hurtowy na DocumentContents; BatchAnswer — odpowiedź zamiast zapisu, LoseBatchResponse — zapisano, ale odpowiedź przepadła.
     public List<DocumentBatchRequest> DocumentBatches = [];
@@ -531,6 +544,8 @@ internal class WorkspaceTestApi : IVatowiecApiClient
         Task.FromResult<DocumentDictionaryRow[]>(name switch
         {
             "VatRates" => [new(1, new() { ["Code"] = "23", ["Rate"] = "23.00", ["Name"] = "23%", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
+            "NumberingSeries" => [new(5, new() { ["Code"] = "FS", ["Name"] = "Faktury", ["Pattern"] = "{NR}/{RRRR}", ["CheckContinuity"] = "true", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
+            "DocumentKinds" => [new(1, new() { ["Symbol"] = "FS", ["Name"] = "Faktura sprzedaży", ["Direction"] = "Sale", ["DocumentNumberSeriesId"] = "5", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
             "ProductGroups" => [new(4, new() { ["Code"] = "USL", ["Name"] = "Usługi", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
             "VatRegisters" => [new(1, new() { ["Code"] = "SPRZEDAZ", ["Name"] = "Sprzedaż", ["Kind"] = "Sale", ["IsActive"] = "true" }, "AAAAAAAAAAE="), .. MoreRegisters],
             "Products" => [.. Enumerable.Range(1, ProductCount).Select(i => new DocumentDictionaryRow(i, new()
@@ -578,6 +593,7 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     }
     public Task<TableColumnValuesResponse> DocumentDictionaryColumnValues(Guid companyId, string name, DocumentDictionaryColumnValuesRequest value) =>
         Task.FromResult(new TableColumnValuesResponse(value.Column, [new("Aktywny", 1)], false));
+    public Task<DocumentSeriesGaps[]> NumberingGaps(Guid companyId, int seriesId) => Task.FromResult<DocumentSeriesGaps[]>([new(DocumentFields.Number, ["15/2026", "17/2026"])]);
     public Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value)
     {
         if (DictionaryConflict?.Invoke(id, value) is { } current) throw new ApiException(409, "Inna osoba zmieniła wpis.") { Code = "dictionary_conflict", DictionaryCurrent = current };

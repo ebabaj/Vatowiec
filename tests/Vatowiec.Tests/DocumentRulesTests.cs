@@ -14,6 +14,48 @@ public sealed class DocumentRulesTests
     public void Numbering_FormatsPatternTokens(string? pattern, int number, string expected) =>
         Assert.Equal(expected, DocumentNumbering.Format(pattern, number, new DateOnly(2026, 3, 9), "FZ"));
 
+    // ADR-092 §11.23: następny numer dokumentu ze wzoru użytkownika — licznik z dokumentów, które już mają taki numer.
+    [Fact]
+    public void Numbering_NextContinuesIssuedNumbers()
+    {
+        static string Next(string? pattern, string? reset, string date, params (string Number, string Date)[] issued) =>
+            DocumentNumbering.Next(pattern, reset, issued.Select(x => new NumberedDocument(x.Number, DateOnly.Parse(x.Date), "FS")), DateOnly.Parse(date), "FS");
+        (string, string)[] year = [("14/2026", "2026-12-15"), ("9/2026", "2026-09-15"), ("FV/77/2026", "2026-12-20"), ("200/2025", "2025-12-30")];
+        Assert.Equal("15/2026", Next("{NR}/{RRRR}", "Year", "2026-12-26", year));
+        Assert.Equal("1/2027", Next("{NR}/{RRRR}", "Year", "2027-01-02", year));
+        Assert.Equal("78/2026", Next("fv/{NR}/{RRRR}", "Year", "2026-12-26", year)[3..]);
+        Assert.Equal("201/2026", Next("{NR}/{RRRR}", "None", "2026-12-26", year));
+        Assert.Equal("FS 003/12/26", Next("{SYMBOL} {NR:3}/{MM}/{RR}", "Month", "2026-12-26", ("FS 002/12/26", "2026-12-01"), ("FS 040/11/26", "2026-11-30")));
+        Assert.Equal("6", Next(null, null, "2026-12-26", ("5", "2024-01-01"), ("abc", "2026-01-01")));
+        // Znaki wzoru, które w wyrażeniu regularnym mają znaczenie specjalne.
+        Assert.Equal("A.(3)", Next("A.({NR})", null, "2026-12-26", ("A.(2)", "2026-01-01"), ("AX(9)", "2026-01-01")));
+    }
+
+    // ADR-092 §11.24: miejsce numeru w serii, ten sam numer z innym licznikiem i brakujące numery.
+    [Fact]
+    public void Numbering_ReadsPlaceAndFindsMissingNumbers()
+    {
+        static NumberPlace? Read(string pattern, string reset, string number, string date) => DocumentNumbering.Read(pattern, reset, new(number, DateOnly.Parse(date), "FS"));
+        var place = Read("FV/{NR:3}/{RRRR}", "Year", "FV/016/2026", "2026-12-26")!;
+        Assert.Equal((2026, 16), (place.Period, place.Counter));
+        Assert.Equal("FV/015/2026", DocumentNumbering.With("FV/{NR:3}/{RRRR}", "FV/016/2026", place, 15));
+        // Okres podaje numer, nie data dokumentu.
+        Assert.Equal(2026, Read("{NR}/{RRRR}", "Year", "16/2026", "2027-01-02")!.Period);
+        Assert.Null(Read("{NR}/{RRRR}", "Year", "ABC", "2026-12-26"));
+        Assert.Equal([15, 17], DocumentNumbering.Missing([14, 16, 18], []));
+        // Seria zaczęta od 14: wcześniejsze numery to luka tylko wtedy, gdy program je kiedyś wydał.
+        Assert.Equal([13, 15], DocumentNumbering.Missing([14, 16], [13]));
+        Assert.Empty(DocumentNumbering.Missing([], []));
+    }
+
+    [Fact]
+    public void Numbering_PatternNeedsCounterAndKnownTokens()
+    {
+        Assert.Null(DocumentNumbering.PatternProblem(null)); Assert.Null(DocumentNumbering.PatternProblem("FV/{NR:4}/{MM}/{RRRR}"));
+        Assert.Contains("{NR}", DocumentNumbering.PatternProblem("FV/{RRRR}"));
+        Assert.NotNull(DocumentNumbering.PatternProblem("{NR}/{ROK}")); Assert.NotNull(DocumentNumbering.PatternProblem("{NR}/{RRRR"));
+    }
+
     [Fact]
     public void Numbering_PeriodKeyFollowsReset()
     {

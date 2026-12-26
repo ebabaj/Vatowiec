@@ -43,7 +43,13 @@ public static class DocumentEndpoints
             Save(companyId, http, s, async (writer, actor, ct) => Results.Json(await writer.Patch(documentId, value, actor, ct), Json)));
         root.MapPost("/documents/fields/batch", (Guid companyId, DocumentBatchRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Save(companyId, http, s, (writer, actor, ct) => Batch(writer, value, actor, ct)));
-        root.MapDelete("/documents/{documentId:int}", Delete);
+        // ADR-092 §11.24: ask — pytanie zawsze; renumber — numery (po przecinku), których luki mają zamknąć następne dokumenty.
+        root.MapDelete("/documents/{documentId:int}", (Guid companyId, int documentId, string? rowVersion, bool? ask, string? agreement, string? renumber, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Save(companyId, http, s, async (writer, actor, ct) =>
+            {
+                await writer.Delete(documentId, rowVersion, ask == true, agreement, renumber?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), actor, ct);
+                return Results.NoContent();
+            }));
         DocumentPdfEndpoints.Map(root);
     }
 
@@ -257,80 +263,4 @@ public static class DocumentEndpoints
         547 => (400, "document_reference_invalid", "Dokument wskazuje nieistniejący rodzaj, słownik, kontrahenta, towar, rachunek albo dokument powiązany."),
         _ => (503, "document_save_failed", "Nie zapisano dokumentu ani historii zmian. Spróbuj ponownie.")
     };
-
-    private static async Task<IResult> Delete(Guid companyId, int documentId, string? rowVersion, HttpContext http, CompanyDatabaseResolver resolver,
-        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
-    {
-        await using var access = await Resolve(companyId, http, resolver, env, true);
-        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        var version = EndpointResults.RowVersion(rowVersion);
-        if (version.Length != 8) return Invalid(new() { ["RowVersion"] = ["Brak bieżącej wersji dokumentu. Odśwież listę."] });
-        var db = access.Context; var ct = http.RequestAborted;
-        var issuer = await system.InstallationIssuer(ct);
-        var actorName = http.User.Identity?.Name;
-        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
-            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Usuwanie jest zablokowane.");
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        try
-        {
-            var document = await db.Documents.SingleOrDefaultAsync(x => x.Id == documentId, ct);
-            if (document is null) return Missing();
-            if (!document.RowVersion.SequenceEqual(version)) return Conflict(await Load(db, companyId, documentId, ct));
-            if (await db.DocumentRelations.AnyAsync(x => x.RelatedDocumentId == documentId, ct))
-                return Error(409, "document_referenced", "Na ten dokument wskazuje inny dokument (np. korekta). Najpierw usuń albo zmień tamto powiązanie.");
-            // ADR-087 §5: zestawienie odpisów usuwa się z ekranu środków trwałych, razem z odpisami i wpisem księgi.
-            if (await db.AssetStatements.AnyAsync(x => x.DocumentId == documentId, ct)) return Error(409, "document_in_assets", InAssets);
-            // ADR-069 §9 pkt 8: dokumentu ujętego w ewidencji VAT nie usuwamy razem z ewidencją (dawniej ADR-051 kasował
-            // wiersze z dokumentem) — najpierw „Wycofaj z ewidencji”, żeby zmiana ewidencji miała własny ślad w historii.
-            if (await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == documentId, ct))
-                return Error(409, "document_in_vat_register", "Dokument jest w ewidencji VAT. Najpierw wycofaj go z ewidencji (zakładka „Rejestr VAT”), potem usuń dokument.");
-            // ADR-082 §3: dokument z wpisem w księdze przychodów i rozchodów — najpierw „Wycofaj z księgi”.
-            if (await db.KpirEntries.AnyAsync(x => x.DocumentId == documentId, ct))
-                return Error(409, "document_in_kpir", "Dokument jest w księdze przychodów i rozchodów. Najpierw wycofaj go z księgi, potem usuń dokument.");
-            // ADR-085 §3.2: to samo w ewidencji przychodów (ryczałt).
-            if (await db.RevenueEntries.AnyAsync(x => x.DocumentId == documentId, ct))
-                return Error(409, "document_in_revenue_records", "Dokument jest w ewidencji przychodów. Najpierw wycofaj go z ewidencji, potem usuń dokument.");
-            // ADR-087 §5: dokument wskazany na karcie środka — najpierw zmiana wskazania.
-            if (await db.Assets.AnyAsync(x => x.DocumentId == documentId || x.ValueItems.Any(i => i.DocumentId == documentId), ct) || await db.AssetEvents.AnyAsync(x => x.DocumentId == documentId, ct))
-                return Error(409, "document_in_assets", "Dokument jest wskazany na karcie środka trwałego albo w jego zdarzeniu. Najpierw zmień to wskazanie na karcie.");
-            if (await db.AssetWriteOffs.AnyAsync(x => x.DocumentId == documentId, ct))
-                return Error(409, "document_in_assets", "Dokument jest kosztem odpisu na karcie środka trwałego. Najpierw usuń ten miesiąc z dotychczasowych odpisów karty.");
-            if (await db.VatRegisterEntryMarginSources.AnyAsync(x => x.DocumentId == documentId, ct))
-                return Error(409, "document_in_vat_register", "Dokument jest wskazany jako źródło wartości nabycia marży w ewidencji VAT. Najpierw usuń to wskazanie.");
-            var before = JsonSerializer.Serialize((await Load(db, companyId, documentId, ct))!.Data, Json);
-            await db.DocumentDescriptions.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            await db.DocumentExchangeRates.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            await db.DocumentLines.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            await db.DocumentPayments.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            await db.DocumentVatSummaries.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            await db.DocumentParties.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            await db.DocumentRelations.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            await db.DocumentBankAccounts.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            await db.DocumentSettlements.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            // ADR-069 §9 pkt 16: decyzja „rozpatrzono w całości” dotyczy tylko tego dokumentu.
-            await db.VatRegisterCoverage.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            // ADR-053: powiązanie z FakturaXL — kolejne pobranie miesiąca założy dokument od nowa.
-            await db.FakturaXlDocumentLinks.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            // ADR-055: faktura zostaje w skrzynce KSeF, traci tylko powiązanie z dokumentem.
-            await db.KsefInvoices.Where(x => x.DocumentId == documentId)
-                .ExecuteUpdateAsync(update => update.SetProperty(x => x.DocumentId, (int?)null), ct);
-            db.Entry(document).Property(x => x.RowVersion).OriginalValue = version;
-            db.Documents.Remove(document);
-            db.DocumentChanges.Add(new DocumentChange("Document", documentId, http.UserId(), issuer, actorName, clock.GetUtcNow(), http.TraceIdentifier, before, null));
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            return Results.NoContent();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            await transaction.RollbackAsync(ct); db.ChangeTracker.Clear();
-            return Conflict(await Load(db, companyId, documentId, ct));
-        }
-        catch (DbUpdateException error) when (error.InnerException is SqlException sql)
-        {
-            await transaction.RollbackAsync(CancellationToken.None);
-            var (status, code, message) = Database(sql);
-            return Error(status, code, message);
-        }
-    }
 }

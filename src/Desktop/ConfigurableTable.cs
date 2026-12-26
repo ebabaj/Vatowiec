@@ -337,6 +337,8 @@ public sealed class ConfigurableTable : Grid
     // ADR-092 §3.5: klawiatura jak w Excelu. Enter / Shift+Enter — wiersz niżej / wyżej (po serii Tabów w kolumnie, od której ją
     // zaczęto), Tab / Shift+Tab — następna / poprzednia komórka edytowalna, także w sąsiednim wierszu. Rekord otwiera Ctrl+O (TableKeys).
     private string? tabOrigin;
+    // §11.22: wiersz wypełniany krok po kroku — Enter prowadzi do następnego pola, które musi wpisać użytkownik (null — zwykłe przejście); Tab chodzi po wszystkich.
+    internal Func<object, string, string?>? NextToFill { get; set; }
 
     private void RowsKeyDown(object? sender, KeyEventArgs e)
     {
@@ -370,6 +372,8 @@ public sealed class ConfigurableTable : Grid
     {
         if (body.Content is not ListBox list || Columns is not { Length: > 0 } columns) return default;
         var row = CurrentRow(list, cells); var column = Array.FindIndex(columns, c => c.Id == Current());
+        if (move == TableCells.Move.Enter && row >= 0 && column >= 0 && list.Items[row] is { } filled && NextToFill?.Invoke(filled, columns[column].Id) is { } wanted &&
+            Array.FindIndex(columns, c => c.Id == wanted) is var place and >= 0) { tabOrigin = null; return new(filled, row, columns[place].Id); }
         switch (move)
         {
             case TableCells.Move.Enter or TableCells.Move.EnterBack:
@@ -409,11 +413,11 @@ public sealed class ConfigurableTable : Grid
     }
 
     // ADR-092 §11.19: nowy wiersz tabeli — kursor w jego pierwszej pustej komórce, którą można wpisać.
-    internal void GoToFirstEmpty(object row, IReadOnlyCollection<string> editable, Func<object, string, string?>? locked)
+    internal void GoToFirstEmpty(object row, IReadOnlyCollection<string> editable, Func<object, string, string?>? locked, string? wanted = null)
     {
         if (body.Content is not ListBox list || Columns is not { Length: > 0 } columns) return;
         bool Open(TableColumn c) => editable.Contains(c.Id) && locked?.Invoke(row, c.Id) is null;
-        var column = columns.FirstOrDefault(c => Open(c) && TableCells.Cell(row, c.Id) is null or "") ?? columns.FirstOrDefault(Open) ?? columns[0];
+        var column = columns.FirstOrDefault(c => c.Id == wanted) ?? columns.FirstOrDefault(c => Open(c) && TableCells.Cell(row, c.Id) is null or "") ?? columns.FirstOrDefault(Open) ?? columns[0];
         Go(list, new(row, list.Items.IndexOf(row), column.Id));
     }
 
@@ -439,6 +443,22 @@ public sealed class ConfigurableTable : Grid
             if (index >= 0 && list.ContainerFromIndex(index) is { } row) row.Focus(NavigationMethod.Directional);
             else cells?.Focus();
         });
+    }
+
+    // §11.22: zapis komórki podmienia wiersz (TableRows.Replace) — kursor i otwarta komórka przechodzą do nowego wiersza, zanim program
+    // obsłuży następny klawisz.
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); TableRows.Replacing += RowReplacing; }
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); TableRows.Replacing -= RowReplacing; }
+    private void RowReplacing(object rows, int index)
+    {
+        if (body.Content is not ListBox list || !ReferenceEquals(list.ItemsSource, rows) || list.ContainerFromIndex(index) is not { IsKeyboardFocusWithin: true } old) return;
+        var draft = old.GetVisualDescendants().OfType<TableCells>().FirstOrDefault()?.Suspend();
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (TopLevel.GetTopLevel(list)?.FocusManager?.GetFocusedElement() is Visual focused && focused.IsEffectivelyVisible && !list.IsVisualAncestorOf(focused)) return;
+            if (list.ContainerFromIndex(index) is not { } row) return;
+            if (draft is null || row.GetVisualDescendants().OfType<TableCells>().FirstOrDefault()?.Resume(draft) != true) row.Focus(NavigationMethod.Directional);
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
     // ADR-079: lokalne stany walidacji komórek (wartość, której nie dało się wysłać do zapisu) — klucz MainViewModel.CellKey.

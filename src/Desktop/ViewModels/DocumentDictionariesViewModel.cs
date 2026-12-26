@@ -27,11 +27,14 @@ public sealed class DictionaryField : EditorRow
     public bool IsFlag => Column.Type == "bool";
     public bool IsReference => Column.Type == "ref";
     public bool IsOption => Column.Type == "choice";
+    // ADR-092 §11.24: przejście do wzoru numeru wprost z pola serii.
+    public bool OpensSeries => Column.Reference == "NumberingSeries";
+    public string SeriesText => choice?.Id is null ? "Załóż serię…" : "Otwórz serię…";
     public Choice[] References { get; }
     public TextChoice[] Options { get; }
     public string Text { get => text; set => Set(ref text, value); }
     public bool Flag { get => flag; set => Set(ref flag, value); }
-    public Choice? Reference { get => choice; set => Set(ref choice, value ?? DocumentChoices.None); }
+    public Choice? Reference { get => choice; set { Set(ref choice, value ?? DocumentChoices.None); Notify(nameof(SeriesText)); } }
     public TextChoice? Option { get => option; set => Set(ref option, value ?? Options[0]); }
     public string? Value() => Column.Type switch
     {
@@ -110,6 +113,59 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
             _ = run(() => Select(value));
         }
     }
+    // ADR-092 §11.23: wzór numeru jest w „Seriach numeracji”, a serię wybiera się przy rodzaju dokumentu — przejście między nimi jednym przyciskiem.
+    public string? SeriesTarget => definition?.Name switch { "DocumentKinds" => "NumberingSeries", "NumberingSeries" => "DocumentKinds", _ => null };
+    public const string SeriesHint = "Wzór numeru zakłada się w „Seriach numeracji”, a serię wybiera przy rodzaju dokumentu: osobno dla numeru dokumentu i dla numeru ewidencyjnego.";
+    public string? Help => definition?.Name switch
+    {
+        "NumberingSeries" => "Wzór numeru składa się ze znaczników: {NR} — kolejny numer, {NR:3} — z zerami (007), {RRRR} albo {RR} — rok, {MM} — miesiąc, {SYMBOL} — symbol rodzaju. " +
+            "Przykład: {NR}/{RRRR} z zerowaniem co rok daje 15/2026. „Kontroluj ciągłość numerów” — program pyta, co zrobić, gdy usunięcie albo zmiana dokumentu zostawia lukę, " +
+            "i podpowiada wolny numer. Serię przypisz potem w słowniku „Rodzaje dokumentów”.",
+        "DocumentKinds" => "Seria numeru dokumentu nadaje numer własnym fakturom; bez niej program bierze następny numer po dotychczasowych fakturach FS. " +
+            "Seria numeru ewidencyjnego nadaje dodatkowy numer wewnętrzny; bez niej dokument go nie ma. Wzór otwiera albo zakłada przycisk przy polu serii.",
+        _ => null
+    };
+    public Task Show(string name)
+    {
+        if (definitions.FirstOrDefault(x => x.Name == name) is { } target) Definition = target;
+        return Task.CompletedTask;
+    }
+    // §11.24: przycisk przy polu serii — otwiera wybraną serię, a gdy jej nie ma, zaczyna nową.
+    public Task OpenSeries(DictionaryField field)
+    {
+        if (!field.OpensSeries || definitions.FirstOrDefault(x => x.Name == "NumberingSeries") is not { } target || KeepDraft()) return Task.CompletedTask;
+        var id = field.Reference?.Id;
+        return run(async () =>
+        {
+            await Select(target);
+            if (id is null) { Edit(null); return; }
+            if (Rows.FirstOrDefault(x => x.Id == id) is not { } row) { report("Nie ma tej serii na liście — odszukaj ją w „Seriach numeracji”."); return; }
+            Selected = row;
+            Edit(row.Row);
+        });
+    }
+
+    // §11.24: numery, których brakuje w serii z kontrolą ciągłości.
+    public string? GapsText { get; private set; }
+    public Task GapsReading { get; private set; } = Task.CompletedTask;
+    private async Task ReadGaps(DocumentDictionaryRow row)
+    {
+        var text = await Gaps(row);
+        if (editing != row) return;
+        GapsText = text;
+        Changed(nameof(GapsText));
+    }
+    private async Task<string?> Gaps(DocumentDictionaryRow row)
+    {
+        if (definition?.Name != "NumberingSeries" || row.Values.GetValueOrDefault("CheckContinuity") != "true") return null;
+        try
+        {
+            var gaps = (await api.NumberingGaps(companyId, row.Id)).Where(x => x.Missing.Length > 0).ToArray();
+            return gaps.Length == 0 ? "W numeracji nie ma luk." : string.Join(Environment.NewLine, gaps.Select(x =>
+                $"Brakuje {(x.Field == DocumentFields.Number ? "numerów dokumentów" : "numerów ewidencyjnych")}: {string.Join(", ", x.Missing)}."));
+        }
+        catch (Exception error) when (error is ApiException || CellWriteQueue.IsUnknownOutcome(error)) { return "Nie udało się sprawdzić ciągłości numerów — otwórz serię ponownie."; }
+    }
     // Identyfikator tabeli bieżącego słownika (widok kolumn, sortowanie, filtry).
     public string? TableId => definition is null ? null : TableCatalog.DictionaryId(definition.Name);
     public System.Collections.ObjectModel.ObservableCollection<DictionaryTableRow> Rows { get; } = [];
@@ -174,7 +230,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         if (definition?.Name != name || Rows.FirstOrDefault(x => x.Id == saved.Id) is not { } old) return;
         var fresh = new DictionaryTableRow(definition, saved, referenceLabels);
         replacing = true;
-        try { Rows[Rows.IndexOf(old)] = fresh; }
+        try { TableRows.Replace(Rows, Rows.IndexOf(old), fresh); }
         finally { replacing = false; }
         if (marked.Contains(old)) Mark([.. marked.Select(x => ReferenceEquals(x, old) ? fresh : x)]);
     }
@@ -196,7 +252,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     private async Task Select(DocumentDictionaryDefinition value)
     {
         var changedTable = definition?.Name != value.Name;
-        definition = value; fields = null; editing = null;
+        definition = value; fields = null; editing = null; GapsText = null;
         if (changedTable) filter = "";
         references.Clear(); referenceLabels.Clear(); inactive.Clear();
         foreach (var reference in value.Columns.Where(x => x.Reference != null).Select(x => x.Reference!).Distinct())
@@ -271,15 +327,22 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     public void New()
     {
         if (definition is null || !CanEdit || KeepDraft()) return;
-        editing = null; operationId = Guid.NewGuid();
-        Build(new Dictionary<string, string?>());
+        Edit(null);
     }
 
     public void Open()
     {
         if (definition is null || Selected is not { } selected || KeepDraft()) return;
-        editing = selected.Row;
-        Build(editing.Values);
+        Edit(selected.Row);
+    }
+
+    // Formularz wpisu; null — nowy.
+    private void Edit(DocumentDictionaryRow? row)
+    {
+        editing = row; GapsText = null;
+        if (row is null) operationId = Guid.NewGuid();
+        Build(row?.Values ?? new Dictionary<string, string?>());
+        if (row is not null) GapsReading = ReadGaps(row);
     }
 
     private void Build(IReadOnlyDictionary<string, string?> values)
@@ -299,7 +362,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         var saved = editing is null
             ? await api.SaveDocumentDictionaryRow(companyId, definition.Name, null, new DocumentDictionaryWriteRequest(values, OperationId: operationId))
             : await api.SaveDocumentDictionaryRow(companyId, definition.Name, editing.Id, new DocumentDictionaryWriteRequest(values, editing.RowVersion));
-        report($"Zapisano wpis słownika „{definition.Label}” i historię zmian.");
+        report($"Zapisano wpis słownika „{definition.Label}” i historię zmian." + (await Gaps(saved) is { } gaps ? " " + gaps.ReplaceLineEndings(" ") : ""));
         fields = null; editing = null;
         // Wpis mógł być wskazywany przez inne słowniki — odświeżamy też listy wyboru.
         await Select(definition);

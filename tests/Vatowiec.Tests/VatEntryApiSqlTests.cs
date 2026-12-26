@@ -142,7 +142,7 @@ public sealed class VatEntryApiSqlTests
             movedEntry = after.Entries.Single(x => x.Id == december.Id);
         }
 
-        // Dokumentu z ewidencją nie usuwa się.
+        // Dokument z ewidencją: bez zgody nic się nie usuwa (ADR-092 §11.24).
         var documentVersion = Uri.EscapeDataString(Convert.ToBase64String((await db.Documents.AsNoTracking().SingleAsync(x => x.Id == document.Id)).RowVersion));
         Assert.Equal(HttpStatusCode.Conflict, (await ownerClient.DeleteAsync(root + $"/documents/{document.Id}?rowVersion={documentVersion}")).StatusCode);
 

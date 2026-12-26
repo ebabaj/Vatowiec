@@ -124,7 +124,10 @@ public sealed class KpirApiSqlTests
         }
         Assert.Equal(1, await db.KpirEntries.CountAsync(x => x.DocumentId == document.Id));
         using (var removal = await ownerClient.DeleteAsync(root + $"/documents/{document.Id}?rowVersion={Uri.EscapeDataString(document.RowVersion)}"))
-            Assert.Contains("document_in_kpir", await removal.Content.ReadAsStringAsync());
+        {
+            Assert.Equal(HttpStatusCode.Conflict, removal.StatusCode);
+            Assert.Contains("w księdze przychodów i rozchodów (11.2099)", JsonDocument.Parse(await removal.Content.ReadAsStringAsync()).RootElement.GetProperty("confirmation").Deserialize<DocumentConfirmation>(Web)!.Questions.Single().Message);
+        }
 
         // Miesiąc: wpis z Lp., sumy miesiąca i narastająco; dokument znika z „do ujęcia”.
         var month = (await clerkClient.GetFromJsonAsync<KpirMonthResponse>(root + "/kpir/209911", Web))!;

@@ -131,7 +131,7 @@ public sealed class LumpSumApiSqlTests
         Assert.Equal(entry.Id, Assert.Single((await Ok<RevenueDocumentEntries>(edit.PostAsJsonAsync(entries, save, Web))).Entries).Id);
         await Refused(edit.PostAsJsonAsync(entries, save with { Entries = [draft with { Notes = "inna" }] }, Web), HttpStatusCode.Conflict, "operation_payload_mismatch");
         await Refused(edit.PostAsJsonAsync(entries, save with { OperationId = Guid.NewGuid() }, Web), HttpStatusCode.Conflict, "revenue_document_registered");
-        await Refused(edit.DeleteAsync(root + $"/documents/{document.Id}" + V(document.RowVersion)), HttpStatusCode.Conflict, "document_in_revenue_records");
+        await Refused(edit.DeleteAsync(root + $"/documents/{document.Id}" + V(document.RowVersion)), HttpStatusCode.Conflict, DocumentConfirmation.Code);
         Assert.Contains("ewidencji przychodów", Assert.Single((await Ok<KpirProposal>(edit.PostAsJsonAsync(root + $"/documents/{document.Id}/kpir/proposal", new { }, Web))).Blocking));
         Assert.DoesNotContain(await Pending(), x => x.DocumentId == document.Id);
 

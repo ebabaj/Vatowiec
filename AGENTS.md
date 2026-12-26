@@ -180,6 +180,19 @@ Rejestru program sam nie wybiera; dane, których prosty formularz nie pokazuje, 
 **Nowy dokument to wiersz tabeli (właściciel 2026-12-25, ADR-092 §11.19):** program działa przez edycję tabel — „Nowy dokument” dodaje wiersz na liście (`AddRow`), a treść
 wpisuje się w komórkach. Formularz i wystawianie faktury to **dodatek**, nie główna funkcja; nie rób z formularza głównej drogi na żadnym ekranie. Stawkę i kwoty
 w wierszu listy zmienia wyłącznie `DocumentListAmounts` (dokument z jedną pozycją). W zakresie poleceń z 2026-12-25 agent sam robi commity i push, **bez wydawania nowej wersji**.
+**Nowa sprzedaż (właściciel 2026-12-26: „Wszystko, co się da ustalić w sposób deterministyczny, ma się wpisywać samo”, ADR-092 §11.22):** użytkownik wpisuje kontrahenta, nazwę
+i kwotę, a resztę nowego wiersza sprzedaży — także rejestr VAT i kategorię ze stawką podstawową ryczałtu — uzupełnia wyłącznie `DocumentDefaults` przez `DocumentWriter`
+(`Defaults` w żądaniu). Bez jednej odpowiedzi pole zostaje puste; wpisanej wartości ani wycofanego rejestru program nie zmienia. Poza tym wierszem rejestru dalej sam nie wybiera.
+Kwoty pozycji liczy wyłącznie `DocumentAmounts.Follow` (formularz, lista, „Pozycje”), a podsumowanie VAT i wartość dokumentu za pozycjami — `DocumentListAmounts.Follow`.
+**Jeden „Nowy” i serie numerów (właściciel 2026-12-26, ADR-092 §11.23):** na liście dokumentów jest jeden „Nowy” — FS z kursorem na rodzaju, zakup przez zmianę na FZ; nie przywracaj
+osobnej „Nowej sprzedaży”. Przy zakupie rejestru VAT i kategorii księgowej program **nigdy nie wybiera sam**. Numer dokumentu i numer ewidencyjny mają osobne serie wybierane przy rodzaju
+dokumentu, a wzór definiuje użytkownik w „Seriach numeracji”; następny numer dokumentu liczy wyłącznie `DocumentNumbering.Next`, a bez serii (tylko FS) `DocumentNumberSequence`.
+Wiersz tabeli odświeżony po zapisie podmienia w kliencie wyłącznie `TableRows.Replace` (inaczej ginie kursor i pisany tekst). Nie zmieniaj szerokości kolumn — ustawia je użytkownik.
+**Usuwanie dokumentu i ciągłość numerów (właściciel 2026-12-26: „wdrażaj”, ADR-092 §11.24):** dokument usuwa się razem z wpisami ewidencji po jednym pytaniu. Sprzedaży z numerem KSeF albo
+z wysłanego JPK nie usuwa się nigdy (tylko korekta do zera), zakup z wysłanego JPK — dopiero po wysłaniu korekty bez niego; zakupu z KSeF nie trzeba ujmować w żadnej ewidencji. Co jest w wysłanym pliku,
+rozstrzyga wyłącznie `SentDocuments`. Ciągłość kontroluje tylko seria z ptaszkiem „Kontroluj ciągłość numerów”: o luce pyta serwer (`number_gap`, reguły w `DocumentSeries`), a klient wyłącznie przez
+`DocumentNumberQuestions` („Zostaw lukę”, „Przenumeruj następne”, „Anuluj”) — program sam nie numeruje od nowa. Przy zakupie stawkę podpowiada kartoteka towarów i usług, a bez niej ustawienie firmy;
+termin i formę zapłaty — tylko warunki na karcie kontrahenta, nigdy wcześniejsze faktury. Nowe klasy testów SQL oznaczaj `[Collection("LocalSql")]`, bo uruchomione równolegle blokują się nawzajem.
 **Pierwsze kroki (właściciel 2026-12-25, ADR-092 §11.20):** czego brakuje firmie, żeby działała, mówi na pulpicie wyłącznie `CompanyStartViewModel` — tylko czyta i prowadzi
 do ekranów, danych nieodczytanych nie zgłasza jako braku. Nowe ustawienie, bez którego firma nie ruszy, dopisz tam jako krok.
 **Kolejność prac po przeglądzie instrukcji starego programu (decyzje właściciela 2026-12-25):** najpierw **kursy walut** i **VAT-UE**; dokumentów cyklicznych
@@ -785,7 +798,8 @@ ust. 14), nie roku miesiąca ewidencji. Wyliczanie z danych historycznych — p�
 ponownego importu. Krok 1 wdrożony: migracja firmy `VatRegisterAdr069`; dane startowe migracja dopina tylko do pozycji
 słowników z niezmienionym `Id` i kodem (bez nadpisywania zmian użytkownika). Wiersz mapy `JPK_V7(3)` bez stawki =
 każda stawka kategorii bez własnego wiersza. Kody pól JPK — `JpkV7Fields` (SharedContracts), nie rozpraszaj ich po
-kodzie. Dokumentu z wierszami ewidencji nie usuwa się (409 `document_in_vat_register`) — nie przywracaj kaskady.
+kodzie. Dokument z wierszami ewidencji usuwa wyłącznie `DocumentWriter.Delete`,
+po zgodzie użytkownika (ADR-092 §11.24) — nie przywracaj cichej kaskady.
 Krok 2 wdrożony (2026-12-11): wyliczenia „Do ewidencji” wyłącznie w `VatEntryCalculator`/`VatEntryRules`
 (Core.Application, bez EF), zapis w `VatEntryService` pod blokadą `sp_getapplock` „VatRegister” (cała ewidencja
 firmy — import JPK w kroku 5 ma używać tego samego zasobu), idempotencja `OperationKind` `VatEntry`, audyt

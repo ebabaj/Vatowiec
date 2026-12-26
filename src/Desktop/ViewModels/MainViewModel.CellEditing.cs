@@ -216,7 +216,7 @@ public sealed partial class MainViewModel
             UpdatedAtUtc = fresh.UpdatedAtUtc ?? old.UpdatedAtUtc
         };
         var selected = selectedContractor?.Id == fresh.Id;
-        contractors[index] = merged;
+        TableRows.Replace(contractors, index, merged);
         if (selected) selectedContractor = merged;
         ChangedAll();
         return merged;

@@ -34,6 +34,11 @@ public static class DocumentHeaderFields
     }
 }
 
-public sealed record CompanyDocumentSettingsResponse(int QuantityDecimals, int PriceDecimals, string[] HiddenFields, string RowVersion, bool CanEdit);
+public sealed record CompanyDocumentSettingsResponse(int QuantityDecimals, int PriceDecimals, string[] HiddenFields, string RowVersion, bool CanEdit)
+{
+    // ADR-092 §11.24: stawka podpowiadana przy zakupie, gdy nie wynika z kartoteki towarów i usług.
+    public int? DefaultPurchaseVatRateId { get; init; }
+    public DocumentVatRateItem[] VatRates { get; init; } = [];
+}
 
-public sealed record CompanyDocumentSettingsRequest(int QuantityDecimals, int PriceDecimals, string[]? HiddenFields, string RowVersion);
+public sealed record CompanyDocumentSettingsRequest(int QuantityDecimals, int PriceDecimals, string[]? HiddenFields, string RowVersion, int? DefaultPurchaseVatRateId = null);

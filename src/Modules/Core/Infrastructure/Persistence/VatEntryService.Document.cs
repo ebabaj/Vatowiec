@@ -141,7 +141,7 @@ public sealed partial class VatEntryService
 
     // Treść wierszy do skrótu zgody (identyfikatory nowych wierszy różnią się po każdym cofnięciu transakcji).
     internal async Task<object> Snapshot(int documentId, CancellationToken ct) =>
-        (await Read(documentId, ct)).Entries.Select(x => Snapshot(x with { Id = 0, RelatedEntryId = null })).Order(StringComparer.Ordinal).ToArray();
+        (await Read(documentId, ct)).Entries.Select(x => Snapshot(x with { Id = 0, DocumentId = 0, RelatedEntryId = null })).Order(StringComparer.Ordinal).ToArray();
 
     internal async Task<DocumentState> State(int documentId, CancellationToken ct)
     {

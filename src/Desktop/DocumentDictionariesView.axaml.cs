@@ -19,6 +19,10 @@ public partial class DocumentDictionariesView : UserControl
         e.Handled = true;
         Run(() => Screen?.Search() ?? Task.CompletedTask);
     }
+    private void OpenSeriesClick(object? s, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if ((s as Control)?.DataContext is DictionaryField field) Run(() => Screen?.OpenSeries(field) ?? Task.CompletedTask);
+    }
     private void RowDoubleTapped(object? s, TappedEventArgs e) => Screen?.Open();
     // ADR-057: Ctrl+O na wierszu otwiera wpis.
     private void RowsKeyDown(object? s, KeyEventArgs e)

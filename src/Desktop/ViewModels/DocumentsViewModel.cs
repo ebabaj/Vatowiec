@@ -245,7 +245,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var wasSelected = selected?.Id == old.Id;
         var wasMarked = marked.Contains(old);
         replacing = true;
-        try { Rows[index] = fresh; }
+        try { TableRows.Replace(Rows, index, fresh); }
         finally { replacing = false; }
         if (wasMarked) ShowMarked([.. marked.Select(x => ReferenceEquals(x, old) ? fresh : x)]);
         if (wasMarked && IsMany) Assignment.Show(marked.OfType<DocumentListItem>());
@@ -367,6 +367,8 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public DocumentEditor? Editor => editor;
     // ADR-092 §4.3–4.4: pytanie przed zapisem, który zmienia wysłany miesiąc albo ewidencję; bez okna — zapis nie dochodzi do skutku.
     public Func<string, Task<bool>>? Confirm { get; set; }
+    // ADR-092 §11.24: pytanie z trzema odpowiedziami (luka w numeracji).
+    public Func<string, string[], Task<int?>>? Choose { get; set; }
     // ADR-079 §13: sortowanie i autofiltr tabeli pozycji formularza (stan tabeli trzyma okno, jak dla innych tabel).
     public Func<TableSort[]>? LineSort { get; init; }
     public Func<TableFilter[]>? LineFilters { get; init; }
@@ -434,12 +436,36 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             cells = new DocumentCellWriter(api, companyId, CanEdit, CanSearchContractors, report, () => choices, text => Confirm?.Invoke(text) ?? Task.FromResult(false))
             {
                 Registers = registers,
+                Choose = (text, answers) => Choose?.Invoke(text, answers) ?? Task.FromResult<int?>(null),
+                UsesDefaults = (row, newLine) => started.Contains(row.Id) || IsOpenInvoice(row) && (newLine || row is { VatRegisterIds: null, TotalAmount: null }),
                 AfterWrite = async id => { await Details.Refresh(id); CountMonths(); }
             };
             cells.StatesChanged += () => { Changed(nameof(CellStates)); Details.ChangedCellStates(); };
-            cells.RowReplaced += Replace;
+            cells.RowReplaced += (old, fresh) => { Replace(old, fresh); FinishStarted(fresh); };
             cells.Undoable += entry => Remember([entry]);
+            cells.NumberOffered += (id, free) => NumberOffering = OfferNumber(id, free);
+            cells.Renumbered += ids => Renumbering = RefreshRows(ids);
             return cells;
+        }
+    }
+    // ADR-092 §11.24: o wolny numer program pyta raz przy każdym nowym dokumencie.
+    private readonly HashSet<int> offered = [];
+    public Task NumberOffering { get; private set; } = Task.CompletedTask;
+    public Task Renumbering { get; private set; } = Task.CompletedTask;
+    private async Task OfferNumber(int id, DocumentFreeNumber[] numbers)
+    {
+        if (!offered.Add(id)) return;
+        foreach (var free in numbers)
+            if (Rows.FirstOrDefault(x => x.Id == id) is { } row && await (Confirm?.Invoke(DocumentNumberQuestions.Offer(free)) ?? Task.FromResult(false)))
+                await Cells.TakeNumber(row, free, () => Rows.FirstOrDefault(x => x.Id == id));
+    }
+    private async Task RefreshRows(int[] ids)
+    {
+        foreach (var id in ids)
+        {
+            if (Rows.All(x => x.Id != id)) continue;
+            try { var fresh = await api.DocumentRow(companyId, id); if (Rows.FirstOrDefault(x => x.Id == id) is { } row) Replace(row, fresh); }
+            catch (Exception error) when (error is ApiException || CellWriteQueue.IsUnknownOutcome(error)) { report("Numery zmieniły się — odśwież listę dokumentów."); return; }
         }
     }
     public string[] EditableColumns => Cells.EditableColumns;
@@ -611,20 +637,53 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     // Wiersz dodany albo wskazany — widok ustawia kursor w pierwszej pustej komórce.
     public event Action<DocumentListItem>? RowAdded;
     private DocumentWriteRequest? adding;
-    public Task AddRow()
+    public Task AddRow() => AddRow(NewKind());
+
+    // ADR-092 §11.22–§11.23 (właściciel 2026-12-26): jeden „Nowy” — zaczyna od faktury sprzedaży z kursorem na rodzaju, więc zakup to zmiana FS na FZ.
+    // Program uzupełnia to, co wynika z ustawień firmy, kontrahenta i dotychczasowych faktur; Enter prowadzi po polach, które musi wpisać użytkownik.
+    public const string SaleNotice = "Nowy dokument: FS — faktura sprzedaży; zakup — wpisz FZ. Enter przechodzi do następnego pola, które trzeba wypełnić, resztę uzupełnia program.";
+    private readonly HashSet<int> started = [];
+    private bool Fills(int? kindId) => choices?.Lookups.Kinds.Any(x => x.Id == kindId && x is { Direction: "Sale" or "Purchase", InvoiceKind: "VAT" }) == true;
+    // Faktura, której treść wpisuje użytkownik. Niedokończona nie ma jeszcze wartości brutto ani rejestru — także po ponownym uruchomieniu programu.
+    private bool IsOpenInvoice(DocumentListItem row) => row.KsefNumber is null or "" && Fills(row.DocumentKindId);
+    private void FinishStarted(DocumentListItem row) { if (row is { VatRegisterIds: not null, CounterpartyId: not null, ItemName.Length: > 0 } && !row.Gaps.Contains(DocumentGaps.AccountingCategory)) started.Remove(row.Id); }
+
+    /// <summary>Następne pole do wpisania w nowym wierszu; <c>null</c> — zwykłe przejście jak w każdej tabeli. Pusta kolumna — wiersz właśnie dodany.</summary>
+    public string? NextToFill(object row, string column, IReadOnlyCollection<string> visible)
+    {
+        if (row is not DocumentListItem shown || !started.Contains(shown.Id)) return null;
+        if (column.Length == 0 && visible.Contains(DocumentFields.Kind)) return DocumentFields.Kind;
+        var purchase = shown.Direction == "Purchase";
+        bool Typed(string field) => field == column || CellStates.GetValueOrDefault(DocumentCellWriter.Key(shown, field)) is { Kind: "Saving" or "Saved" };
+        var amount = shown.NetTotal is not null || shown.TotalAmount is not null || Typed(DocumentFields.NetTotal) || Typed(DocumentFields.TotalAmount);
+        (string Field, bool Done)[] steps = [(DocumentFields.Kind, true), (DocumentFields.Counterparty, shown.CounterpartyId is not null || Typed(DocumentFields.Counterparty)),
+            // Numer i datę faktury zakupu nadał dostawca, a rejestr i kategorię świadomie wybiera użytkownik.
+            .. purchase ? new[] { (DocumentFields.Number, shown.Number is { Length: > 0 } || Typed(DocumentFields.Number)), (DocumentFields.IssueDate, shown.IssueDate is not null || Typed(DocumentFields.IssueDate)) } : [],
+            (DocumentFields.ItemName, shown.ItemName is { Length: > 0 } || Typed(DocumentFields.ItemName)),
+            (visible.Contains(DocumentFields.NetTotal) ? DocumentFields.NetTotal : DocumentFields.TotalAmount, amount),
+            .. purchase ? new[] { (DocumentFields.VatRate, shown.VatRateIds is { Length: > 0 } || Typed(DocumentFields.VatRate)), (DocumentFields.VatRegister, shown.VatRegisterIds is not null || Typed(DocumentFields.VatRegister)),
+                (DocumentFields.AccountingCategory, !shown.Gaps.Contains(DocumentGaps.AccountingCategory) || Typed(DocumentFields.AccountingCategory)) } : []];
+        // Najpierw dalsze pola, potem pominięte wcześniej. Po ostatnim kursor zostaje w wierszu, żeby dalsze pisanie nie trafiło do innego dokumentu.
+        var at = Array.FindIndex(steps, x => x.Field == column);
+        return steps.Skip(at + 1).Concat(steps.Take(at + 1)).Where(x => !x.Done && visible.Contains(x.Field)).Select(x => x.Field).FirstOrDefault() ?? column;
+    }
+
+    private Task AddRow(int? kind)
     {
         if (!CanAddRow) return Task.CompletedTask;
-        if (HasDetailsDraft) { Discard?.Invoke(() => { DropDetailsDraft(); _ = AddRow(); }); return Task.CompletedTask; }
+        if (HasDetailsDraft) { Discard?.Invoke(() => { DropDetailsDraft(); _ = AddRow(kind); }); return Task.CompletedTask; }
+        var fills = Fills(kind);
+        var notice = fills ? SaleNotice : AddedNotice;
         return run(async () =>
         {
             // Pusty wiersz dodany wcześniej wystarczy — kolejne kliknięcia nie mnożą pustych dokumentów.
-            if (Rows.FirstOrDefault(x => IsBlank(contractor is null || x.CounterpartyId != contractor.Id ? x : x with { CounterpartyId = null })) is { } blank) { Select(blank); report(AddedNotice); RowAdded?.Invoke(blank); return; }
-            if (adding is null)
+            if (Rows.FirstOrDefault(x => IsBlank(contractor is null || x.CounterpartyId != contractor.Id ? x : x with { CounterpartyId = null })) is { } blank && blank.DocumentKindId == kind) { Select(blank); report(notice); RowAdded?.Invoke(blank); return; }
+            if (adding is null || adding.Data.Header.DocumentKindId != kind)
             {
-                var draft = new DocumentEditor(choices!, null, NewKind());
+                var draft = new DocumentEditor(choices!, null, kind);
                 draft.StartWithOwnCompany();
                 if (contractor is { Id: > 0 } counterparty && draft.PicksCounterparty) draft.SetCounterparty(counterparty.Id, counterparty.Label);
-                adding = new DocumentWriteRequest(draft.Data(), OperationId: draft.OperationId);
+                adding = new DocumentWriteRequest(draft.Data(), OperationId: draft.OperationId) { Defaults = fills };
             }
             // Po utracie odpowiedzi następne kliknięcie ponawia to samo żądanie (ten sam klucz), więc nie powstanie drugi dokument.
             DocumentResponse saved;
@@ -632,51 +691,62 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             catch (ApiException error) when (error.StatusCode < 500) { adding = null; throw; }
             var row = await api.DocumentRow(companyId, saved.Id);
             adding = null;
+            if (fills) started.Add(row.Id);
             replacing = true;
             try { if (Rows.All(x => x.Id != row.Id)) Rows.Insert(0, row); }
             finally { replacing = false; }
             if (count is { } known) count = new(known.Matching + 1, known.Total + 1);
             Changed(nameof(Status)); Changed(nameof(CountText)); Changed(nameof(CountHint));
             Select(Rows.First(x => x.Id == row.Id));
-            report(AddedNotice);
+            report(notice);
             RowAdded?.Invoke(selected!);
             CountMonths();
-            if (await OwnCompanyNotice() is { Length: > 0 } notice) report(notice + " " + AddedNotice);
+            if (await OwnCompanyNotice() is { Length: > 0 } missing) report(missing + " " + notice);
         });
     }
     public const string AddedNotice = "Nowy dokument jest pierwszym wierszem tabeli. Wpisuj wartości w komórkach: Tab — następne pole, strzałki — dowolne. Każda wartość zapisuje się od razu.";
-    private static bool IsBlank(DocumentListItem x) => x is
+    // W nowym wierszu numer, daty i miejsce wpisał program, więc nie znaczą, że użytkownik coś już wprowadził.
+    private bool IsBlank(DocumentListItem x) => IsEmpty(started.Contains(x.Id) ? x with { Number = null, IssueDate = null, SaleDate = null } : x);
+    private static bool IsEmpty(DocumentListItem x) => x is
     {
         Number: null or "", KsefNumber: null or "", IssueDate: null, SaleDate: null, ReceivedDate: null, CounterpartyId: null, TotalAmount: null, NetTotal: null,
         VatTotal: null, LineCount: null or 0, Description: null or "", Notes: null or "", Attention: null or "", VatRegisterIds: null, VatCategoryIds: null, PaymentDueDate: null, PaymentMethodCode: null
     };
-    // Rodzaj nowego dokumentu: z filtru rodzaju, jak w zaznaczonym dokumencie (seria podobnych), a w pustej firmie — zwykła faktura (zakupu,
-    // chyba że lista pokazuje sprzedaż). Użytkownik zmienia go w pierwszej komórce wiersza.
+    // Rodzaj nowego dokumentu: z filtru rodzaju, a bez niego faktura sprzedaży (zakupu, gdy lista pokazuje sam zakup). Użytkownik zmienia go
+    // w pierwszej komórce wiersza (właściciel 2026-12-26: „Domyślnie niech wchodzi sprzedaż, ale kursor zostaje na FS i może zmienić na FZ”).
     private int? NewKind()
     {
         var active = choices!.Lookups.Kinds.Where(x => x.IsActive && (direction.Code is null || x.Direction == direction.Code)).ToArray();
-        return kindFilter.Id ?? active.FirstOrDefault(x => x.Id == selected?.DocumentKindId)?.Id
-            ?? active.OrderBy(x => x.InvoiceKind == "VAT" ? 0 : 1).ThenBy(x => x.Direction == "Purchase" ? 0 : x.Direction == "Sale" ? 1 : 2).ThenBy(x => x.Id).FirstOrDefault()?.Id
+        return kindFilter.Id
+            ?? active.OrderBy(x => x.InvoiceKind == "VAT" ? 0 : 1).ThenBy(x => x.Direction == "Sale" ? 0 : x.Direction == "Purchase" ? 1 : 2).ThenBy(x => x.Id).FirstOrDefault()?.Id
             ?? choices.Lookups.Kinds.FirstOrDefault(x => x.IsActive)?.Id;
     }
 
     // Usunięcie zaznaczonego dokumentu z listy; pustego wiersza — bez pytania.
     public bool CanRemove => CanEdit && editor is null && selected is not null;
-    public string RemoveHint => "Usuwa zaznaczony dokument. Historia zmian zostaje. Dokumentu z ewidencji VAT albo z księgi program nie usunie, dopóki go z nich nie wycofasz.";
+    public const string RemovalRules = "Dokument z ewidencji program usuwa razem z jej wpisami, po pytaniu. Nie usuwa się sprzedaży, która jest w KSeF albo w wysłanym JPK — taką fakturę koryguje się do zera.";
+    public string RemoveHint => "Usuwa zaznaczony dokument. Historia zmian zostaje. " + RemovalRules;
     public Task Remove() => run(async () =>
     {
         if (!CanRemove || selected is not { } row) return;
-        if (!IsBlank(row) && !await (Confirm?.Invoke($"Usunąć dokument {row.Number ?? row.InternalNumber ?? $"nr {row.Id}"}{(row.CounterpartyName is { } name ? $" ({name})" : "")}?") ?? Task.FromResult(false))) return;
-        await api.DeleteDocument(companyId, row.Id, row.RowVersion);
+        if (!await Removed(row.Id, row.RowVersion, !IsBlank(row))) return;
         DropDetailsDraft();
         report("Usunięto dokument. Historia zmian została zachowana.");
         await ReadRows(0);
     });
 
+    // §11.24: jedno pytanie o dokument i jego wpisy w ewidencjach, a przy serii z kontrolą ciągłości — co zrobić z numerem.
+    private async Task<bool> Removed(int id, string rowVersion, bool ask)
+    {
+        if (await DocumentNumberQuestions.Ask(async agreement => { await api.DeleteDocument(companyId, id, rowVersion, agreement, ask); return ""; }, Confirm, Choose) is not null) return true;
+        report("Nie usunięto dokumentu — nic się nie zmieniło.");
+        return false;
+    }
+
     public void New()
     {
         if (choices is null || !CanEdit) return;
-        var kind = kindFilter.Id ?? choices.Lookups.Kinds.FirstOrDefault(x => x.IsActive)?.Id;
+        var kind = NewKind();
         editor = Edit(new DocumentEditor(choices, null, kind));
         editor.StartWithOwnCompany();
         editor.IsSimple = SimpleForm?.Invoke() == true;
@@ -763,9 +833,11 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (choices is null) return;
         editor = Edit(new DocumentEditor(choices, await api.Document(companyId, id)));
         confirmDelete = false;
+        var completed = CanEdit && editor.CompleteAmounts();
         ChangedAll();
         pdf = null; PdfTargetChanged();
         await LoadPanels(editor, id);
+        if (completed) report("Dokument nie miał wszystkich kwot — program policzył je w formularzu. Zapisz dokument, żeby zostały.");
     });
 
     // ADR-051/069/082/085: zakładki ewidencji dokumentu; brak odpowiedzi nie blokuje formularza dokumentu.
@@ -813,12 +885,22 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (simple) editor.DropBlankLines();
         var data = editor.Data();
         var id = editor.Response?.Id;
-        var request = editor.IsNew ? new DocumentWriteRequest(data, OperationId: editor.OperationId, Entry: editor.Entry) : new DocumentWriteRequest(data, editor.Response!.RowVersion);
-        if (await DocumentQuestions.Ask(x => api.SaveDocument(companyId, id, request with { Agreement = x }), Confirm) is not { } saved)
+        var request = editor.IsNew ? new DocumentWriteRequest(data, OperationId: editor.OperationId, Entry: editor.Entry) : new DocumentWriteRequest(data, editor.Response!.RowVersion)
+        {
+            Defaults = editor.Response.Data is { VatSummaries: not { Length: > 0 }, Header: { KsefNumber: null or "", DocumentKindId: var kind } } && Fills(kind)
+        };
+        if (await DocumentNumberQuestions.Ask(x => api.SaveDocument(companyId, id, request with { Agreement = x?.Token, Renumber = x?.Renumber }), Confirm, Choose) is not { } saved)
         {
             report("Nie zapisano dokumentu — zmiany zostały w formularzu.");
             return false;
         }
+        // §11.24: wolny numer zamiast nadanego przed chwilą.
+        foreach (var free in saved.FreeNumbers ?? [])
+            if (offered.Add(saved.Id) && await (Confirm?.Invoke(DocumentNumberQuestions.Offer(free)) ?? Task.FromResult(false)))
+            {
+                await api.PatchDocument(companyId, saved.Id, DocumentNumberQuestions.Take(free));
+                saved = (await api.Document(companyId, saved.Id)) with { Messages = saved.Messages };
+            }
         editor = Edit(new DocumentEditor(choices!, saved));
         editor.IsSimple = simple;
         pdf = null;
@@ -833,7 +915,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Task Delete() => run(async () =>
     {
         if (editor is not { IsNew: false } e || !CanDelete) return;
-        await api.DeleteDocument(companyId, e.Response!.Id, e.Response.RowVersion);
+        if (!await Removed(e.Response!.Id, e.Response.RowVersion, false)) return;
         editor = null; confirmDelete = false;
         report("Usunięto dokument. Historia zmian została zachowana.");
         await ReadRows(0);

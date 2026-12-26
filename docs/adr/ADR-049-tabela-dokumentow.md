@@ -283,6 +283,9 @@ Licznik jest unikalny dla pary seria i okres. Nadanie numeru zwiększa
 licznik w tej samej transakcji co zapis dokumentu, więc dwa stanowiska nie
 dostaną tego samego numeru (DOC-005).
 
+Od 2026-12-26 ten sam słownik podaje też wzór **numeru dokumentu** (osobna kolumna rodzaju dokumentu `DocumentNumberSeriesId`), bez licznika —
+[ADR-092 §11.23](ADR-092-uklad-lista-i-szczegoly.md).
+
 Na później, przy implementacji, bez wpływu na tabele:
 
 - kiedy program nadaje numer (przy zapisie czy na polecenie);

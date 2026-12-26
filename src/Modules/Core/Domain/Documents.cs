@@ -56,7 +56,10 @@ public sealed class DocumentKind : ITrackedEntity
     public string Direction { get; set; } = DocumentDirection.Sale;
     public string? InvoiceKind { get; set; }
     public int? CorrectionKindId { get; set; }
+    // ADR-049 pkt 3.2a: seria numeru ewidencyjnego.
     public int? NumberingSeriesId { get; set; }
+    // ADR-092 §11.23: seria numeru dokumentu (np. własnej faktury).
+    public int? DocumentNumberSeriesId { get; set; }
     public bool IsActive { get; set; } = true;
     // ADR-069 §5, §9 pkt 12: podpowiedź rejestrów VAT i oznaczenia JPK rodzaju dokumentu.
     public int? DefaultSaleVatRegisterId { get; set; }
@@ -76,6 +79,8 @@ public sealed class NumberingSeries : ITrackedEntity
     public string? Pattern { get; set; }
     public string? ResetPeriod { get; set; }
     public string? DateSource { get; set; }
+    // ADR-092 §11.24: program pilnuje, żeby w numeracji nie było luk — włącza użytkownik.
+    public bool CheckContinuity { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }

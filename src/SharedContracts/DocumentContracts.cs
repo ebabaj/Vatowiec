@@ -80,7 +80,13 @@ public sealed record DocumentData(
 
 // Agreement — ADR-092 §4.3–4.4: zgoda na pytania z odpowiedzi 409 confirmation_required (DocumentConfirmation.Token).
 // Entry — ADR-092 §11.18, tylko nowy dokument: od razu ujmij w ewidencji VAT i w księdze (razem z zapisem, w jednej transakcji).
-public sealed record DocumentWriteRequest(DocumentData Data, string? RowVersion = null, Guid? OperationId = null, string? Agreement = null, DocumentEntryChoice? Entry = null);
+public sealed record DocumentWriteRequest(DocumentData Data, string? RowVersion = null, Guid? OperationId = null, string? Agreement = null, DocumentEntryChoice? Entry = null)
+{
+    // ADR-092 §11.22: nowy dokument sprzedaży dostaje numer, daty i miejsce z reguł DocumentDefaults (tylko puste pola), a niedokończona sprzedaż
+    // uzupełniona w formularzu — zwykły rejestr VAT i wpis do księgi.
+    public bool Defaults { get; init; }
+    public string[]? Renumber { get; init; }
+}
 
 // VatRegisterId — rejestr VAT wybrany przez użytkownika; null — poza ewidencją VAT. Do księgi dokument trafia, gdy pozycje mają kategorię księgową.
 public sealed record DocumentEntryChoice(int? VatRegisterId = null);
@@ -127,6 +133,8 @@ public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data,
     DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, string RowVersion)
 {
     public DocumentPartyView[] PartyViews { get; init; } = [];
+    // ADR-092 §11.24: wolne numery serii — tylko w odpowiedzi na dodanie dokumentu.
+    public DocumentFreeNumber[]? FreeNumbers { get; init; }
     // Stabilizacja 2, A14 (decyzja właściciela 2026-12-12): rachunki dokumentu z aktualnymi danymi z kartoteki — dokument trzyma
     // tylko odnośnik, więc zmiana numeru rachunku w kartotece (np. pismo kontrahenta o nowym rachunku) widać też na starych dokumentach.
     public DocumentBankAccountView[] BankAccountViews { get; init; } = [];
@@ -191,6 +199,8 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public string? CounterpartyPostalCode { get; init; }
     public string? CounterpartyCity { get; init; }
     public int? LineCount { get; init; }
+    // ADR-092 §11.22: nazwa jedynej (albo pierwszej) pozycji — kolumna „Towar lub usługa”.
+    [JsonIgnore] public string? ItemName => FirstLineName;
     public string? FirstLineName { get; init; }
     public decimal? FirstLineQuantity { get; init; }
     public string? FirstLineUnit { get; init; }
@@ -392,7 +402,7 @@ public static class DocumentDictionaries
         [
             Text("Symbol", "Symbol", 16, true), Text("Name", "Nazwa", 100), Choice("Direction", "Kierunek", true, "Sale", "Purchase", "Internal"),
             Text("InvoiceKind", "Rodzaj faktury FA(3)", 16), Ref("CorrectionKindId", "Rodzaj korekty", "DocumentKinds"),
-            Ref("NumberingSeriesId", "Seria numeracji", "NumberingSeries"),
+            Ref("DocumentNumberSeriesId", "Seria numeru dokumentu", "NumberingSeries"), Ref("NumberingSeriesId", "Seria numeru ewidencyjnego", "NumberingSeries"),
             Ref("DefaultSaleVatRegisterId", "Rejestr VAT sprzedaży", "VatRegisters"), Ref("DefaultPurchaseVatRegisterId", "Rejestr VAT zakupu", "VatRegisters"),
             Choice("JpkProofCode", "Oznaczenie dowodu JPK", false, "RO", "WEW", "VAT_RR"),
             Choice("JpkNoKsefMarker", "Bez numeru KSeF", false, "BFK", "DI"), Active
@@ -401,7 +411,7 @@ public static class DocumentDictionaries
         [
             Text("Code", "Symbol", 16, true), Text("Name", "Nazwa", 100), Text("Pattern", "Wzór numeru", 100),
             Choice("ResetPeriod", "Zerowanie", false, "None", "Year", "Month"),
-            Choice("DateSource", "Data numeracji", false, "IssueDate", "ReceivedDate", "SaleDate"), Active
+            Choice("DateSource", "Data numeracji", false, "IssueDate", "ReceivedDate", "SaleDate"), Bool("CheckContinuity", "Kontroluj ciągłość numerów"), Active
         ]),
         new("DocumentPartyRoles", "Role stron dokumentu",
         [

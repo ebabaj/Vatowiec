@@ -219,7 +219,7 @@ public static partial class DocumentTableQuery
         "CounterpartyPostalCode" => Key(x => x.CounterpartyPostalCode),
         "CounterpartyCity" => Key(x => x.CounterpartyCity),
         "LineCount" => Key(x => x.LineCount),
-        "FirstLineName" => Key(x => x.FirstLineName),
+        "FirstLineName" or DocumentFields.ItemName => Key(x => x.FirstLineName),
         "FirstLineQuantity" => Key(x => x.FirstLineQuantity),
         "FirstLineUnit" => Key(x => x.FirstLineUnit),
         "FirstLineUnitPriceNet" => Key(x => x.FirstLineUnitPriceNet),

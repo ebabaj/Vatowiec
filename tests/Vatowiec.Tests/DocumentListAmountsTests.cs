@@ -77,10 +77,28 @@ public sealed class DocumentListAmountsTests
         DocumentData[] locked =
         [
             good with { Lines = [line, line] }, good with { VatSummaries = [new(5, 1, 60, 13.8m), new(6, 1, 40, 9.2m)] }, good with { Lines = [] },
-            good with { Lines = [line with { IsBeforeCorrection = true }] }, good with { Lines = [line with { Quantity = 2, UnitPriceNet = 50 }] },
+            good with { Lines = [line with { IsBeforeCorrection = true }] },
             good with { VatSummaries = [new(5, 1, 100, 23, 92)] }, good with { VatSummaries = [new(5, 1, 100, 22)] }, good with { Header = good.Header with { TotalAmount = 122 } }
         ];
         foreach (var data in locked) Assert.Equal(DocumentListAmounts.Code, Refused(() => Type(data, (Net, "5"))));
+    }
+
+    // §11.22: ilość, cenę i kwoty jedynej pozycji zmienia się w wierszu; wpisana wartość zostaje, a program mówi, że nie wynika z ceny.
+    [Fact]
+    public void PricedLine_IsNoLongerLocked_TypedAmountStays()
+    {
+        DocumentLineData line = new(1, VatCategoryId: 5, VatRateId: 1, Quantity: 2, UnitPriceNet: 50, NetAmount: 100, VatAmount: 23, GrossAmount: 123);
+        var data = Empty with { Header = Empty.Header with { TotalAmount = 123 }, Lines = [line], VatSummaries = [new(5, 1, 100, 23)] };
+        Assert.Null(DocumentListAmounts.PriceNote(line));
+        var typed = Type(data, (Net, "90"));
+        Assert.Equal("90 1 20.7 110.7", Shown(typed));
+        Assert.Contains("100,00 netto", DocumentListAmounts.PriceNote(typed.Lines![0]));
+        var gross = Type(data, (Gross, "61.50")).Lines![0];
+        Assert.Equal((50m, 11.5m, 61.5m, 50m), (gross.NetAmount, gross.VatAmount, gross.GrossAmount, gross.UnitPriceNet));
+        // Rabat zostaje, nowa ilość liczy od ceny.
+        var many = Type(data with { Lines = [line with { Discount = 10, NetAmount = 90, VatAmount = 20.7m, GrossAmount = 110.7m }], VatSummaries = [new(5, 1, 90, 20.7m)], Header = Empty.Header with { TotalAmount = 110.7m } }, (DocumentFields.ItemQuantity, "4"));
+        Assert.Equal("190 1 43.7 233.7", Shown(many));
+        Assert.Equal(new DocumentVatSummaryData(5, 1, 190, 43.7m), Assert.Single(many.VatSummaries!));
     }
 
     // Kategoria VAT wybrana po kwotach zakłada podsumowanie tylko wtedy, gdy zgadza się ono z wartością brutto dokumentu.

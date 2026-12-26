@@ -53,6 +53,7 @@ public static class DocumentFieldEdits
         return field switch
         {
             DocumentFields.Number => h.Number,
+            DocumentFields.InternalNumber => h.InternalNumber,
             DocumentFields.IssueDate => Text(h.IssueDate),
             DocumentFields.SaleDate => Text(h.SaleDate),
             DocumentFields.ReceivedDate => Text(h.ReceivedDate),
@@ -67,6 +68,7 @@ public static class DocumentFieldEdits
             DocumentFields.PaymentMethod => Due(data)?.PaymentMethodCode ?? (data.Payments ?? []).FirstOrDefault(x => x.PaymentMethodCode is not null)?.PaymentMethodCode,
             DocumentFields.VatCategory => Join(VatCategories(data)),
             DocumentFields.AccountingCategory => Join(lines.Select(x => x.AccountingCategoryId)),
+            DocumentFields.ItemName => lines.FirstOrDefault(x => !x.IsBeforeCorrection)?.Name,
             _ when DocumentFields.Amounts.Contains(field) => DocumentListAmounts.Current(data, field),
             _ => throw Invalid("Tego pola nie zmienia się w tabeli.")
         };
@@ -76,15 +78,17 @@ public static class DocumentFieldEdits
     private static IEnumerable<int?> VatCategories(DocumentData data) => (data.Lines ?? []).Any(x => x.VatCategoryId is not null)
         ? data.Lines!.Select(x => x.VatCategoryId) : (data.VatSummaries ?? []).Select(x => (int?)x.VatCategoryId);
 
-    public static DocumentData Apply(DocumentData data, string field, string? value, int? line, int? counterpartyRole)
+    // rates: procent stawki według Id — do przeliczenia pozycji po zmianie ilości, ceny, stawki albo kwoty.
+    public static DocumentData Apply(DocumentData data, string field, string? value, int? line, int? counterpartyRole, IReadOnlyDictionary<int, decimal?>? rates = null)
     {
         value = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         var h = data.Header;
         DocumentData With(DocumentHeaderData header) => data with { Header = header };
-        if (DocumentRowFields.Is(field)) return Row(data, field, value, line!.Value);
+        if (DocumentRowFields.Is(field)) return Row(data, field, value, line!.Value, rates ?? NoRates);
         switch (field)
         {
             case DocumentFields.Number: return With(h with { Number = value });
+            case DocumentFields.InternalNumber: return With(h with { InternalNumber = value });
             case DocumentFields.IssueDate: return With(h with { IssueDate = Date(value) });
             case DocumentFields.SaleDate: return With(h with { SaleDate = Date(value) });
             case DocumentFields.ReceivedDate: return With(h with { ReceivedDate = Date(value) });
@@ -97,15 +101,25 @@ public static class DocumentFieldEdits
             case DocumentFields.Counterparty: return Counterparty(data, Id(value), counterpartyRole);
             case DocumentFields.PaymentDue: return Payment(data, x => x with { Date = Date(value) }, value is null);
             case DocumentFields.PaymentMethod: return Method(data, value);
-            case DocumentFields.VatCategory: return DocumentListAmounts.Complete(VatCategory(data, Id(value), line));
+            case DocumentFields.ItemName: return ItemName(data, value);
+            case DocumentFields.VatCategory: return DocumentListAmounts.Complete(VatCategory(data, Id(value), line, rates ?? NoRates), rates ?? NoRates);
             case DocumentFields.AccountingCategory: return AccountingCategory(data, Id(value), line);
             default: throw Invalid("Tego pola nie zmienia się w tabeli.");
         }
     }
 
+    // §11.22: nazwa jedynej pozycji; w dokumencie bez treści zakłada tę pozycję.
+    private static DocumentData ItemName(DocumentData data, string? value) => (data.Lines ?? []) switch
+    {
+        [{ IsBeforeCorrection: false } one] => data with { Lines = [one with { Name = value }] },
+        [] when data.VatSummaries is not { Length: > 0 } => value is null ? data : data with { Lines = [new DocumentLineData(1, Name: value)] },
+        [] => throw new DocumentFieldException(DocumentListAmounts.Code, "Dokument ma samo podsumowanie VAT, bez pozycji — pozycję dodaj pod listą."),
+        _ => throw new DocumentFieldException(DocumentListAmounts.Code, "Dokument ma kilka pozycji — nazwy zmień w pozycjach pod listą.")
+    };
+
     // „Uzupełnij tylko puste” (§4.7): kategoria w pozycjach, które jej nie mają. Dokument z kategorią w samym podsumowaniu jest wypełniony.
     // Opis (§11.15) — tylko dokument bez opisu.
-    public static DocumentData Fill(DocumentData data, string field, string? value)
+    public static DocumentData Fill(DocumentData data, string field, string? value, IReadOnlyDictionary<int, decimal?>? rates = null)
     {
         if (field == DocumentFields.Description)
             return value is null || !string.IsNullOrWhiteSpace(data.Header.Description) ? data : Apply(data, field, value, null, null);
@@ -117,15 +131,19 @@ public static class DocumentFieldEdits
             case DocumentFields.AccountingCategory:
                 return lines.Length == 0 ? AccountingCategory(data, target, null) : data with { Lines = [.. lines.Select(x => x.AccountingCategoryId is null ? x with { AccountingCategoryId = target } : x)] };
             case DocumentFields.VatCategory:
-                return Current(data, field, null, null) is null ? VatCategory(data, target, null)
+                return Current(data, field, null, null) is null ? VatCategory(data, target, null, rates ?? NoRates)
                     : lines.All(x => x.VatCategoryId is null) ? data
-                    : place.Where(i => lines[i - 1].VatCategoryId is null).Aggregate(data, (x, i) => VatCategory(x, target, i));
+                    : place.Where(i => lines[i - 1].VatCategoryId is null).Aggregate(data, (x, i) => VatCategory(x, target, i, rates ?? NoRates));
             default: throw Invalid("Tylko kategorie i rejestr VAT można uzupełnić w pustych polach.");
         }
     }
 
-    // Pole wiersza; miejsce o jeden za ostatnim dopisuje wiersz (Lp. — kolejna po największej). Kwot pozycji i podsumowania program nie przelicza.
-    private static DocumentData Row(DocumentData data, string field, string? value, int place)
+    private static readonly IReadOnlyDictionary<int, decimal?> NoRates = new Dictionary<int, decimal?>();
+
+    // Pole wiersza; miejsce o jeden za ostatnim dopisuje wiersz (Lp. — kolejna po największej). Zmiana ilości, ceny, rabatu, stawki albo kwoty
+    // przelicza resztę pozycji (§11.22); podsumowanie VAT i kwota dokumentu idą za pozycjami w DocumentListAmounts.Follow. Wiersz podsumowania
+    // zapisuje się tak, jak go wpisano.
+    private static DocumentData Row(DocumentData data, string field, string? value, int place, IReadOnlyDictionary<int, decimal?> rates)
     {
         try
         {
@@ -144,8 +162,8 @@ public static class DocumentFieldEdits
             var lines = data.Lines ?? [];
             return data with
             {
-                Lines = place > lines.Length ? [.. lines, DocumentRowFields.Set(new DocumentLineData((lines.Max(x => x.LineNumber) ?? 0) + 1), name, value)]
-                : [.. lines.Select((x, i) => i == place - 1 ? DocumentRowFields.Set(x, name, value) : x)]
+                Lines = place > lines.Length ? [.. lines, DocumentListAmounts.Line(new DocumentLineData((lines.Max(x => x.LineNumber) ?? 0) + 1), name, value, rates)]
+                : [.. lines.Select((x, i) => i == place - 1 ? DocumentListAmounts.Line(x, name, value, rates) : x)]
             };
         }
         catch (FormatException error) { throw Invalid(error.Message); }
@@ -212,7 +230,7 @@ public static class DocumentFieldEdits
         return data with { Parties = [new(mine, Contractor.OwnCompanyId), .. other.Select(x => x with { PartyRoleId = theirs })] };
     }
 
-    private static DocumentData VatCategory(DocumentData data, int? category, int? line)
+    private static DocumentData VatCategory(DocumentData data, int? category, int? line, IReadOnlyDictionary<int, decimal?> rates)
     {
         var lines = data.Lines ?? [];
         var summaries = data.VatSummaries ?? [];
@@ -230,9 +248,10 @@ public static class DocumentFieldEdits
         var source = lines[line.Value - 1];
         if (source.VatCategoryId == target) return changed;
         var rate = source.VatRateId;
-        // Pozycja bez kategorii: stopka zostaje, jeśli ma już grupę, do której pozycja trafia.
+        // Pozycja bez kategorii: stopka zgodna z pozostałymi pozycjami pójdzie za nimi (DocumentListAmounts.Follow), inna zostaje,
+        // jeśli ma już grupę, do której pozycja trafia.
         if (source.VatCategoryId is not { } from)
-            return summaries.Any(x => x.VatCategoryId == target && x.VatRateId == rate) ? changed : throw Split();
+            return DocumentListAmounts.Agrees(data, rates) || summaries.Any(x => x.VatCategoryId == target && x.VatRateId == rate) ? changed : throw Split();
         bool Group(DocumentVatSummaryData x) => x.VatCategoryId == from && x.VatRateId == rate;
         var group = lines.Where(x => x.VatCategoryId == from && x.VatRateId == rate).ToList();
         if (group.Count == 1) return changed with { VatSummaries = Move(summaries, Group, target) };

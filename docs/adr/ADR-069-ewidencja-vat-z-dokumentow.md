@@ -1241,7 +1241,8 @@ DOKUMENTY → „Rejestry VAT” i działania w zakładce „Rejestr VAT” doku
   jednym wierszem w miesiącu (z sumą kwot)” (domyślnie tak, z przykładem pod polem) i sekcja „Częściowe odliczenie
   VAT — współczynnik z art. 90” z latami współczynnika (`PUT …/tax-settings/proportions/{rok}`, wersja wiersza, audyt `CompanyProfileChanges`).
 - Usunięcie dokumentu z wierszami ewidencji albo wskazanego jako źródło marży — 409 `document_in_vat_register`
-  („najpierw wycofaj z ewidencji”); wcześniejsze kaskadowe usuwanie wierszy importu (ADR-051) usunięto.
+  („najpierw wycofaj z ewidencji”); wcześniejsze kaskadowe usuwanie wierszy importu (ADR-051) usunięto. **Od 2026-12-26**
+  dokument usuwa się razem z wierszami po zgodzie użytkownika, a z wysłanego JPK i KSeF — według ADR-092 §11.24.
 - Import JPK (ADR-051) zapisuje nowe kolumny wiersza (rejestr, daty, rodzaj zdarzenia).
 
 ### 14.2. Krok 2 — silnik „Do ewidencji” i API wierszy (wdrożony 2026-12-11)

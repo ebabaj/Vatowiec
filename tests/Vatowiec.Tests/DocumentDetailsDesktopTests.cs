@@ -44,6 +44,37 @@ public sealed class DocumentDetailsDesktopTests
         Assert.NotNull(details.Summaries[^1].Lock("NetAmount")); Assert.Null(details.Summaries[^1].Lock("VatCategory"));
     }
 
+    // §11.22: niedokończoną sprzedaż (bez wartości brutto i rejestru) program uzupełnia także po ponownym uruchomieniu; w gotowej — tylko nową pozycję.
+    [Fact]
+    public async Task UnfinishedSale_AsksServerForDefaults_FinishedOnlyForNewLine()
+    {
+        DocumentListItem[] list = [Item(7, "FV 1/2026") with { TotalAmount = null }, Item(9, "FV 2/2026")];
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"], DocumentInvoiceKind = "VAT", DocumentList = list };
+        foreach (var x in list) api.DocumentContents[x.Id] = Content() with { Id = x.Id };
+        using var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = model.Documents!;
+        async Task Write(int row, int line, string column, string value)
+        {
+            screen.Selected = screen.Rows[row];
+            await screen.Details.Loading;
+            await screen.WriteDetail(screen.Details.Lines[line], column, value, null);
+        }
+        await Write(0, 0, "Name", "Odlew"); await Write(1, 0, "Name", "Inny"); await Write(1, 2, "Name", "Transport");
+        Assert.Equal([true, false, true], api.DocumentPatches.Select(x => x.Defaults));
+    }
+
+    // Powód odrzucenia jest od razu na pasku komunikatów, nie tylko w dymku komórki.
+    [Fact]
+    public async Task RejectedValue_IsExplainedInMessage()
+    {
+        var (model, api, screen) = await Open();
+        using var _m = model;
+        await screen.WriteDetail(screen.Details.Lines[0], "Quantity", "dwa", null);
+        Assert.Empty(api.DocumentPatches);
+        Assert.Contains(screen.CellStates.Values, x => x.Kind == "Validation" && x.Message == model.Message);
+    }
+
     [Fact]
     public async Task Details_DifferentSummary_IsReported_AndKsefContentLocked()
     {

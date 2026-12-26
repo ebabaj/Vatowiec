@@ -8,6 +8,7 @@ using static Vatowiec.Tests.DocumentFieldsApiSqlTests;
 namespace Vatowiec.Tests;
 
 // ADR-092 §11.19: dokument dodany jako wiersz listy i wypełniony polami tabeli, bez formularza — razem z ewidencją VAT i księgą (dane fikcyjne).
+[Collection("LocalSql")]
 [Trait("Category", "SqlIntegration")]
 public sealed class DocumentRowSqlTests
 {

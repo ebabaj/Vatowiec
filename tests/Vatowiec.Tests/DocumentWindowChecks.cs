@@ -22,12 +22,13 @@ internal static class DocumentWindowChecks
 
     private static DocumentListItem Item(int id) => new(id, 1, "FS", "Sale", $"FV {id}/2026", null, new(2026, 11, 2), null, "PLN", 123m, null, null, 1, "Dane fikcyjne", "AAAAAAAAAAE=");
 
-    private static async Task InWindow(Func<MainWindow, MainViewModel, WorkspaceTestApi, Task> check)
+    private static async Task InWindow(Func<MainWindow, MainViewModel, WorkspaceTestApi, Task> check, string? invoiceKind = "VAT")
     {
         var api = new WorkspaceTestApi
         {
             AdditionalPermissions = ["ViewDocuments", "EditDocuments"],
             DocumentList = [Item(7), Item(9)],
+            DocumentInvoiceKind = invoiceKind,
             OpenedDocument = new DocumentResponse(7, WorkspaceTestApi.A, new DocumentData(new DocumentHeaderData(1, Number: "FV 7/2026", IssueDate: new(2026, 11, 2), SaleDate: new(2026, 11, 1), CurrencyCode: "PLN"),
                 Lines: [new(1, Name: "Usługa A", NetAmount: 60m, VatAmount: 13.8m, VatRateId: 1), new(2, Name: "Usługa B", NetAmount: 40m, VatAmount: 9.2m, VatRateId: 1)],
                 Descriptions: [new(1, 1, "Klucz", "Opis drugiej pozycji")]), null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAE=")
@@ -80,6 +81,47 @@ internal static class DocumentWindowChecks
         Assert.Equal("Sale", (choice.SelectedItem as TextChoice)?.Code);
         await busy; api.DictionaryDelay = null; await Settle();
         Assert.Equal(model.VatRegisters.Register.Code, (choice.SelectedItem as TextChoice)?.Code);
+    });
+
+    private static T Part<T>(Window window, string id) where T : Control => window.GetVisualDescendants().OfType<T>().Single(x => AutomationProperties.GetAutomationId(x) == id && x.IsEffectivelyVisible);
+    private static void Press(Button button) => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+    // ADR-092 §11.24: usunięcie faktury ze środka serii — okno z trzema odpowiedziami i lista zmian; z rodzaju dokumentu przycisk prowadzi do serii.
+    internal static Task NumberGapIsAskedInWindow_AndKindOpensItsSeries() => InWindow(async (window, model, api) =>
+    {
+        async Task<Window> Dialog()
+        {
+            for (var i = 0; i < 40 && window.OwnedWindows.Count == 0; i++) await Settle(25);
+            var dialog = Assert.Single(window.OwnedWindows); await Settle();
+            return dialog;
+        }
+        api.RemovalQuestion = new("zgoda", [new(DocumentQuestion.NumberGap, "Zwolni się numer dokumentu FV 7/2026.") { Field = DocumentFields.Number, Renumber = [new(9, "FV 9/2026", "FV 8/2026")] }]);
+        var documents = model.Documents!;
+        documents.Selected = documents.Rows.Single(x => x.Id == 7); await Settle();
+        var removing = documents.Remove();
+        var dialog = await Dialog();
+        Assert.Equal(["Zostaw lukę", "Przenumeruj następne"], new[] { "Choice0", "Choice1" }.Select(x => Part<Button>(dialog, x).Content as string));
+        Assert.True(Part<Button>(dialog, "CancelChoice").IsFocused);
+        Press(Part<Button>(dialog, "CancelChoice")); await removing; await Settle();
+        Assert.Equal(2, api.DocumentList.Length);
+
+        removing = documents.Remove();
+        dialog = await Dialog(); Press(Part<Button>(dialog, "Choice1")); await Settle();
+        dialog = await Dialog();
+        Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), x => x.Text?.Contains("FV 9/2026 → FV 8/2026") == true);
+        Press(dialog.GetVisualDescendants().OfType<Button>().Single(x => !x.IsCancel)); await removing; await Settle();
+        Assert.Equal([DocumentFields.Number], api.Removals[^1].Agreement!.Renumber);
+        Assert.DoesNotContain(api.DocumentList, x => x.Id == 7);
+
+        model.CloseDocumentArea(); await Settle();
+        await model.OpenDocumentDictionaries("DocumentKinds"); await Settle();
+        var screen = model.DocumentDictionaries!;
+        screen.Selected = screen.Rows[0]; screen.Open(); await Settle();
+        var button = window.GetVisualDescendants().OfType<Button>().Single(x => AutomationProperties.GetAutomationId(x) == "OpenSeries" && x.IsEffectivelyVisible && x.Content as string == "Otwórz serię…");
+        Press(button);
+        for (var i = 0; i < 40 && screen.GapsText is null; i++) await Settle(25);
+        Assert.Equal("Brakuje numerów dokumentów: 15/2026, 17/2026.", Part<SelectableTextBlock>(window, "SeriesGaps").Text);
+        screen.Cancel();
     });
 
     private static ListBox List(Window window, string id) => window.GetVisualDescendants().OfType<ListBox>().Single(x => AutomationProperties.GetAutomationId(x) == id);
@@ -171,6 +213,119 @@ internal static class DocumentWindowChecks
         Assert.Equal(["Number", "IssueDate", "NetTotal", "VatTotal"], api.DocumentPatches.Select(x => x.Changes[0].Field));
         var row = screen.Rows[0];
         Assert.Equal((8, "FV/12", new DateOnly(2026, 12, 5), 100m, 23m, 123m), (row.Id, row.Number, row.IssueDate!.Value, row.NetTotal, row.VatTotal, row.TotalAmount));
+        Assert.DoesNotContain(screen.CellStates.Values, x => x.Kind is "Error" or "Conflict" or "Validation");
+    }, invoiceKind: null);
+
+    // ADR-092 §11.23: „Nowy” zaczyna od FS z kursorem na rodzaju; wpisanie FZ zamienia go na zakup, a Enter prowadzi po polach zakupu.
+    public static Task NewPurchaseStartsFromKind() => InWindow(async (window, model, api) =>
+    {
+        api.KeepNewDocuments = true; api.HasPurchaseKind = true; api.PatchDelay = TimeSpan.FromMilliseconds(40);
+        api.AccountingCategoryList = [new(1, "TOWARY", "Zakup towarów", true)];
+        model.CloseDocumentArea(); await Settle(); await model.OpenDocuments(); await Settle(200);
+        var screen = model.Documents!;
+        await screen.AddRow(); await Settle(250);
+        var table = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.ItemsSource == (System.Collections.IEnumerable)screen.Rows).FindAncestorOfType<ConfigurableTable>()!;
+        List<string> visited = [];
+        async Task Enter(string field, string text)
+        {
+            Assert.Equal((field, 8), (table.CurrentColumn!, screen.Selected?.Id ?? 0)); visited.Add(field);
+            foreach (var letter in text) { window.KeyTextInput(letter.ToString()); await Settle(20); }
+            await Press(window, Key.Enter); await Settle(400);
+        }
+        await Enter(DocumentFields.Kind, "FZ");
+        Assert.Equal(("Purchase", "FZ", null), (screen.Rows[0].Direction, screen.Rows[0].KindSymbol, screen.Rows[0].Number));
+        table.CurrentColumn = DocumentFields.Number;
+        await Enter(DocumentFields.Number, "F/7");
+        await Enter(DocumentFields.IssueDate, "05.12.2026");
+        await Enter(DocumentFields.ItemName, "stal");
+        await Enter(DocumentFields.NetTotal, "100");
+        await Enter(DocumentFields.VatRate, "23");
+        Assert.Equal(DocumentFields.VatRegister, table.CurrentColumn);
+        Assert.Equal((100m, 23m, 123m), (screen.Rows[0].NetTotal, screen.Rows[0].VatTotal, screen.Rows[0].TotalAmount));
+        // Rejestru i kategorii program nie wybiera — kursor na nie prowadzi.
+        Assert.Null(screen.Rows[0].VatRegisterIds); Assert.Null(screen.Rows[0].AccountingCategoryIds);
+        Assert.Equal(DocumentFields.AccountingCategory, screen.NextToFill(screen.Rows[0], DocumentFields.VatRegister, [DocumentFields.AccountingCategory]));
+        Assert.All(api.DocumentPatches, x => Assert.True(x.Defaults));
+        Assert.DoesNotContain(screen.CellStates.Values, x => x.Kind is "Error" or "Conflict" or "Validation");
+    });
+
+    // ADR-092 §11.22: „Nowy” przy sprzedaży — jedno kliknięcie (albo Ctrl+N) i trzy wpisane wartości; Enter prowadzi po nich, a potem zostaje w wierszu.
+    public static async Task NewSaleNeedsThreeValues()
+    {
+        foreach (var keyboard in new[] { false, true })
+            await InWindow(async (window, model, api) =>
+            {
+                api.KeepNewDocuments = true;
+                var screen = model.Documents!;
+                if (keyboard)
+                {
+                    window.GetVisualDescendants().OfType<ListBox>().Single(x => x.ItemsSource == (System.Collections.IEnumerable)screen.Rows).Focus(); await Settle();
+                    window.KeyPress(Key.N, RawInputModifiers.Control, PhysicalKey.None, null); window.KeyRelease(Key.N, RawInputModifiers.Control, PhysicalKey.None, null);
+                }
+                else await Click(window, window.GetVisualDescendants().OfType<Button>().Single(x => AutomationProperties.GetAutomationId(x) == "NewDocument" && x.IsEffectivelyVisible));
+                await Settle(250);
+                Assert.True(Assert.Single(api.SavedDocuments).Defaults);
+                Assert.Equal(8, screen.Selected?.Id);
+                var table = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.ItemsSource == (System.Collections.IEnumerable)screen.Rows).FindAncestorOfType<ConfigurableTable>()!;
+                Assert.Equal((DocumentFields.Kind, "FS"), (table.CurrentColumn, screen.Rows[0].KindSymbol));
+                await Press(window, Key.Enter); await Settle();
+                Assert.Equal(DocumentFields.Counterparty, table.CurrentColumn);
+                // Enter naciśnięty od razu, przed odpowiedzią wyszukiwania: jedyny pasujący kontrahent.
+                foreach (var letter in "fikc") { window.KeyTextInput(letter.ToString()); await Settle(20); }
+                await Press(window, Key.Enter); await Settle(700);
+                Assert.Equal(DocumentFields.ItemName, table.CurrentColumn);
+                window.KeyTextInput("odlew"); await Settle(40); await Press(window, Key.Enter); await Settle(80);
+                Assert.Equal(DocumentFields.NetTotal, table.CurrentColumn);
+                window.KeyTextInput("1000"); await Settle(40); await Press(window, Key.Enter); await Settle(80);
+                Assert.Equal((DocumentFields.NetTotal, 8), (table.CurrentColumn, screen.Selected?.Id ?? 0));
+                Assert.Equal([DocumentFields.Counterparty, DocumentFields.ItemName, DocumentFields.NetTotal], api.DocumentPatches.Select(x => x.Changes[0].Field));
+                Assert.All(api.DocumentPatches, x => Assert.True(x.Defaults));
+                Assert.Equal((1, "odlew", 1000m), (screen.Rows[0].CounterpartyId ?? 0, screen.Rows[0].ItemName, screen.Rows[0].NetTotal));
+                Assert.DoesNotContain(screen.CellStates.Values, x => x.Kind is "Error" or "Conflict" or "Validation");
+            });
+    }
+
+    // Uwagi właściciela 2026-12-26, z odpowiedzią serwera po chwili (jak w prawdziwym programie): pierwsza litera kontrahenta nie jest zaznaczona,
+    // po zapisie kursor zostaje w wierszu, a wartość pisana w trakcie zapisu poprzedniej nie ginie. Ilość i cena w „Pozycjach” dają kwoty.
+    public static Task SaleIsTypedWhileServerAnswers() => InWindow(async (window, model, api) =>
+    {
+        api.KeepNewDocuments = true; api.PatchDelay = TimeSpan.FromMilliseconds(120);
+        var screen = model.Documents!;
+        ConfigurableTable Table(System.Collections.IEnumerable rows) => window.GetVisualDescendants().OfType<ListBox>().Single(x => x.ItemsSource == rows).FindAncestorOfType<ConfigurableTable>()!;
+        var table = Table(screen.Rows);
+        string? Typed() => table.GetVisualDescendants().OfType<TableCells>().Select(x => x.Editor).OfType<Control>().FirstOrDefault() is { } editor
+            ? (editor as TextBox ?? editor.GetVisualDescendants().OfType<TextBox>().First()).Text : null;
+        bool OnRow() => window.FocusManager?.GetFocusedElement() is Control { DataContext: DocumentListItem { Id: 8 } };
+        await screen.AddRow(); await Settle(250); await Press(window, Key.Enter); await Settle();
+        foreach (var letter in "fikc") { window.KeyTextInput(letter.ToString()); await Settle(20); }
+        Assert.Equal("fikc", Typed());
+        await Press(window, Key.Enter); await Settle(700);
+        Assert.Equal((DocumentFields.ItemName, true), (table.CurrentColumn, OnRow()));
+        window.KeyTextInput("odlew"); await Settle(20); await Press(window, Key.Tab);
+        // Następną wartość zaczyna się pisać, zanim nazwa się zapisze.
+        window.KeyTextInput("2"); await Settle(250);
+        Assert.Equal(2, api.DocumentPatches.Count);
+        Assert.Equal(("2", true), (Typed(), OnRow()));
+        window.KeyTextInput("5"); await Settle(20); await Press(window, Key.Tab); await Settle(250);
+        Assert.Equal((25m, "odlew", true), (screen.Rows[0].NetTotal, screen.Rows[0].ItemName, OnRow()));
+        // Tab po zapisie idzie do następnej komórki tego samego wiersza, a nie do filtrów nad listą.
+        while (table.CurrentColumn != DocumentFields.Currency) { var before = table.CurrentColumn; await Press(window, Key.Tab); Assert.NotEqual(before, table.CurrentColumn); Assert.True(OnRow()); }
+        window.KeyTextInput("P"); await Settle(40); await Press(window, Key.Enter); await Settle(250);
+        Assert.Equal("PLN", screen.Rows[0].CurrencyCode);
+        // „Pozycje” pod listą: 25 × 150 zł.
+        screen.Details.Tab = DocumentDetailsViewModel.LinesTab; await Settle(500);
+        var lines = Table(screen.Details.Lines);
+        async Task Line(string column, string value)
+        {
+            lines.CurrentColumn = column;
+            var list = lines.GetVisualDescendants().OfType<ListBox>().Single(); list.SelectedIndex = 0; list.ContainerFromIndex(0)!.Focus(); await Settle(20);
+            foreach (var letter in value) window.KeyTextInput(letter.ToString());
+            await Settle(20); await Press(window, Key.Tab); await Settle(300);
+        }
+        await Line("VatRate", "23"); await Line("Quantity", "25"); await Line("UnitPriceNet", "150");
+        var line = screen.Details.Lines[0];
+        Assert.Equal((3750m, 862.5m, 4612.5m), ((decimal?)line.Cell("NetAmount"), (decimal?)line.Cell("VatAmount"), (decimal?)line.Cell("GrossAmount")));
+        Assert.Equal((3750m, 862.5m, 4612.5m), (screen.Rows[0].NetTotal, screen.Rows[0].VatTotal, screen.Rows[0].TotalAmount));
         Assert.DoesNotContain(screen.CellStates.Values, x => x.Kind is "Error" or "Conflict" or "Validation");
     });
 

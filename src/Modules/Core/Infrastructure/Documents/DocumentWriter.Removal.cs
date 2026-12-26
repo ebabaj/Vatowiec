@@ -1,0 +1,93 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+using static Vatowiec.Core.Infrastructure.Documents.DocumentStore;
+
+namespace Vatowiec.Core.Infrastructure.Documents;
+
+// ADR-092 §11.24 (właściciel 2026-12-26): usunięcie dokumentu razem z jego wpisami w ewidencjach — po zgodzie, w jednej transakcji. Sprzedaży z KSeF
+// i z wysłanego JPK nie usuwa się nigdy (korekta do zera); zakup z wysłanego JPK dopiero po wysłaniu korekty bez niego.
+public sealed partial class DocumentWriter
+{
+    /// <summary>ask — pytanie także o dokument, którego nie ma w żadnej ewidencji.</summary>
+    public async Task Delete(int documentId, string? rowVersion, bool ask, string? agreement, string[]? renumber, VatEntryActor actor, CancellationToken ct)
+    {
+        var version = Version(rowVersion);
+        if (version.Length != 8) throw Invalid("RowVersion", "Brak bieżącej wersji dokumentu. Odśwież listę.");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
+        await Lock(ct);
+        var document = await db.Documents.AsTracking().SingleOrDefaultAsync(x => x.Id == documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu w tej firmie.");
+        var loaded = (await Load(db, companyId, documentId, ct))!;
+        if (!document.RowVersion.SequenceEqual(version)) throw new DocumentConflictException(loaded);
+        await EnsureRemovable(document, ct);
+
+        var data = loaded.Data;
+        var vat = await db.VatRegisterEntries.AsNoTracking().Where(x => x.DocumentId == documentId).Select(x => x.Period).ToArrayAsync(ct);
+        var kpir = await db.KpirEntries.AsNoTracking().Where(x => x.DocumentId == documentId).Select(x => x.Period).ToArrayAsync(ct);
+        var revenue = await db.RevenueEntries.AsNoTracking().Where(x => x.DocumentId == documentId).Select(x => x.Period).ToArrayAsync(ct);
+        if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Vat, vat, ct) is { } closedVat) throw Error(409, ClosedPeriodGuard.Code, closedVat);
+        if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, [.. kpir, .. revenue], ct) is { } closedPit) throw Error(409, ClosedPeriodGuard.Code, closedPit);
+
+        var item = await Item(documentId, ct);
+        var name = $"{item.KindSymbol} {item.Number ?? item.InternalNumber ?? $"nr {documentId}"}{(item.CounterpartyName is { Length: > 0 } party ? $" ({party})" : "")}";
+        static string Months(int[] periods) => string.Join(", ", periods.Distinct().Order().Select(ClosedPeriodAreas.Month));
+        List<string> places = [];
+        if (vat.Length > 0) places.Add($"w rejestrze VAT ({Months(vat)})");
+        if (kpir.Length > 0) places.Add($"w księdze przychodów i rozchodów ({Months(kpir)})");
+        if (revenue.Length > 0) places.Add($"w ewidencji przychodów ({Months(revenue)})");
+        var ksef = await db.KsefInvoices.AsNoTracking().AnyAsync(x => x.DocumentId == documentId, ct) ? " Faktura zostanie w „Fakturach z KSeF” i można ją dodać ponownie." : "";
+        var questions = new List<DocumentQuestion>();
+        if (places.Count > 0) questions.Add(new("document_removal", $"{name} jest {string.Join(places.Count > 2 ? ", " : " i ", places)}. Usunąć dokument razem z {(places.Count == 1 && vat.Length + kpir.Length + revenue.Length == 1 ? "tym wpisem" : "tymi wpisami")}?{ksef}"));
+        else if (ask) questions.Add(new("document_removal", $"Usunąć {name}?{ksef}"));
+        var numbers = await NumberQuestions(documentId, data.Header, null, ct);
+        questions.AddRange(numbers);
+        if (questions.Count > 0)
+        {
+            var token = Hash(new { documentId, rowVersion, questions, Vat = await _vat.Snapshot(documentId, ct), Ledger = await _ledger.Snapshot(documentId, ct) });
+            if (agreement != token) throw new DocumentConfirmationException(new(token, [.. questions]));
+            db.DocumentChanges.Add(Change(ConsentRecord, documentId, actor, null, JsonSerializer.Serialize(new { Questions = questions, Renumber = renumber }, Json)));
+        }
+
+        await _vat.WithdrawDocument(documentId, actor, ct);
+        await new KpirEntryService(db, clock).WithdrawDocument(documentId, actor, ct);
+        if (revenue.Length > 0) await new RevenueEntryService(db, clock, rules).Replace(documentId, [], actor, ct);
+        await DeleteChildren(db, documentId, ct);
+        // ADR-069 §9 pkt 16: decyzja „rozpatrzono w całości” dotyczy tylko tego dokumentu.
+        await db.VatRegisterCoverage.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
+        // ADR-053: powiązanie z FakturaXL — kolejne pobranie miesiąca założy dokument od nowa.
+        await db.FakturaXlDocumentLinks.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
+        // ADR-055: faktura zostaje w skrzynce KSeF, traci tylko powiązanie z dokumentem.
+        await db.KsefInvoices.Where(x => x.DocumentId == documentId).ExecuteUpdateAsync(u => u.SetProperty(x => x.DocumentId, (int?)null), ct);
+        db.Documents.Remove(document);
+        db.DocumentChanges.Add(Change("Document", documentId, actor, JsonSerializer.Serialize(data, Json), null));
+        await db.SaveChangesAsync(ct);
+        await Renumber(numbers, renumber, [], actor, ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task EnsureRemovable(Document document, CancellationToken ct)
+    {
+        var id = document.Id;
+        if (await db.DocumentRelations.AnyAsync(x => x.RelatedDocumentId == id, ct))
+            throw Error(409, "document_referenced", "Na ten dokument wskazuje inny dokument (np. korekta). Najpierw usuń albo zmień tamto powiązanie.");
+        // ADR-087 §5: zestawienie odpisów usuwa się z ekranu środków trwałych, razem z odpisami i wpisem księgi.
+        if (await db.AssetStatements.AnyAsync(x => x.DocumentId == id, ct)) throw Error(409, "document_in_assets", InAssets);
+        // ADR-087 §5: dokument wskazany na karcie środka — najpierw zmiana wskazania.
+        if (await db.Assets.AnyAsync(x => x.DocumentId == id || x.ValueItems.Any(i => i.DocumentId == id), ct) || await db.AssetEvents.AnyAsync(x => x.DocumentId == id, ct))
+            throw Error(409, "document_in_assets", "Dokument jest wskazany na karcie środka trwałego albo w jego zdarzeniu. Najpierw zmień to wskazanie na karcie.");
+        if (await db.AssetWriteOffs.AnyAsync(x => x.DocumentId == id, ct))
+            throw Error(409, "document_in_assets", "Dokument jest kosztem odpisu na karcie środka trwałego. Najpierw usuń ten miesiąc z dotychczasowych odpisów karty.");
+        if (await db.VatRegisterEntryMarginSources.AnyAsync(x => x.DocumentId == id && !db.VatRegisterEntries.Any(e => e.Id == x.EntryId && e.DocumentId == id), ct))
+            throw Error(409, "document_in_vat_register", "Dokument jest wskazany jako źródło wartości nabycia marży w ewidencji VAT. Najpierw usuń to wskazanie.");
+        var sale = await Direction(document.DocumentKindId, ct) == DocumentDirection.Sale;
+        if (sale && !string.IsNullOrWhiteSpace(document.KsefNumber))
+            throw Error(409, "document_in_ksef", "Tej faktury nie da się usunąć — ma numer KSeF. Wystaw do niej fakturę korygującą do zera.");
+        if ((await _sent.Find([id], ct)).TryGetValue(id, out var file))
+            throw Error(409, "document_in_sent_jpk", sale ? $"Tego dokumentu nie da się usunąć — jest w wysłanym pliku {file}. Wystaw do niego korektę do zera."
+                : $"Dokument jest w wysłanym pliku {file}. Najpierw wycofaj go z ewidencji i wyślij korektę tego pliku, a potem usuń dokument.");
+    }
+}

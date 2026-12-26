@@ -204,9 +204,9 @@ public sealed class CellEditingStandardTests
         Assert.Empty(new DocumentCellWriter(new DocumentCellApi(), Company, false, true, _ => { }).EditableColumns);
         Assert.DoesNotContain(DocumentCellWriter.Counterparty, new DocumentCellWriter(new DocumentCellApi(), Company, true, false, _ => { }).EditableColumns);
         var columns = new DocumentCellWriter(new DocumentCellApi(), Company, true, true, _ => { }).EditableColumns;
-        // ADR-092 §4.1: wszystko, co da się zmienić w formularzu i jest jedną wartością; także kwoty dokumentu z jedną pozycją (§11.19); numery nadawane przez program — nie.
+        // ADR-092 §4.1: wszystko, co da się zmienić w formularzu i jest jedną wartością; także kwoty dokumentu z jedną pozycją (§11.19) i numer ewidencyjny (§11.24); numer z KSeF — nie.
         Assert.Equal(DocumentFields.All, columns);
-        Assert.DoesNotContain("InternalNumber", columns); Assert.DoesNotContain("KsefNumber", columns);
+        Assert.DoesNotContain("KsefNumber", columns);
     }
 
     [Fact]
@@ -217,12 +217,55 @@ public sealed class CellEditingStandardTests
         Assert.Equal(["New", "Columns", "Close"], OperationColumn.Ordered(operations).Select(o => o.AutomationId));
     }
 
+    // ADR-092 §11.24: luka w numeracji — trzy odpowiedzi, a przy przenumerowaniu najpierw lista zmian.
+    [Fact]
+    public async Task NumberGap_AsksWithThreeAnswers_AndShowsListOfChanges()
+    {
+        var question = new DocumentConfirmation("zgoda", [new("vat_period", "Miesiąc wysłany."),
+            new(DocumentQuestion.NumberGap, "Zwolni się numer 2/2026.") { Field = DocumentFields.Number, Renumber = [new(3, "3/2026", "2/2026"), new(4, "4/2026", "3/2026")] }]);
+        List<string> confirmed = []; List<string[]> chosen = [];
+        async Task<DocumentAgreement?> Ask(DocumentConfirmation asked, int? answer, bool agree = true, bool simple = false)
+        {
+            confirmed.Clear(); chosen.Clear();
+            return await DocumentNumberQuestions.Ask(x => x is null ? throw new ApiException(409, "Pytanie") { Code = DocumentConfirmation.Code, Confirmation = asked } : Task.FromResult(x),
+                text => { confirmed.Add(text); return Task.FromResult(agree); }, simple ? null : (text, answers) => { chosen.Add(answers); return Task.FromResult(answer); });
+        }
+        var left = await Ask(question, 0);
+        Assert.Equal("zgoda", left!.Token); Assert.Empty(left.Renumber);
+        Assert.Equal(["Miesiąc wysłany."], confirmed); Assert.Equal(["Zostaw lukę", "Przenumeruj następne"], Assert.Single(chosen));
+        Assert.Equal([DocumentFields.Number], (await Ask(question, 1))!.Renumber);
+        Assert.Contains("3/2026 → 2/2026", confirmed[1]); Assert.Contains("4/2026 → 3/2026", confirmed[1]); Assert.Contains("wydano już klientom", confirmed[1]);
+        Assert.Null(await Ask(question, null)); Assert.Null(await Ask(question, 1, agree: false));
+        // Gdy przenumerować się nie da, zostaje zwykłe pytanie o pozostawienie luki.
+        Assert.Empty((await Ask(new("t", [new(DocumentQuestion.NumberGap, "Nie da się przenumerować.") { Field = DocumentFields.Number }]), 1))!.Renumber);
+        Assert.Contains("Zostawić lukę?", Assert.Single(confirmed)); Assert.Empty(chosen);
+    }
+
+    [Fact]
+    public async Task DeclinedNumberGap_IsNotWrittenAgainWithoutDefaults_AndFreeNumberIsOffered()
+    {
+        var api = new DocumentCellApi { Question = new("zgoda", [new(DocumentQuestion.NumberGap, "Luka.") { Field = DocumentFields.Number }]) };
+        var asked = 0; var agree = false; DocumentFreeNumber[]? offered = null; var row = DocumentPatchFake.Row(api.Current, Row());
+        var writer = new DocumentCellWriter(api, Company, true, true, _ => { }, confirm: _ => { asked++; return Task.FromResult(agree); }) { UsesDefaults = (_, _) => true };
+        writer.NumberOffered += (_, free) => offered = free;
+        await writer.Write(row, DocumentFields.Number, "9/2026", null, () => row);
+        Assert.Equal((1, 0), (asked, api.Patches.Count));
+        agree = true; api.Free = [new(DocumentFields.Number, "9/2026", "2/2026", null)];
+        await writer.Write(row, DocumentFields.Number, "9/2026", null, () => row);
+        Assert.Equal("zgoda", Assert.Single(api.Patches).Agreement);
+        Assert.Equal("Wolny jest numer 2/2026. Użyć go zamiast 9/2026?", DocumentNumberQuestions.Offer(Assert.Single(offered!)));
+        api.Question = null; row = await api.DocumentRow(Company, row.Id);
+        await writer.TakeNumber(row, offered![0], () => row);
+        Assert.Equal("2/2026", api.Current.Data.Header.Number);
+    }
+
     private sealed class DocumentCellApi : IVatowiecApiClient
     {
         public DocumentResponse Current = CellEditingStandardTests.Document();
         public List<DocumentFieldsRequest> Patches = [];
         public Exception? Throw;
         public DocumentConfirmation? Question;
+        public DocumentFreeNumber[]? Free;
         public TaskCompletionSource? Gate;
 
         public async Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
@@ -232,7 +275,7 @@ public sealed class CellEditingStandardTests
             if (Question is { } question && value.Agreement != question.Token) throw new ApiException(409, "Potwierdź zmianę.") { Code = DocumentConfirmation.Code, Confirmation = question };
             var (saved, response) = DocumentPatchFake.Apply(Current, Row(), value);
             Patches.Add(value); Current = saved;
-            return response;
+            return response with { FreeNumbers = value.Defaults ? Free : null };
         }
         public Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => Task.FromResult(DocumentPatchFake.Row(Current, Row()));
 

@@ -278,6 +278,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         return new VatRegisterEntryItem(e.Id, e.Register, e.Period, e.ImportId, e.LineNumber, e.PaymentDueDate, e.PaidDate,
             [.. x.Amounts.Select(a => new VatRegisterAmountItem(a.Field, a.Amount))], [.. x.Markers])
         {
+            DocumentId = e.DocumentId,
             VatRegisterId = e.VatRegisterId,
             VatRegisterName = names.TryGetValue(e.VatRegisterId, out var name) ? name : null,
             SaleDate = e.SaleDate,
@@ -544,6 +545,18 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         await Remove(entry, before, actor, ct);
         await transaction.CommitAsync(ct);
         return await Read(source, ct);
+    }
+
+    // ADR-092 §11.24: wszystkie wiersze usuwanego dokumentu, w transakcji i pod blokadą wywołującego. Zgodę na usunięcie daje DocumentWriter.
+    internal async Task WithdrawDocument(int documentId, VatEntryActor actor, CancellationToken ct)
+    {
+        var rows = await Stored(documentId, ct);
+        if (rows.Count == 0) return;
+        await EnsureOpen(rows.Select(x => x.Entry.Period), ct);
+        var items = (await Read(documentId, ct)).Entries;
+        // Najpierw wiersze wskazujące inny wiersz dokumentu (zwiększenie po zapłacie).
+        foreach (var row in rows.OrderByDescending(x => x.Entry.RelatedEntryId is not null))
+            await Remove(await db.VatRegisterEntries.SingleAsync(x => x.Id == row.Entry.Id, ct), items.Single(x => x.Id == row.Entry.Id), actor, ct);
     }
 
     private async Task Remove(VatRegisterEntry entry, VatRegisterEntryItem before, VatEntryActor actor, CancellationToken ct)

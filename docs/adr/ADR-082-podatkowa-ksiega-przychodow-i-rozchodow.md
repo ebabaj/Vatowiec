@@ -94,6 +94,7 @@ Lp. — numeracja od 1 w każdym roku, kolejność: miesiąc księgi (`Period`),
 zapis `EditDocuments`. Zapis odrzucany, gdy okres `PIT` jest zamknięty (ADR-081 §2.2) albo forma opodatkowania w tym
 miesiącu nie prowadzi KPiR (`LumpSum`, `TaxCard`, `Accounts`, `None` — 409 `kpir_not_applicable`); brak formy —
 zapis z informacją. Dokumentu z wpisem w księdze nie usuwa się (409 `document_in_kpir`), jak przy ewidencji VAT.
+**Od 2026-12-26** usuwa się go razem z wpisem, po zgodzie użytkownika (ADR-092 §11.24).
 
 ## 4. „Do księgi” — propozycja z dokumentu
 

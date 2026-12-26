@@ -39,6 +39,12 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     // Po zapisie albo konflikcie, jeszcze w kolejce dokumentu — szczegóły odczytują treść i wersję przed następnym zapisem.
     public Func<int, Task>? AfterWrite { get; set; }
     public event Action<DocumentUndoEntry>? Undoable;
+    // ADR-092 §11.22: niedokończona sprzedaż albo jej nowa pozycja (true) — serwer uzupełnia puste pola (DocumentsViewModel).
+    public Func<DocumentListItem, bool, bool>? UsesDefaults { get; init; }
+    // ADR-092 §11.24: pytanie o lukę w numeracji (trzy odpowiedzi), wolny numer do zaproponowania i dokumenty, które dostały nowe numery.
+    public Func<string, string[], Task<int?>>? Choose { get; init; }
+    public event Action<int, DocumentFreeNumber[]>? NumberOffered;
+    public event Action<int[]>? Renumbered;
 
     public string[] EditableColumns { get; } = canEdit ? [.. DocumentFields.All.Where(x => canSearchContractors || x != Counterparty)] : [];
     public IReadOnlyDictionary<string, TableCellState> States => states;
@@ -49,7 +55,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     {
         DocumentDetailRow detail => detail.Lock(column),
         DocumentListItem { KsefNumber.Length: > 0 } when DocumentFields.Content.Contains(column) => KsefLockMessage,
-        DocumentListItem { LineCount: > 1 } when DocumentFields.Amounts.Contains(column) => ManyLinesMessage,
+        DocumentListItem { LineCount: > 1 } when DocumentFields.Amounts.Contains(column) || column == DocumentFields.ItemName => ManyLinesMessage,
         DocumentListItem d when DocumentFields.Rates.Contains(column) && !DocumentRatesViewModel.Foreign(d) => NoRateMessage,
         DocumentListItem { VatLock: { } locked } when DocumentFields.Register.Contains(column) => locked,
         DocumentListItem { VatRegisterIds: null } when column == DocumentFields.VatPeriod => NoRegisterMessage,
@@ -189,6 +195,8 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         DocumentFields.NetTotal => Amount(row.NetTotal),
         DocumentFields.VatTotal => Amount(row.VatTotal),
         DocumentFields.TotalAmount => Amount(row.TotalAmount),
+        DocumentFields.ItemQuantity => Amount(row.FirstLineQuantity),
+        DocumentFields.ItemPrice => Amount(row.FirstLineUnitPriceNet),
         DocumentFields.RateVat => Amount(row.RateVat),
         DocumentFields.RateIncome => Amount(row.RateIncome),
         DocumentFields.VatCategory => row.VatCategoryIds,
@@ -214,7 +222,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         if (Value(key, CellLock(row, column), Kind(column, type), text) is not { } entered) return Task.CompletedTask;
         if (column == Counterparty && entered.Value != null && choice == null) { Set(key, new("Validation", entered.Value, "Wybierz kontrahenta z listy podpowiedzi.")); return Task.CompletedTask; }
         if (column == Counterparty && entered.Value == null) { Set(key, new("Validation", null, "Dokument musi zachować kontrahenta — wybierz innego z listy podpowiedzi albo zmień strony w formularzu.")); return Task.CompletedTask; }
-        return Send(key, row, column, null, entered.Value, Seen(row, column), choice, null, current);
+        return Send(key, row, column, null, entered.Value, Seen(row, column), choice, null, current, false);
     }
 
     // Komórka pozycji albo podsumowania VAT pod listą: miejsce wiersza jest ważne tylko z wersją dokumentu, z której pochodzi.
@@ -224,7 +232,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         var key = row.Key(column);
         var type = (row.IsSummary ? TableCatalog.DocumentVatSummaries : TableCatalog.DocumentLines).Columns.FirstOrDefault(x => x.Id == column)?.DataType;
         if (Value(key, row.Lock(column), Kind(column, type), text) is not { } entered) return Task.CompletedTask;
-        return Send(key, document, row.Field(column), row.Place, entered.Value, row.Seen(column), choice, version, current);
+        return Send(key, document, row.Field(column), row.Place, entered.Value, row.Seen(column), choice, version, current, row is { IsNew: true, IsSummary: false });
     }
 
     // Ctrl+Enter dla kilku pozycji (§4.7): jedna wartość i jeden zapis. Pozycje, które mają już inną wartość, zmienia się tylko za zgodą.
@@ -249,7 +257,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
             void All(TableCellState? state) { foreach (var key in keys) if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Set(key, state); }
             try
             {
-                if (await Ask(document.Id, new(operation, changes, RowVersion: version())) is not { } saved) { All(null); report(NotAgreed); return; }
+                if (await Ask(document.Id, new(operation, changes, RowVersion: version()), UsesDefaults?.Invoke(current() ?? document, false) == true) is not { } saved) { All(null); report(NotAgreed); return; }
                 await Accept(document, saved, current);
                 if (saved.Undo is { } undo) Undoable?.Invoke(new(document.Id, saved.Item.Number, undo));
                 foreach (var key in keys) if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Show(key);
@@ -283,7 +291,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         return (value, true);
     }
 
-    private Task Send(string key, DocumentListItem row, string field, int? line, string? value, string? shownBefore, CellChoice? choice, Func<string?>? version, Func<DocumentListItem?> current)
+    private Task Send(string key, DocumentListItem row, string field, int? line, string? value, string? shownBefore, CellChoice? choice, Func<string?>? version, Func<DocumentListItem?> current, bool newLine)
     {
         var previous = pending.GetValueOrDefault(key);
         if (value == shownBefore && previous is null) { if (states.ContainsKey(key)) Set(key, null); return Task.CompletedTask; }
@@ -299,7 +307,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
             try
             {
                 var request = new DocumentFieldsRequest(operation, [new(field, value, Seen(), line)], RowVersion: version?.Invoke());
-                if (await Ask(row.Id, request) is not { } saved)
+                if (await Ask(row.Id, request, UsesDefaults?.Invoke(current() ?? row, newLine) == true) is not { } saved)
                 {
                     if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Set(key, null);
                     report(NotAgreed);
@@ -326,19 +334,61 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     private Task Queue(int documentId, Func<Task> write) => queue.Enqueue($"{companyId}|{documentId}", write);
 
     // Pytania kilku zapisów pokazują się po kolei.
-    private Task<DocumentFieldsResponse?> Ask(int documentId, DocumentFieldsRequest request) =>
-        DocumentQuestions.Ask(agreement => api.PatchDocument(companyId, documentId, request with { Agreement = agreement }), confirm is null ? null : async text =>
+    private async Task<DocumentFieldsResponse?> Ask(int documentId, DocumentFieldsRequest request, bool defaults)
+    {
+        if (!defaults) return await Send(documentId, request);
+        string reason;
+        try
         {
-            await asking.WaitAsync(lifetime.Token);
-            try { return await confirm(text); }
-            finally { asking.Release(); }
-        });
+            var numberAsked = false;
+            if (await Send(documentId, request with { Defaults = true }, () => numberAsked = true) is { } saved) return saved;
+            // Rezygnacja przy pytaniu o numerację dotyczy samej wpisanej wartości, nie uzupełniania pól.
+            if (numberAsked) return null;
+            reason = "nie było zgody";
+        }
+        catch (ApiException refused) when (refused.StatusCode is 400 or 409 && refused.Code != "document_field_conflict") { reason = refused.Message; }
+        // Uzupełnianie nie może zatrzymać wartości, którą wpisał użytkownik: zapisujemy ją samą i mówimy, czego nie uzupełniono.
+        var plain = await Send(documentId, request with { OperationId = Guid.NewGuid() });
+        return plain is null ? null : plain with { Messages = [.. plain.Messages, $"Pozostałych pól program nie uzupełnił ({reason.TrimEnd('.')})."] };
+    }
+
+    private Task<DocumentFieldsResponse?> Send(int documentId, DocumentFieldsRequest request, Action? numberAsked = null) =>
+        DocumentNumberQuestions.Ask(async agreement =>
+        {
+            try { return await api.PatchDocument(companyId, documentId, request with { Agreement = agreement?.Token, Renumber = agreement?.Renumber }); }
+            catch (ApiException question) when (question.Confirmation is { } asked)
+            {
+                if (asked.Questions.Any(x => x.Code == DocumentQuestion.NumberGap)) numberAsked?.Invoke();
+                throw;
+            }
+        }, confirm is null ? null : text => Asked(() => confirm(text)), Choose is not { } choose ? null : (text, answers) => Asked(() => choose(text, answers)));
+
+    private async Task<T> Asked<T>(Func<Task<T>> ask)
+    {
+        await asking.WaitAsync(lifetime.Token);
+        try { return await ask(); }
+        finally { asking.Release(); }
+    }
+
+    /// <summary>Wolny numer zamiast nadanego (§11.24) — po zgodzie użytkownika, w kolejce zapisów dokumentu.</summary>
+    public Task TakeNumber(DocumentListItem row, DocumentFreeNumber free, Func<DocumentListItem?> current) => Queue(row.Id, async () =>
+    {
+        try
+        {
+            if (await Send(row.Id, DocumentNumberQuestions.Take(free)) is not { } saved) return;
+            await Accept(row, saved with { Messages = [$"Dokument ma teraz numer {free.Free}.", .. saved.Messages] }, current);
+        }
+        catch (ApiException failure) { report("Nie zmieniono numeru: " + failure.Message); }
+        catch (Exception failure) when (CellWriteQueue.IsUnknownOutcome(failure)) { report("Brak odpowiedzi serwera — sprawdź numer dokumentu po odświeżeniu listy."); }
+    });
 
     private async Task Accept(DocumentListItem row, DocumentFieldsResponse saved, Func<DocumentListItem?> current)
     {
         written[row.Id] = saved.Item.RowVersion;
         RowReplaced?.Invoke(current() ?? row, saved.Item);
         if (saved.Messages.Length > 0) report(string.Join(" ", saved.Messages));
+        if (saved.Renumbered is { Length: > 0 } others) Renumbered?.Invoke(others);
+        if (saved.FreeNumbers is { Length: > 0 } free) NumberOffered?.Invoke(row.Id, free);
         if (AfterWrite is { } after) await after(row.Id);
     }
 
@@ -358,7 +408,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
             try
             {
                 var request = new DocumentFieldsRequest(entry.OperationId, entry.Undo.Changes, RestoreChangeId: entry.Undo.RestoreChangeId);
-                if (await Ask(entry.DocumentId, request) is not { } saved) { done = false; report("Nie cofnięto zmiany."); return; }
+                if (await Ask(entry.DocumentId, request, false) is not { } saved) { done = false; report("Nie cofnięto zmiany."); return; }
                 await Accept(saved.Item, saved with { Messages = [$"Cofnięto zmianę dokumentu {saved.Item.Number ?? $"nr {saved.Item.Id}"}.", .. saved.Messages] }, current);
             }
             catch (ApiException failure) { done = failure.StatusCode is 404 or 409; report("Nie cofnięto zmiany: " + failure.Message); }
@@ -386,7 +436,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         if (state == null) next.Remove(key); else next[key] = state;
         states = next;
         StatesChanged?.Invoke();
-        if (state is { Kind: "Error" or "Conflict" or "Unknown" } && state.Message is { } message) report(message);
+        if (state is { Kind: "Error" or "Conflict" or "Unknown" or "Validation" } && state.Message is { } message) report(message);
     }
 }
 

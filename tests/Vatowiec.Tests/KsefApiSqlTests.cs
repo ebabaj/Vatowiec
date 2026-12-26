@@ -361,11 +361,14 @@ public sealed class KsefApiSqlTests
             }
             typedRow.KsefNumber = null; await db.SaveChangesAsync();
 
-            // Usunięcie dokumentu zostawia fakturę w skrzynce.
+            // ADR-092 §11.24: sprzedaży z numerem KSeF nie usuwa się — tylko korekta do zera.
             var saleResponse = (await client.GetFromJsonAsync<DocumentResponse>($"{root}/documents/{saleDoc.Id}", Web))!;
             using (var deleted = await client.DeleteAsync($"{root}/documents/{saleDoc.Id}?rowVersion={Uri.EscapeDataString(saleResponse.RowVersion!)}"))
-                Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-            Assert.Null((await db.KsefInvoices.AsNoTracking().SingleAsync(x => x.Id == sale.Id)).DocumentId);
+            {
+                Assert.Equal(HttpStatusCode.Conflict, deleted.StatusCode);
+                Assert.Contains("document_in_ksef", await deleted.Content.ReadAsStringAsync());
+            }
+            Assert.Equal(saleDoc.Id, (await db.KsefInvoices.AsNoTracking().SingleAsync(x => x.Id == sale.Id)).DocumentId);
 
             // Usunięcie tokenu wyłącza harmonogram.
             status = (await client.GetFromJsonAsync<KsefSettingsResponse>(root + "/integrations/ksef", Web))!;

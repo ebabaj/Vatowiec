@@ -37,6 +37,9 @@ public sealed class CompanyProfile : ICompanyEntity
     public byte DocumentPriceDecimals { get; private set; } = 2;
     public string? DocumentHiddenFields { get; private set; }
 
+    // ADR-092 §11.24: stawka VAT podpowiadana przy zakupie, gdy nie wynika z kartoteki towarów i usług; null — podstawowa (kod „23”).
+    public int? DefaultPurchaseVatRateId { get; set; }
+
     public void SetDocumentSettings(int quantityDecimals, int priceDecimals, IEnumerable<string> hiddenFields)
     {
         if (quantityDecimals is < 0 or > MaxQuantityDecimals) throw new ArgumentOutOfRangeException(nameof(quantityDecimals));

@@ -22,6 +22,13 @@ public partial class DocumentsView : UserControl
             e.Handled = true;
             Run(() => Screen?.MarkAll() ?? Task.CompletedTask);
         }, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Handled || e.Key != Key.N || e.KeyModifiers != KeyModifiers.Control || Screen is not { IsEditing: false, CanAddRow: true } screen) return;
+            e.Handled = true;
+            Run(screen.AddRow);
+        });
+        DocumentTable.NextToFill = (row, column) => Screen?.NextToFill(row, column, [.. (DocumentTable.Columns ?? []).Select(c => c.Id)]);
         AddHandler(TableCells.CellLinkOpenedEvent, (_, e) =>
         {
             if (e.Row is not Vatowiec.SharedContracts.DocumentListItem row) return;
@@ -37,11 +44,11 @@ public partial class DocumentsView : UserControl
         watched = DocumentsRoot.DataContext as DocumentsViewModel;
         if (watched is { } model) { model.Started += FocusNumber; model.RowAdded += FocusRow; }
     }
-    // §11.19: nowy wiersz listy — kursor od razu w pierwszej pustej komórce, po narysowaniu wiersza.
+    // §11.19: nowy wiersz listy — kursor od razu na rodzaju dokumentu (§11.23) albo w pierwszej pustej komórce, po narysowaniu wiersza.
     private void FocusRow(Vatowiec.SharedContracts.DocumentListItem row) => Dispatcher.UIThread.Post(() =>
     {
         if (Screen is { IsEditing: false } screen && screen.Rows.FirstOrDefault(x => x.Id == row.Id) is { } shown)
-            DocumentRowsList.FindAncestorOfType<ConfigurableTable>()?.GoToFirstEmpty(shown, screen.EditableColumns, screen.CellLock);
+            DocumentRowsList.FindAncestorOfType<ConfigurableTable>()?.GoToFirstEmpty(shown, screen.EditableColumns, screen.CellLock, screen.NextToFill(shown, "", [.. (DocumentTable.Columns ?? []).Select(c => c.Id)]));
     }, DispatcherPriority.Background);
     private void FocusNumber() => Dispatcher.UIThread.Post(() => { if (DocumentNumberInput.IsEffectivelyVisible) DocumentNumberInput.Focus(NavigationMethod.Tab); }, DispatcherPriority.Background);
     private MainViewModel Model => (MainViewModel)DataContext!;

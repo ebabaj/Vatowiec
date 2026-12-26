@@ -10,18 +10,19 @@ public static class DocumentFields
         Currency = "CurrencyCode", PaymentMethod = "PaymentMethodName", PaymentDue = "PaymentDueDate", VatCategory = "VatCategory",
         AccountingCategory = "AccountingCategory", VatRegister = "VatRegister", VatPeriod = "VatPeriod",
         VatRate = "VatRate", NetTotal = "NetTotal", VatTotal = "VatTotal", TotalAmount = "TotalAmount",
-        RateVat = "RateVat", RateIncome = "RateIncome";
+        RateVat = "RateVat", RateIncome = "RateIncome", InternalNumber = "InternalNumber",
+        ItemName = "ItemName", ItemQuantity = "FirstLineQuantity", ItemPrice = "FirstLineUnitPriceNet";
 
     // §11.19: stawka i kwoty wpisywane w wierszu listy — dokument z jedną pozycją (DocumentListAmounts).
-    public static readonly string[] Amounts = [NetTotal, VatRate, VatTotal, TotalAmount];
+    public static readonly string[] Amounts = [NetTotal, VatRate, VatTotal, TotalAmount, ItemQuantity, ItemPrice];
 
     // ADR-095: kurs do VAT i do podatku dochodowego — kwoty w złotych liczy VATowiec, więc także na fakturze z KSeF.
     public static readonly string[] Rates = [RateVat, RateIncome];
 
     // Treść faktury: przy numerze KSeF jej nie zmieniamy (ADR-092 §4.1).
-    public static readonly string[] Content = [Number, IssueDate, SaleDate, ReceivedDate, IssuePlace, Counterparty, Kind, Currency, PaymentMethod, PaymentDue, .. Amounts];
+    public static readonly string[] Content = [Number, IssueDate, SaleDate, ReceivedDate, IssuePlace, Counterparty, Kind, Currency, PaymentMethod, PaymentDue, ItemName, .. Amounts];
     // Klasyfikacja w VATowcu — także na fakturze z KSeF.
-    public static readonly string[] Classification = [VatCategory, VatRegister, VatPeriod, AccountingCategory, Description, Notes, Attention, .. Rates];
+    public static readonly string[] Classification = [VatCategory, VatRegister, VatPeriod, AccountingCategory, Description, Notes, Attention, InternalNumber, .. Rates];
     public static readonly string[] All = [.. Content, .. Classification];
     // Pola, które można zmienić w jednej pozycji (Line — miejsce pozycji od 1).
     public static readonly string[] Lines = [VatCategory, AccountingCategory];
@@ -43,10 +44,26 @@ public sealed record DocumentFieldChange(string Field, string? Value, string? Se
 // dokument wraca do treści sprzed wskazanej zmiany, o ile nikt go później nie zmienił. RowVersion — wersja dokumentu widziana przez
 // użytkownika; wymagana przy polach wiersza (Line), bo po cudzej zmianie to samo miejsce może wskazywać inną pozycję.
 // OnlyEmpty (§4.7) — uzupełnij tylko puste: wypełniona kategoria (także pojedynczej pozycji) i rejestr zostają bez zmian, bez konfliktu.
-public sealed record DocumentFieldsRequest(Guid OperationId, DocumentFieldChange[] Changes, string? Agreement = null, Guid? RestoreChangeId = null, string? RowVersion = null, bool OnlyEmpty = false);
+public sealed record DocumentFieldsRequest(Guid OperationId, DocumentFieldChange[] Changes, string? Agreement = null, Guid? RestoreChangeId = null, string? RowVersion = null, bool OnlyEmpty = false)
+{
+    // ADR-092 §11.22: nowy wiersz sprzedaży — serwer uzupełnia puste pola tym, co wynika z ustawień firmy, kontrahenta i wcześniejszych dokumentów.
+    public bool Defaults { get; init; }
+    // ADR-092 §11.24: numery (Number, InternalNumber), po których zmianie użytkownik kazał przenumerować następne dokumenty; bez nich zostaje luka.
+    public string[]? Renumber { get; init; }
+}
 
 // Undo — gotowe żądanie cofnięcia tej zmiany (bez klucza operacji); null — nic się nie zmieniło.
-public sealed record DocumentFieldsResponse(DocumentListItem Item, string[] Messages, DocumentUndo? Undo);
+public sealed record DocumentFieldsResponse(DocumentListItem Item, string[] Messages, DocumentUndo? Undo)
+{
+    // ADR-092 §11.24: wolny numer do zaproponowania zamiast nadanego; Renumbered — inne dokumenty, które dostały nowe numery.
+    public DocumentFreeNumber[]? FreeNumbers { get; init; }
+    public int[]? Renumbered { get; init; }
+}
+
+// Field — Number albo InternalNumber. Note — zastrzeżenie, np. o późniejszej dacie dokumentu.
+public sealed record DocumentFreeNumber(string Field, string Current, string Free, string? Note = null);
+public sealed record DocumentNumberChange(int DocumentId, string From, string To);
+public sealed record DocumentSeriesGaps(string Field, string[] Missing);
 
 public sealed record DocumentUndo(Guid? RestoreChangeId, DocumentFieldChange[] Changes);
 
@@ -62,8 +79,17 @@ public sealed record DocumentBatchRequest(DocumentBatchItem[] Items, bool Previe
 public sealed record DocumentBatchResult(int DocumentId, DocumentFieldsResponse? Saved = null, DocumentConfirmation? Questions = null, string? Code = null, string? Message = null);
 
 // Pytanie przed zapisem (§4.3–4.4). Code: vat_sent (miesiąc wysłany), vat_period (inny miesiąc), vat_left (ewidencja zostaje
-// bez zmian), vat_out (dokument wypada z ewidencji), vat_recalculated, ledger_period, ledger_left, ledger_out, mixed_values.
-public sealed record DocumentQuestion(string Code, string Message);
+// bez zmian), vat_out (dokument wypada z ewidencji), vat_recalculated, ledger_period, ledger_left, ledger_out, mixed_values, document_removal, number_gap.
+public sealed record DocumentQuestion(string Code, string Message)
+{
+    public const string NumberGap = "number_gap";
+    // ADR-092 §11.24, tylko number_gap: numer, którego dotyczy luka, i zmiany, które ją usuną (null — nie da się albo nie ma czego przenumerować).
+    public string? Field { get; init; }
+    public DocumentNumberChange[]? Renumber { get; init; }
+}
+
+// Odpowiedź na pytania: zgoda i numery, dla których następne dokumenty mają być przenumerowane.
+public sealed record DocumentAgreement(string Token, string[] Renumber);
 
 // Treść odpowiedzi 409 confirmation_required; ponów to samo żądanie z Agreement = Token.
 public sealed record DocumentConfirmation(string Token, DocumentQuestion[] Questions)

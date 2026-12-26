@@ -165,6 +165,21 @@ public sealed class DocumentAmountsTests
         Assert.True(editor.HasAmountsNotice);
     }
 
+    // §11.22: dokument z kwotami w pozycjach, ale bez podsumowania VAT i wartości brutto (zapisany w tabeli przed poprawką) — braki uzupełnia otwarcie.
+    [Fact]
+    public void UnfinishedDocument_GetsMissingAmounts_OthersStay()
+    {
+        DocumentLineData line = new(1, null, "Odlew", null, 25m, 150m, null, Taxable, Rate23, null, 3750m, 862.5m, 4612.5m);
+        var editor = Editor(new DocumentData(new DocumentHeaderData(1), [line, line with { LineNumber = 2, Quantity = 1m, UnitPriceNet = 100m, NetAmount = null, VatAmount = null, GrossAmount = null }]));
+        Assert.True(editor.CompleteAmounts());
+        Assert.Equal(("100,00", "23,00", "123,00"), (editor.Lines[1].NetAmount, editor.Lines[1].VatAmount, editor.Lines[1].GrossAmount));
+        Assert.Equal((3850m, 885.5m, 4735.5m), (editor.Data().VatSummaries![0].NetAmount, editor.Data().VatSummaries![0].VatAmount, editor.Data().Header.TotalAmount));
+        Assert.True(editor.IsDirty);
+        DocumentData[] kept = [new(new DocumentHeaderData(1, KsefNumber: "1111111111-20990307-ABCDEF123456-01"), [line]), new(new DocumentHeaderData(1, TotalAmount: 5m), [line]),
+            new(new DocumentHeaderData(1), [line], [new DocumentVatSummaryData(Taxable, Rate23, 1m, 1m, null)])];
+        foreach (var data in kept) { var other = Editor(data); Assert.False(other.CompleteAmounts()); Assert.False(other.IsDirty); }
+    }
+
     [Fact]
     public void CopyOfDocument_IsNewAndUnsaved_AmountsFollowNewPrices()
     {

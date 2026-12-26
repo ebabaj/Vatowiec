@@ -26,6 +26,36 @@ public sealed class DocumentSettingsDesktopTests
         Assert.Equal("3,25", zero.Quantity(3.25m));
     }
 
+    // ADR-092 §11.24: domyślna stawka przy zakupie — na liście tylko czynne stawki, zapis niesie wybór.
+    [Fact]
+    public async Task DefaultPurchaseRate_IsShownAndSaved()
+    {
+        var api = new SettingsApi();
+        var settings = new CompanyDocumentSettingsViewModel(action => action(), _ => { }, () => true, () => false);
+        await settings.Read(api, Guid.NewGuid());
+        Assert.Equal(["23%", "8"], settings.VatRates.Select(x => x.Label));
+        Assert.Equal(1, settings.DefaultPurchaseRate?.Id);
+        settings.DefaultPurchaseRate = settings.VatRates[1];
+        await settings.Save();
+        Assert.Equal(2, api.Saved?.DefaultPurchaseVatRateId);
+    }
+
+    private sealed class SettingsApi : Vatowiec.Desktop.Services.IVatowiecApiClient
+    {
+        public CompanyDocumentSettingsRequest? Saved;
+        public Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => Task.FromResult(new CompanyDocumentSettingsResponse(2, 2, [], "AAAAAAAAAAE=", true)
+        { DefaultPurchaseVatRateId = Saved?.DefaultPurchaseVatRateId ?? 1, VatRates = [new(1, "23", 23, "23%", true), new(2, "8", 8, null, true), new(3, "22", 22, null, false)] });
+        public Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) { Saved = value; return DocumentSettings(companyId); }
+        public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
+        public Task<CompanyResponse[]> Companies() => throw new NotSupportedException();
+        public Task<CompanyProfileResponse> Profile(Guid companyId) => throw new NotSupportedException();
+        public Task<ContractorResponse[]> Contractors(Guid companyId, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50) => throw new NotSupportedException();
+        public Task<ContractorResponse> Contractor(Guid companyId, int id) => throw new NotSupportedException();
+        public Task<ContractorResponse> SaveContractor(Guid companyId, ContractorWriteRequest value, bool isNew) => throw new NotSupportedException();
+        public Task Logout() => Task.CompletedTask;
+        public void Dispose() { }
+    }
+
     [Fact]
     public void HeaderFields_AreKnownAndValidated()
     {
