@@ -113,7 +113,8 @@ public sealed class KsefSendDesktopTests
 
         // Wysyłka bez rozstrzygnięcia: zakończenie wymaga opisu.
         api.KsefPreview = ids => new("Production", null, [], [.. ids.Select(id => new KsefSendRow(id, $"FV {id}/2026", null, "AAAAAAAAAAE=", "Faktura jest już wysyłana.", [], Item(id, "Sending", close: true, text: "Nie wiadomo jeszcze.")))]);
-        api.KsefStates = ids => [.. ids.Select(id => Item(id, "Sending", close: true))];
+        // Odpytywanie w tle po zakończeniu widzi już stan zakończony — inaczej zdążyłoby przywrócić poprzedni.
+        api.KsefStates = ids => [.. ids.Select(id => api.KsefClosed.Count == 0 ? Item(id, "Sending", close: true) : Item(id, "Cancelled"))];
         await screen.KsefSend.Check();
         var line = Assert.Single(screen.KsefSend.Lines);
         Assert.Equal((true, true, false, false), (line.CanClose, line.NeedsReason, line.IsProblem, line.CanSend));
