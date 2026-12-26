@@ -106,6 +106,14 @@ public sealed class DocumentFieldEditsTests
         };
         var due = Apply(data, DocumentFields.PaymentDue, "2026-12-24");
         Assert.Equal(("TRANSFER", new DateOnly(2026, 12, 24)), (due.Payments!.Single().PaymentMethodCode, due.Payments!.Single().Date!.Value));
+        // ADR-069 §7.3: data zapłaty ma własny wiersz; termin i forma zostają, a wyczyszczona data usuwa pusty wiersz.
+        var paid = Apply(data, DocumentFields.PaidDate, "2026-12-27");
+        Assert.Equal([new(DocumentPaymentKind.Due, PaymentMethodCode: "TRANSFER"), new(DocumentPaymentKind.Paid, new(2026, 12, 27))], paid.Payments!);
+        Assert.Equal("2026-12-27", Current(paid, DocumentFields.PaidDate));
+        Assert.Equal(data.Payments!, Apply(paid, DocumentFields.PaidDate, null).Payments!);
+        var part = data with { Payments = [new(DocumentPaymentKind.Paid, new(2026, 12, 1), 50)] };
+        Assert.Equal(new DocumentPaymentData(DocumentPaymentKind.Paid, null, 50), Apply(part, DocumentFields.PaidDate, null).Payments!.Single());
+        Assert.Equal("document_field_form", Refused(() => Apply(data with { Payments = [new(DocumentPaymentKind.Paid), new(DocumentPaymentKind.Paid)] }, DocumentFields.PaidDate, "2026-12-24")));
         Assert.Equal([0, 11], Apply(data, DocumentFields.Counterparty, "11").Parties!.Select(x => x.ContractorId));
         Assert.Equal("document_field_form", Refused(() => Apply(data with { Parties = [.. data.Parties!, new(Buyer, 12)] }, DocumentFields.Counterparty, "11")));
         Assert.Equal("document_field_form", Refused(() => Apply(data with { Payments = [new(DocumentPaymentKind.Due), new(DocumentPaymentKind.Due)] }, DocumentFields.PaymentDue, "2026-12-24")));

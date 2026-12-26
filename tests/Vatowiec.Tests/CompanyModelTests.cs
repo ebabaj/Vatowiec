@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(34, system.Database.GetMigrations().Count());
         Assert.EndsWith("_ArchiveManifestSha", system.Database.GetMigrations().Last());
-        Assert.Equal(60, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_TaxReturnsAdr103", company.Database.GetMigrations().Last());
+        Assert.Equal(61, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_VatByReceiptAdr069", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
@@ -168,6 +168,9 @@ public sealed class CompanyModelTests
         // ADR-103: wpisy w zeznaniach — sama nowa tabela.
         var returnsSql = Script("_TaxReturnsAdr103");
         Assert.Contains("CREATE TABLE [tax].[ReturnEntries]", returnsSql); Assert.DoesNotContain("DROP ", returnsSql); Assert.DoesNotContain("ALTER TABLE", returnsSql);
+        // ADR-069 §7.3: znacznik kontrahenta — sama nowa kolumna, u dotychczasowych kontrahentów niezaznaczona.
+        var receiptMonthSql = Script("_VatByReceiptAdr069");
+        Assert.Contains("ADD [VatByReceipt] bit NOT NULL DEFAULT CAST(0 AS bit)", receiptMonthSql); Assert.DoesNotContain("DROP ", receiptMonthSql); Assert.DoesNotContain("UPDATE [core]", receiptMonthSql);
         // ADR-082: księga — sama nowa tabela wpisów.
         var kpirSql = Script("_KpirEntriesAdr082");
         Assert.Contains("CREATE TABLE [doc].[KpirEntries]", kpirSql); Assert.DoesNotContain("DROP ", kpirSql); Assert.DoesNotContain("ALTER TABLE", kpirSql);

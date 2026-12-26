@@ -505,6 +505,56 @@ public sealed class VatEntryCalculatorTests
             x => x.Contains("zmniejszenia o 88,50"));
     }
 
+    // §7.3: dostawca telefonu, prądu, najmu — liczy się wystawienie i otrzymanie faktury, nie koniec okresu rozliczeniowego.
+    [Fact]
+    public void Purchase_FromContractorMarkedByReceipt_TakesReceiptMonth()
+    {
+        var doc = Purchase([new(Kr, Rate23, 100, 23, null)], new(2026, 7, 15), new(2026, 7, 16)) with { SaleDate = new(2026, 8, 9) };
+        Assert.Equal(202608, VatEntryCalculator.Propose(doc, Context(), null).Entries.Single().Period);
+        var marked = VatEntryCalculator.Propose(doc with { ByReceipt = true }, Context(), null);
+        Assert.Equal(202607, marked.Entries.Single().Period);
+        Assert.Empty(marked.Blocking);
+        Assert.Contains(marked.Warnings, x => x.Contains("ustawiono na karcie kontrahenta"));
+        // Dzień nadania numeru KSeF w czasie polskim ma pierwszeństwo przed datą otrzymania.
+        Assert.Equal(202608, VatEntryCalculator.Propose(doc with { ByReceipt = true, KsefAssignedAt = new(2026, 7, 31, 22, 30, 0, TimeSpan.Zero) }, Context(), null).Entries.Single().Period);
+        // Data operacji w tym samym miesiącu — znacznik niczego nie zmienia i o niczym nie informuje.
+        Assert.DoesNotContain(VatEntryCalculator.Propose(doc with { ByReceipt = true, SaleDate = null }, Context(), null).Warnings, x => x.Contains("karcie kontrahenta"));
+    }
+
+    // §7.3: metoda kasowa sprzedawcy — miesiąc zapłaty, nigdy wcześniej niż otrzymanie faktury; bez pewnej zapłaty program nie zgaduje.
+    [Fact]
+    public void Purchase_FromCashMethodSeller_WaitsForPayment()
+    {
+        var doc = Purchase([new(Kr, Rate23, 100, 23, null)], new(2026, 7, 15), new(2026, 7, 16)) with { Descriptions = new HashSet<string> { "CASH" }, Total = 123, ByReceipt = true };
+        VatEntryCalculation Of(VatEntryProposalRequest? choice, params VatSourcePayment[] paid) => VatEntryCalculator.Propose(doc with { Paid = paid }, Context(), choice);
+
+        var unpaid = Of(null);
+        Assert.Empty(unpaid.Entries);
+        Assert.Contains("Data zapłaty", Assert.Single(unpaid.Blocking));
+        // Miesiąc wskazany przez użytkownika: wpis powstaje, a uwaga jest tylko informacją.
+        var chosen = Of(new(PurchasePeriod: 202609));
+        Assert.Equal(202609, chosen.Entries.Single().Period);
+        Assert.Empty(chosen.Blocking);
+        Assert.Contains(chosen.Warnings, x => x.Contains("metodą kasową"));
+
+        var paid = Of(null, new VatSourcePayment(new(2026, 9, 3), null));
+        Assert.Equal(202609, paid.Entries.Single().Period);
+        Assert.Contains("MK", paid.Entries.Single().Markers);
+        Assert.Empty(paid.Blocking);
+        // Zapłata przed otrzymaniem faktury.
+        Assert.Equal(202607, Of(null, new VatSourcePayment(new(2026, 6, 30), null)).Entries.Single().Period);
+        // Wcześniejszy miesiąc niż zapłata — ostrzeżenie.
+        Assert.Contains(Of(new(PurchasePeriod: 202607), new VatSourcePayment(new(2026, 9, 3), null)).Warnings, x => x.Contains("wcześniejszy niż powstanie prawa"));
+
+        // Zapłaty częściowe: cała kwota w jednym miesiącu — jak zapłata jednorazowa; część albo różne miesiące — decyduje użytkownik.
+        Assert.Equal(202609, Of(null, new VatSourcePayment(new(2026, 9, 3), 100), new VatSourcePayment(new(2026, 9, 20), 23)).Entries.Single().Period);
+        Assert.Contains("tylko część", Assert.Single(Of(null, new VatSourcePayment(new(2026, 9, 3), 100)).Blocking));
+        Assert.Contains("różnych miesięcy", Assert.Single(Of(null, new VatSourcePayment(new(2026, 9, 3), 100), new VatSourcePayment(new(2026, 10, 2), 23)).Blocking));
+
+        // Rejestr bez prawa do odliczenia nie czeka na zapłatę.
+        Assert.Equal(202607, Of(new(PurchaseRegisterId: 4)).Entries.Single().Period);
+    }
+
     private static VatEntrySource BadDebtSale() => Sale([], [new(Kr, Rate23, 100, 23, null), new(Kr, Rate8, 50, 4, null)], new(2026, 6, 1));
 
     private static VatAdjustmentEntry SaleRow(int id, string kind, int period, int? related, decimal k17, decimal k18, decimal k19, decimal k20) =>

@@ -65,6 +65,7 @@ public static class DocumentFieldEdits
             DocumentFields.Currency => h.CurrencyCode,
             DocumentFields.Counterparty => Text((data.Parties ?? []).FirstOrDefault(x => x.PartyRoleId == counterpartyRole)?.ContractorId),
             DocumentFields.PaymentDue => Text(Due(data)?.Date),
+            DocumentFields.PaidDate => Text((data.Payments ?? []).Where(x => x.PaymentKind == DocumentPaymentKind.Paid).Max(x => x.Date)),
             DocumentFields.PaymentMethod => Due(data)?.PaymentMethodCode ?? (data.Payments ?? []).FirstOrDefault(x => x.PaymentMethodCode is not null)?.PaymentMethodCode,
             DocumentFields.VatCategory => Join(VatCategories(data)),
             DocumentFields.AccountingCategory => Join(lines.Select(x => x.AccountingCategoryId)),
@@ -100,6 +101,7 @@ public static class DocumentFieldEdits
             case DocumentFields.Currency: return With(h with { CurrencyCode = value });
             case DocumentFields.Counterparty: return Counterparty(data, Id(value), counterpartyRole);
             case DocumentFields.PaymentDue: return Payment(data, x => x with { Date = Date(value) }, value is null);
+            case DocumentFields.PaidDate: return Paid(data, Date(value));
             case DocumentFields.PaymentMethod: return Method(data, value);
             case DocumentFields.ItemName: return ItemName(data, value);
             case DocumentFields.VatCategory: return DocumentListAmounts.Complete(VatCategory(data, Id(value), line, rates ?? NoRates), rates ?? NoRates);
@@ -194,6 +196,18 @@ public static class DocumentFieldEdits
         if (due.Count > 1) throw new DocumentFieldException("document_field_form", "Dokument ma kilka terminów płatności — zmień je w formularzu, na zakładce „Płatności”.");
         if (due.Count == 0) return clearing ? data : data with { Payments = [.. payments, change(new(DocumentPaymentKind.Due))] };
         return data with { Payments = [.. payments.Select(x => ReferenceEquals(x, due[0]) ? change(x) : x)] };
+    }
+
+    // ADR-069 §7.3: data zapłaty — wiersz „Zapłacono”; wiersz bez innych danych znika razem z datą.
+    private static DocumentData Paid(DocumentData data, DateOnly? date)
+    {
+        var payments = data.Payments ?? [];
+        var paid = payments.Where(x => x.PaymentKind == DocumentPaymentKind.Paid).ToList();
+        if (paid.Count > 1) throw new DocumentFieldException("document_field_form", "Dokument ma kilka zapłat — zmień je w formularzu, na zakładce „Płatności”.");
+        if (paid.Count == 0) return date is null ? data : data with { Payments = [.. payments, new(DocumentPaymentKind.Paid, date)] };
+        var changed = paid[0] with { Date = date };
+        return changed == new DocumentPaymentData(DocumentPaymentKind.Paid) ? data with { Payments = [.. payments.Where(x => !ReferenceEquals(x, paid[0]))] }
+            : data with { Payments = [.. payments.Select(x => ReferenceEquals(x, paid[0]) ? changed : x)] };
     }
 
     // Forma płatności stoi w wierszu terminu albo — gdy tam jej nie ma — w innym wierszu; zmieniamy ją tam, gdzie jest.

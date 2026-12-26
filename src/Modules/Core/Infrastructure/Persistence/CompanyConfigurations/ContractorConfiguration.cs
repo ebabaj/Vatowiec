@@ -46,6 +46,7 @@ internal sealed class ContractorConfiguration : IEntityTypeConfiguration<Contrac
         builder.Property(x => x.EoriNumber).HasMaxLength(256);
         // ADR-067: podmiot powiązany (TP) i forma działalności ze słownika firmy.
         builder.Property(x => x.IsRelatedParty).HasDefaultValue(false);
+        builder.Property(x => x.VatByReceipt).HasDefaultValue(false);
         builder.HasOne<LegalForm>().WithMany().HasForeignKey(x => x.LegalFormId).OnDelete(DeleteBehavior.NoAction);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasOne<Contractor>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.NoAction);

@@ -44,7 +44,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
     public async Task<(VatEntrySource Source, byte[] RowVersion)?> Source(int documentId, CancellationToken ct)
     {
         var document = await db.Documents.AsNoTracking().Where(x => x.Id == documentId)
-            .Select(x => new { x.Id, x.DocumentKindId, x.IssueDate, x.SaleDate, x.ReceivedDate, x.KsefAssignedAt, x.CurrencyCode, x.Attention, x.RowVersion })
+            .Select(x => new { x.Id, x.DocumentKindId, x.IssueDate, x.SaleDate, x.ReceivedDate, x.KsefAssignedAt, x.CurrencyCode, x.Attention, x.TotalAmount, x.RowVersion })
             .SingleOrDefaultAsync(ct);
         if (document is null) return null;
         var kind = await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Id == document.DocumentKindId, ct);
@@ -63,6 +63,13 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         decimal? RateOf(string code, int? line = null) =>
             rates.FirstOrDefault(x => x.DocumentLineId == line && x.DocumentPaymentId is null && x.Rate is not null && rateKinds.GetValueOrDefault(x.ExchangeRateKindId) == code)?.Rate;
         var documentRate = RateOf(DocumentRateKinds.Document) ?? RateOf(DocumentRateKinds.Advance);
+        var paid = await db.DocumentPayments.AsNoTracking().Where(x => x.DocumentId == documentId && (x.PaymentKind == DocumentPaymentKind.Paid || x.PaymentKind == DocumentPaymentKind.Advance))
+            .OrderBy(x => x.Id).Select(x => new VatSourcePayment(x.Date, x.Amount)).ToListAsync(ct);
+        var byReceipt = kind.Direction == DocumentDirection.Purchase && await (from p in db.DocumentParties
+                                                                               join r in db.DocumentPartyRoles on p.PartyRoleId equals r.Id
+                                                                               join c in db.Contractors on p.ContractorId equals c.Id
+                                                                               where p.DocumentId == documentId && r.Code == "Seller" && c.VatByReceipt
+                                                                               select p.Id).AnyAsync(ct);
         VatCorrectionSource? correction = null;
         if (kind.InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true)
         {
@@ -83,7 +90,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
                 x.GtuCodeId is { } g && gtu.TryGetValue(g, out var gc) ? gc : null,
                 x.ProcedureCodeId is { } p && procedures.TryGetValue(p, out var pc) ? pc : null, x.GrossAmount))],
             summaries, descriptions.Where(x => IsSet(x.Value)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal), kind.InvoiceKind, correction,
-            document.Attention);
+            document.Attention, byReceipt, paid, document.TotalAmount);
         return (source, document.RowVersion);
     }
 

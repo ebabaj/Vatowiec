@@ -315,7 +315,8 @@ obsługują tylko HTTP (ADR-046).
 - **To podpowiedź dla zasad ogólnych** (obowiązek z chwilą dostawy albo wykonania usługi, art. 19a ust. 1), nie
   pełny algorytm obowiązku podatkowego. Program **nie podpowiada** miesiąca według reguł szczególnych — zaliczki
   (art. 19a ust. 8), usługi rozliczane okresowo i ciągłe (ust. 3–4), usługi z obowiązkiem z chwilą wystawienia
-  faktury (ust. 5 pkt 4), WDT i WNT (art. 20), metoda kasowa (art. 21). Dla nich miesiąc wybiera użytkownik;
+  faktury (ust. 5 pkt 4), WDT i WNT (art. 20), metoda kasowa (art. 21). Dla nich miesiąc wybiera użytkownik
+  (zakupy ze znacznikiem kontrahenta i z metodą kasową sprzedawcy — §7.3);
   „Do ewidencji” pokazuje podpowiedź z dat z dopiskiem „według zasad ogólnych”.
 - **Data sprzedaży wiersza części** (`DataSprzedazy` w JPK — jedna na wiersz): przy podziale według dat każdy
   wiersz ma dokładnie jedną datę, więc pytanie, którą datę wpisać, znika. Data jest **zawsze zapisana** w kolumnie
@@ -372,8 +373,21 @@ Program podpowiada **najwcześniejszy miesiąc odliczenia** (§11 pkt 2–3): p�
   pozostałych data wpływu (`ReceivedDate`). Wyjątki (nabywca z art. 106gb ust. 4 obsłużony poza KSeF, awarie,
   faktury poza KSeF) — faktyczne otrzymanie, czyli data wpływu wpisana przez użytkownika.
 
-Program nie podpowiada miesiąca, gdy prawo do odliczenia zależy od zapłaty (metoda kasowa nabywcy, art. 86
-ust. 10e; zaliczka, ust. 10c) albo od dokumentu celnego i decyzji (ust. 10d) — miesiąc wybiera użytkownik.
+**Dostawca „VAT według daty otrzymania faktury”** (właściciel 2026-12-26: „tak, dodaj to pole na karcie kontrahenta”). Dla telekomunikacji,
+mediów, najmu, leasingu, ochrony i stałej obsługi prawnej albo biurowej obowiązek powstaje z chwilą wystawienia faktury (art. 19a
+ust. 5 pkt 4), a data na fakturze bywa końcem okresu rozliczeniowego. Usługi program nie rozpoznaje po nazwie — użytkownik zaznacza pole raz,
+na karcie kontrahenta albo w tabeli (`Contractors.VatByReceipt`). Miesiąc zakupu jest wtedy późniejszy z wystawienia i otrzymania (KSeF: dzień
+numeru); data operacji się nie liczy. Korekt zmniejszających i nabyć z VAT należnym znacznik nie dotyczy.
+
+**Metoda kasowa sprzedawcy** (art. 21 ust. 1, art. 86 ust. 10 i 10b pkt 1; adnotacja `P_16`, opis dokumentu `CASH`): miesiąc zapłaty, nie
+wcześniej niż otrzymanie faktury; ma pierwszeństwo przed znacznikiem kontrahenta. Datę podają płatności dokumentu (`PAID`, przy zaliczce
+`ADVANCE`), a użytkownik wpisuje ją w kolumnie „Data zapłaty” listy dokumentów — także przy fakturze z KSeF, bo zapłata nie jest treścią
+faktury. Bez daty, przy zapłacie części albo zapłatach z różnych miesięcy program nie wybiera miesiąca i nie dzieli kwot: podaje powód, a wpis zbiorczy
+pomija dokument. Użytkownik może wtedy wskazać miesiąc na zakładce „Rejestr VAT”. Rejestr bez prawa do odliczenia i rejestr zakupów do marży nie czekają na
+zapłatę. Miesiąc liczy wyłącznie `VatEntryCalculator.DeductionPeriod`. Dokumentów ujętych wcześniej żadna z tych zasad sama nie zmienia.
+
+Program nie podpowiada miesiąca, gdy prawo do odliczenia zależy od metody kasowej **nabywcy** (naszej firmy, art. 86
+ust. 10e), zaliczki (ust. 10c) albo dokumentu celnego i decyzji (ust. 10d) — miesiąc wybiera użytkownik.
 
 Użytkownik może wybrać miesiąc późniejszy albo nie wpisywać dokumentu. **Okno bieżącego odliczenia** (art. 86
 ust. 11): miesiąc prawa i trzy następne okresy (rozliczenie miesięczne) albo kwartał prawa i dwa następne kwartały
@@ -1061,7 +1075,7 @@ użytkownik. Import nadal przenosi kwoty pliku bez zmian; klasyfikacja nie zmien
   do jednego modelu środków trwałych. Do tego czasu kwoty wpisuje się ręcznie w `K_44`/`K_45` na dowodzie `WEW`.
   Ulga na złe długi jest w §7.11, faktury korygujące w §7.12;
 - automatycznej podpowiedzi miesiąca dla reguł szczególnych obowiązku podatkowego i odliczenia (zaliczki, usługi
-  okresowe, WDT/WNT, metoda kasowa, dokumenty celne — §7.2, §7.3, §7.3a) — miesiąc wybiera użytkownik;
+  okresowe, WDT/WNT, własna metoda kasowa, dokumenty celne — §7.2, §7.3, §7.3a) — miesiąc wybiera użytkownik;
 - modułu rozrachunków (zapłaty faktur) — lista z §7.11 działa bez niego;
 - zatwierdzania dokumentów, zamykania okresów i blokady po wysłaniu JPK;
 - części deklaracyjnej, generatora XML JPK, pakietów i rewizji plików z zapisaną Lp. (§8), podpisu i wysyłki

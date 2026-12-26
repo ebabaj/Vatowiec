@@ -197,6 +197,11 @@ public sealed partial class DesktopTests
             var name = Find<TextBox>(window, "ContractorName");
             name.Text = "Fikcyjna nowa nazwa";
             Assert.Equal("Fikcyjna nowa nazwa", card.Editor!.Name);
+            // ADR-069 §7.3: znacznik dostawcy trafia do zapisu karty.
+            var receipt = Find<CheckBox>(window, "ContractorVatByReceipt");
+            Assert.False(receipt.IsChecked);
+            receipt.IsChecked = true;
+            Assert.True(card.Editor.VatByReceipt);
             Assert.True(card.HasCardChanges);
             model.CancelEditor();
             Assert.True(model.DiscardPrompt);

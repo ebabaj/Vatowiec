@@ -239,6 +239,8 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public string? PaymentMethodName { get; init; }
     public string? PaymentMethodCode { get; init; }
     public DateOnly? PaymentDueDate { get; init; }
+    // Ostatnia data zapłaty z płatności dokumentu (PAID).
+    public DateOnly? PaidDate { get; init; }
     // Dlaczego rejestru i miesiąca VAT nie zmienia się w tabeli; null — można.
     public string? VatLock { get; init; }
     public string[] Gaps { get; init; } = [];

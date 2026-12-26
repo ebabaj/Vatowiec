@@ -866,6 +866,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("VatByReceipt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("VatEuId")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");

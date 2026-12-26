@@ -40,7 +40,8 @@ public static class TableCatalog
         new("UpdatedAtUtc", "Zaktualizowano (UTC)", "DateTime", 23, Format: "yyyy-MM-dd HH:mm 'UTC'"),
         // ADR-067: podmiot powiązany (TP) i forma działalności ze słownika firmy.
         new("IsRelatedParty", "Podmiot powiązany (TP)", "Boolean", 24, Format: "YesNo"),
-        new("LegalForm", "Forma działalności", "Text", 25)]);
+        new("LegalForm", "Forma działalności", "Text", 25),
+        new("VatByReceipt", "VAT według daty otrzymania", "Boolean", 26, Format: "YesNo", Hint: "Miesiąc VAT zakupów od tego kontrahenta program podpowiada z daty otrzymania faktury (telefon, internet, prąd, najem, leasing).")]);
     public static readonly TableDefinition Currencies = new("Currencies", "ViewExchangeRates", [
         new("Code", "Kod", "Text", 0, true), new("Name", "Nazwa", "Text", 1, true),
         new("IsActive", "Status", "Boolean", 2, true, Format: "Activity")]);
@@ -121,7 +122,10 @@ public static class TableCatalog
         new("GrossPln", "Wartość brutto w zł", "Decimal", 51, Format: "N2", Width: 130,
             Hint: "Wartość brutto przeliczona po kursie VAT, a gdy go nie ma — po kursie PIT."),
         // ADR-099 §4.
-        new("KsefSubmission", "Wysyłka do KSeF", "Text", 52, Width: 200, Hint: "Stan ostatniej wysyłki faktury z VATowca do KSeF.")]);
+        new("KsefSubmission", "Wysyłka do KSeF", "Text", 52, Width: 200, Hint: "Stan ostatniej wysyłki faktury z VATowca do KSeF."),
+        // ADR-069 §7.3: potrzebna przy zakupie z metodą kasową sprzedawcy.
+        new(DocumentFields.PaidDate, "Data zapłaty", "Date", 53, Format: "dd.MM.yyyy", Width: 110,
+            Hint: "Dzień zapłaty faktury. Przy zakupie z adnotacją „metoda kasowa” VAT odlicza się dopiero w miesiącu zapłaty.")]);
     public static readonly TableDefinition KsefInvoices = new("KsefInvoices", "ViewDocuments", [
         new("InvoiceNumber", "Numer faktury", "Text", 0, true), new("InvoiceType", "Rodzaj", "Text", 1, Width: 90),
         new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),

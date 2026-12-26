@@ -455,6 +455,47 @@ public sealed class DocumentFieldsApiSqlTests
         Assert.False(await f.Db.RevenueEntries.AnyAsync(x => x.DocumentId == lump.Id));
     }
 
+    // ADR-069 §7.3: dostawca z „VAT według daty otrzymania” i faktura z metodą kasową — miesiąc odliczenia, data zapłaty z listy także przy numerze KSeF.
+    [PreservedVatSqlFact]
+    public async Task PurchaseMonth_ByReceiptContractor_AndCashMethod()
+    {
+        await using var f = await Fixture.Open();
+        var seller = new Contractor("fixture-vat-" + Guid.NewGuid().ToString("N")[..20], "Fikcyjny operator", "PL");
+        f.Db.Contractors.Add(seller); await f.Db.SaveChangesAsync();
+        var role = (await f.Db.DocumentPartyRoles.AsNoTracking().SingleAsync(x => x.Code == "Seller")).Id;
+        DocumentData Bill()
+        {
+            var data = f.Data(f.Purchase, new(2099, 7, 15));
+            return data with { Header = data.Header with { SaleDate = new(2099, 8, 9) }, Parties = [new(role, seller.Id)] };
+        }
+        var first = await f.Create(Bill());
+        await f.Patch(first.Id, DocumentFields.VatRegister, 2, null);
+        Assert.Equal(209908, (await f.Entries(first.Id)).Single().Period);
+
+        (await f.Db.Contractors.SingleAsync(x => x.Id == seller.Id)).SetVatByReceipt(true);
+        await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
+        var second = await f.Create(Bill());
+        await f.Patch(second.Id, DocumentFields.VatRegister, 2, null);
+        Assert.Equal(209907, (await f.Entries(second.Id)).Single().Period);
+        // Dokument ujęty wcześniej zostaje w swoim miesiącu, także po zmianie, która go zapisuje.
+        await f.Patch(first.Id, DocumentFields.Notes, "Uwaga fikcyjna", null);
+        Assert.Equal(209908, (await f.Entries(first.Id)).Single().Period);
+
+        var cash = (await f.Db.DocumentDescriptionKinds.AsNoTracking().SingleAsync(x => x.Code == "CASH")).Id;
+        var bill = Bill();
+        var invoice = await f.Create(bill with { Header = bill.Header with { KsefNumber = "FIX-KSEF-" + Guid.NewGuid().ToString("N")[..12] }, Descriptions = [new(cash, Value: "1")] });
+        var refused = await f.Refused(invoice.Id, "vat_entry_blocked", DocumentFields.VatRegister, 2, null);
+        Assert.Contains("Data zapłaty", refused.Message);
+        Assert.Empty(await f.Entries(invoice.Id));
+        var paid = await f.Patch(invoice.Id, DocumentFields.PaidDate, "2099-10-05", null);
+        Assert.Equal(new DateOnly(2099, 10, 5), paid.Item.PaidDate);
+        await f.Patch(invoice.Id, DocumentFields.VatRegister, 2, null);
+        Assert.Equal(209910, (await f.Entries(invoice.Id)).Single().Period);
+        // Poprawiona data zapłaty przenosi wpis dopiero po zgodzie.
+        await f.Agreed(invoice.Id, DocumentFields.PaidDate, "2099-11-02", "2099-10-05", "vat_period");
+        Assert.Equal(209911, (await f.Entries(invoice.Id)).Single().Period);
+    }
+
     [PreservedVatSqlFact]
     public async Task ListGapsMonthsAndNewColumns()
     {
@@ -492,7 +533,7 @@ public sealed class DocumentFieldsApiSqlTests
         Assert.DoesNotContain(DocumentGaps.VatDiffers, entered.Item.Gaps!);
 
         // Nowe kolumny: sortowanie i autofiltr w SQL.
-        foreach (var column in new[] { "VatCategory", "VatRegister", "VatPeriod", "AccountingCategory", "PaymentMethodName", "PaymentDueDate" })
+        foreach (var column in new[] { "VatCategory", "VatRegister", "VatPeriod", "AccountingCategory", "PaymentMethodName", "PaymentDueDate", "PaidDate" })
         {
             Assert.Contains(await List(209909, false, new TableSort(column, true)), x => x.Id == complete.Id);
             var values = await Ok<TableColumnValuesResponse>(f.Read.PostAsJsonAsync(Root + "/documents/column-values",

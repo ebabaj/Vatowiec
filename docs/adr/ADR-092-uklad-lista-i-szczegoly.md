@@ -843,3 +843,10 @@ zmienia się je razem, a zgodność sprawdza `DocumentTableSqlTests`.
 towar z nazwą, jednostką, stawką i kategorią VAT pozycji (ADR-052) i od razu wiąże z nim pozycję zwykłym zapisem komórki, także na fakturze z KSeF, bo
 powiązanie nie jest treścią faktury. Gdy aktywny towar o tej samej nazwie już jest, program pyta o powiązanie i nie zakłada drugiego. Polecenie jest
 nieaktywne przy pozycji już powiązanej, bez nazwy i bez prawa edycji. „Kolumny” zostają pod prawym przyciskiem nagłówka oraz pod klawiszem menu.
+
+### 11.27 Miesiąc VAT zakupu: dostawca „według daty otrzymania” i metoda kasowa (2026-12-27)
+
+Zasady są w ADR-069 §7.3. Na ekranach: pole „Odliczenie VAT” na karcie kontrahenta i kolumna „VAT według daty otrzymania” kartoteki (edytowalna,
+domyślnie ukryta); kolumna „Data zapłaty” listy dokumentów (`DocumentFields.PaidDate`, domyślnie ukryta), edytowalna także przy fakturze z KSeF.
+Wybór rejestru VAT przy fakturze z metodą kasową bez daty zapłaty kończy się wyjaśnieniem, a nie wpisem do zgadniętego miesiąca. Zmiana daty zapłaty ujętego
+dokumentu przenosi wpis do innego miesiąca dopiero po zgodzie (`vat_period`). Rozrachunków to nie wprowadza.

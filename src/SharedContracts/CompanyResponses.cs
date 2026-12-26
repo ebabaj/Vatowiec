@@ -28,6 +28,7 @@ public sealed record ContractorResponse(int Id, Guid CompanyId, string? Code, st
     public Dictionary<string, string>? IdentifierWarnings { get; init; }
     // ADR-067: podmiot powiązany (TP) i forma działalności (nazwa ze słownika firmy do tabeli i podglądu).
     public bool IsRelatedParty { get; init; }
+    public bool VatByReceipt { get; init; }
     public int? LegalFormId { get; init; }
     public string? LegalFormName { get; init; }
     // ADR-089: wartości pól własnych — na liście, gdy ich kolumny są widoczne; null — odpowiedź ich nie zawiera.

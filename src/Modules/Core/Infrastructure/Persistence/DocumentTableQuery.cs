@@ -52,6 +52,7 @@ public sealed class DocumentTableRow
     public string? PaymentMethodCode { get; init; }
     public string? PaymentMethodName { get; init; }
     public DateOnly? PaymentDueDate { get; init; }
+    public DateOnly? PaidDate { get; init; }
 }
 
 // ADR-057 krok 5: tabela dokumentów — klucze kolumn TableCatalog.Documents i podział na miesiące.
@@ -155,7 +156,8 @@ public static partial class DocumentTableQuery
                    PaymentMethodCode = method,
                    PaymentMethodName = db.PaymentMethods.Where(m => m.Code == method).Select(m => m.Name).FirstOrDefault(),
                    PaymentDueDate = db.DocumentPayments.Where(p => p.DocumentId == d.Id && p.PaymentKind == DocumentPaymentKind.Due)
-                       .OrderBy(p => p.Id).Select(p => p.Date).FirstOrDefault()
+                       .OrderBy(p => p.Id).Select(p => p.Date).FirstOrDefault(),
+                   PaidDate = db.DocumentPayments.Where(p => p.DocumentId == d.Id && p.PaymentKind == DocumentPaymentKind.Paid).Max(p => p.Date)
                };
     }
 
@@ -244,6 +246,7 @@ public static partial class DocumentTableQuery
         DocumentFields.AccountingCategory => Key(x => x.AccountingCategory),
         DocumentFields.PaymentMethod => Key(x => x.PaymentMethodName),
         DocumentFields.PaymentDue => Key(x => x.PaymentDueDate),
+        DocumentFields.PaidDate => Key(x => x.PaidDate),
         _ => throw new ArgumentException("Nieznana kolumna tabeli dokumentów.")
     };
     public static readonly LambdaExpression UniqueKey = Key(x => x.Document.Id);

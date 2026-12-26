@@ -203,6 +203,7 @@ public static partial class DocumentTableQuery
                 PaymentMethodName = x.PaymentMethodName,
                 PaymentMethodCode = x.PaymentMethodCode,
                 PaymentDueDate = x.PaymentDueDate,
+                PaidDate = x.PaidDate,
                 VatLock = VatEntryService.LockReason(stored, side),
                 Gaps = gap is null ? [] : [.. new[]
                 {

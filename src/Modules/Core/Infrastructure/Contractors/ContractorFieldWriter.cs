@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Domain;
@@ -36,6 +37,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
         if (field == "Pesel" && !canPesel) return new ContractorFieldOutcome.PeselDenied();
         if (field == "IsActive" && value.Value is not ("true" or "false")) return Invalid(field, "Status: aktywny albo nieaktywny.");
         if (field == "IsRelatedParty" && value.Value is not ("true" or "false")) return Invalid(field, "Podmiot powiązany (TP): tak albo nie.");
+        if (field == "VatByReceipt" && value.Value is not ("true" or "false")) return Invalid(field, "VAT według daty otrzymania: tak albo nie.");
         if (value.Value?.Length > 1000 || value.Seen?.Length > 1000) return Invalid(field, "Za długa wartość.");
         byte[] version = [];
         try { version = Convert.FromBase64String(value.RowVersion ?? ""); }
@@ -244,6 +246,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
         "Pesel" => "PESEL",
         "KsefIdWew" => "Identyfikator wewnętrzny KSeF",
         "IsRelatedParty" => "Podmiot powiązany (TP)",
+        "VatByReceipt" => "VAT według daty otrzymania",
         "LegalForm" => "Forma działalności",
         "AddressName" => "Adres — nazwa",
         "AddressStreet" => "Ulica",
@@ -262,7 +265,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
     private static ContractorResponse Full(Contractor row, Guid companyId, string? legalFormName) => new(row.Id, companyId, row.Code, row.Name,
         row.CountryCode, row.TaxId, row.IsActive, Convert.ToBase64String(row.RowVersion), row.ParentId, row.VatEuId, row.KsefIdWew,
         row.Regon, row.Krs, row.Bdo, row.Pesel)
-    { IsRelatedParty = row.IsRelatedParty, LegalFormId = row.LegalFormId, LegalFormName = legalFormName };
+    { IsRelatedParty = row.IsRelatedParty, VatByReceipt = row.VatByReceipt, LegalFormId = row.LegalFormId, LegalFormName = legalFormName };
 
     // Kolumna tabeli → pole migawki audytu (forma działalności zapisana jako Id).
     private static string SnapshotField(string field) => field == "LegalForm" ? "LegalFormId" : field;
@@ -275,6 +278,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
         "CountryCode" => request.CountryCode.Trim().ToUpperInvariant(),
         "IsActive" => request.IsActive ? "true" : "false",
         "IsRelatedParty" => request.IsRelatedParty ? "true" : "false",
+        "VatByReceipt" => request.VatByReceipt ? "true" : "false",
         _ => TableFilters.Canonical(checks.Checks.Single(c => c.Field == field).Normalized)
     };
 
@@ -295,6 +299,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
             case "Bdo": row.SetStandardIdentifiers(row.Regon, row.Krs, value, row.Pesel); break;
             case "Pesel": row.SetStandardIdentifiers(row.Regon, row.Krs, row.Bdo, value); break;
             case "IsRelatedParty": row.SetTaxProfile(value == "true", row.LegalFormId); break;
+            case "VatByReceipt": row.SetVatByReceipt(value == "true"); break;
             default: throw new ArgumentException("Tej kolumny nie można edytować w tabeli.");
         }
     }
@@ -327,23 +332,13 @@ public static class ContractorSnapshots
     public static string Address(ContractorAddress row) =>
         ContractorDetailMapping.Snapshot(row);
 
-    // Migawka danych głównych do audit.ContractorChanges — wersja 4 (ADR-067: TP i forma działalności).
-    public const int Version = 4;
-    public static string Json(Contractor row) => JsonSerializer.Serialize(new
-    {
-        row.Code,
-        row.Name,
-        row.TaxId,
-        row.VatEuId,
-        row.KsefIdWew,
-        row.Regon,
-        row.Krs,
-        row.Bdo,
-        row.Pesel,
-        row.ParentId,
-        row.CountryCode,
-        row.IsActive,
-        row.IsRelatedParty,
-        row.LegalFormId
-    });
+    // Migawka danych głównych do audit.ContractorChanges — wersja 5 (ADR-067: TP i forma działalności; ADR-069 §7.3: VatByReceipt).
+    // Znacznik niezaznaczony nie ma wpisu: treść żądań sprzed jego dodania ma ten sam skrót idempotencji, a historia pokazuje „nie”.
+    public const int Version = 5;
+    public static string Json(Contractor row) => JsonSerializer.Serialize(new Data(row.Code, row.Name, row.TaxId, row.VatEuId, row.KsefIdWew, row.Regon,
+        row.Krs, row.Bdo, row.Pesel, row.ParentId, row.CountryCode, row.IsActive, row.IsRelatedParty, row.LegalFormId, row.VatByReceipt));
+
+    private sealed record Data(string? Code, string Name, string? TaxId, string? VatEuId, string? KsefIdWew, string? Regon, string? Krs, string? Bdo,
+        string? Pesel, int? ParentId, string CountryCode, bool IsActive, bool IsRelatedParty, int? LegalFormId,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool VatByReceipt);
 }

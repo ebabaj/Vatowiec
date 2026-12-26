@@ -20,7 +20,7 @@ public static class ContractorChangeText
     {
         ["Contractor"] = [("Code", "Kod"), ("Name", "Nazwa"), ("TaxId", "NIP / nr podatkowy"), ("VatEuId", "VAT UE"), ("KsefIdWew", "IDWew (KSeF)"),
             ("Regon", "REGON"), ("Krs", "KRS"), ("Bdo", "BDO"), ("Pesel", "PESEL"), ("CountryCode", "Kraj"), ("LegalFormId", "Forma działalności"),
-            ("ParentId", "Nadrzędny"), ("IsRelatedParty", "Podmiot powiązany (TP)"), ("IsActive", "Status")],
+            ("ParentId", "Nadrzędny"), ("IsRelatedParty", "Podmiot powiązany (TP)"), ("VatByReceipt", "VAT według daty otrzymania"), ("IsActive", "Status")],
         ["ContractorName"] = [("Name", "Nazwa"), ("ValidFrom", "Obowiązuje od")],
         ["ContractorAddress"] = [("AddressTypeId", "Rodzaj adresu"), ("Name", "Nazwa"), ("Street", "Ulica"), ("BuildingNo", "Nr domu"), ("ApartmentNo", "Nr lokalu"),
             ("PostalCode", "Kod pocztowy"), ("City", "Miejscowość"), ("Region", "Województwo / region"), ("CountryCode", "Kraj"), ("ValidFrom", "Obowiązuje od"),
@@ -85,7 +85,7 @@ public static class ContractorChangeText
 
     private static string? Value(JsonElement data, string key, ContractorChangeNames names)
     {
-        if (!Has(data, key, out var value)) return key is "IsDefault" or "IsRelatedParty" ? "nie" : null;
+        if (!Has(data, key, out var value)) return key is "IsDefault" or "IsRelatedParty" or "VatByReceipt" ? "nie" : null;
         string Named(IReadOnlyDictionary<int, string> source) => value.TryGetInt32(out var id) && source.TryGetValue(id, out var name) ? name : "(pozycja usunięta ze słownika)";
         return key switch
         {
@@ -95,7 +95,7 @@ public static class ContractorChangeText
             "ParentId" => value.TryGetInt32(out var parent) && names.Contractors.TryGetValue(parent, out var contractor) ? contractor : "(kontrahent spoza kartoteki)",
             "PaymentMethodCode" => names.PaymentMethods.GetValueOrDefault(value.GetString() ?? "") ?? "(pozycja usunięta ze słownika)",
             "IsActive" => value.ValueKind == JsonValueKind.True ? "aktywny" : "nieaktywny",
-            "IsDefault" or "IsRelatedParty" => value.ValueKind == JsonValueKind.True ? "tak" : "nie",
+            "IsDefault" or "IsRelatedParty" or "VatByReceipt" => value.ValueKind == JsonValueKind.True ? "tak" : "nie",
             "ValidFrom" or "BirthDate" => DateOnly.TryParseExact(value.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
                 ? day == ContractorNameItem.Always ? "od zawsze" : day.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : value.GetString(),
             "Phone" => PhoneNumberService.FormatForDisplay(value.GetString()),

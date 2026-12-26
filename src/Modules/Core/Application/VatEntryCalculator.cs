@@ -9,11 +9,15 @@ namespace Vatowiec.Core.Application;
 public sealed record VatEntrySource(int DocumentId, string Direction, DateOnly? IssueDate, DateOnly? SaleDate, DateOnly? ReceivedDate,
     DateTimeOffset? KsefAssignedAt, string? CurrencyCode, decimal? DocumentRate, string? JpkProofCode, int? DefaultSaleRegisterId,
     int? DefaultPurchaseRegisterId, IReadOnlyList<VatSourceLine> Lines, IReadOnlyList<VatSourceSummary> Summaries, IReadOnlySet<string> Descriptions,
-    string? InvoiceKind = null, VatCorrectionSource? Correction = null, string? Attention = null)
+    string? InvoiceKind = null, VatCorrectionSource? Correction = null, string? Attention = null,
+    bool ByReceipt = false, IReadOnlyList<VatSourcePayment>? Paid = null, decimal? Total = null)
 {
     // Faktura korygująca (FA(3) RodzajFaktury KOR, KOR_ZAL, KOR_ROZ — rodzaj dokumentu, ADR-049).
     public bool IsCorrection => InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true;
 }
+
+// §7.3: zapłata dokumentu (PAID, przy zaliczce ADVANCE); bez kwoty — zapłacono całość.
+public sealed record VatSourcePayment(DateOnly? Date, decimal? Amount);
 
 // §7.12: powiązanie korekty z fakturą pierwotną — skutek wskazany przez wystawcę (TypKorekty: 1 — w dacie ujęcia faktury
 // pierwotnej, 2 — w dacie wystawienia korekty, 3 — w innej dacie), okres faktury korygowanej (tekst, do wglądu) i okresy
@@ -545,9 +549,30 @@ public static class VatEntryCalculator
     }
 
     // §7.3: najwcześniejszy miesiąc odliczenia — później z miesięcy sprzedaży i otrzymania faktury (KSeF: data nadania numeru).
-    public static int? DeductionPeriod(VatEntrySource doc)
+    // Dostawca oznaczony na karcie (ByReceipt, art. 19a ust. 5 pkt 4): obowiązek powstaje z wystawieniem faktury, więc data operacji się nie liczy.
+    // Metoda kasowa sprzedawcy (art. 21 ust. 1, art. 86 ust. 10 i 10b pkt 1): miesiąc zapłaty; null — nie da się go ustalić (CashProblem mówi dlaczego).
+    public static int? DeductionPeriod(VatEntrySource doc) =>
+        !IsCash(doc) ? InvoicePeriod(doc) : CashProblem(doc) is null ? CashPeriods(doc)[0] : null;
+
+    private static bool IsCash(VatEntrySource doc) => doc.Direction == DocumentDirection.Purchase && doc.Descriptions.Contains("CASH");
+
+    private static int[] CashPeriods(VatEntrySource doc) =>
+        [.. (doc.Paid ?? []).Select(x => x.Date).OfType<DateOnly>().Select(x => (KsefDate(doc) ?? doc.ReceivedDate) is { } got && got > x ? got : x).Select(Period).Distinct().Order()];
+
+    private static string? CashProblem(VatEntrySource doc)
     {
-        var sale = doc.SaleDate ?? doc.IssueDate;
+        const string head = "Faktura z metodą kasową — VAT odlicza się w miesiącu zapłaty. ", entry = " na zakładce „Rejestr VAT” dokumentu.";
+        var paid = doc.Paid ?? [];
+        if (paid.Count == 0 || paid.Any(x => x.Date is null))
+            return head + "Wpisz datę zapłaty w kolumnie „Data zapłaty” listy dokumentów (włączysz ją prawym przyciskiem na nagłówku tabeli) albo wybierz miesiąc" + entry;
+        if (paid.All(x => x.Amount is not null) && doc.Total is { } total && Math.Abs(paid.Sum(x => x.Amount!.Value)) < Math.Abs(total))
+            return head + "Zapłacono tylko część, więc odliczasz tylko część VAT — wpisz kwoty i miesiąc" + entry;
+        return CashPeriods(doc).Length > 1 ? head + "Zapłaty są z różnych miesięcy, więc VAT dzieli się między nie — wpisz kwoty i miesiące" + entry : null;
+    }
+
+    private static int? InvoicePeriod(VatEntrySource doc)
+    {
+        var sale = doc.ByReceipt ? doc.IssueDate ?? doc.SaleDate : doc.SaleDate ?? doc.IssueDate;
         var received = KsefDate(doc) ?? doc.ReceivedDate;
         var dates = new[] { sale, received }.OfType<DateOnly>().ToList();
         return dates.Count == 0 ? null : Period(dates.Max());
@@ -564,7 +589,9 @@ public static class VatEntryCalculator
         var registerId = RegisterFor(ctx, choice.PurchaseRegisterId, doc.DefaultPurchaseRegisterId, Purchase, "zakupu", warn);
         if (registerId is null) return null;
         var register = ctx.Registers[registerId.Value];
-        var right = buyerPeriod ?? DeductionPeriod(doc);
+        // Metoda kasowa nie dotyczy nabyć z VAT należnym, rejestru zakupów do marży ani rejestru bez prawa do odliczenia — tam miesiąc jak bez niej.
+        var cash = buyerPeriod is null && IsCash(doc) && !register.MarginPurchases && register.DeductionPercent != 0;
+        var right = buyerPeriod ?? (cash ? DeductionPeriod(doc) : InvoicePeriod(doc));
         // §7.12: zmniejszenie odliczenia przy korekcie krajowej — obowiązkowo miesiąc otrzymania korekty (KSeF: nadanie
         // numeru), a jeśli fakturę pierwotną odliczono później — miesiąc tamtego odliczenia (art. 86 ust. 19a). To nie jest
         // dobrowolne późniejsze odliczenie, więc bez okna z §7.3.
@@ -574,6 +601,11 @@ public static class VatEntryCalculator
             right = (KsefDate(doc) ?? doc.ReceivedDate ?? doc.IssueDate) is { } got ? Period(got) : null;
             var originals = doc.Correction?.OriginalPeriods.GetValueOrDefault(Purchase) ?? [];
             if (right is { } r0 && originals.Length > 0 && originals[^1] > r0) right = originals[^1];
+        }
+        if (cash && !reduction && CashProblem(doc) is { } problem)
+        {
+            if (choice.PurchasePeriod is null) { warn(problem); return null; }
+            warn(Info + problem);
         }
         if (right is null && choice.PurchasePeriod is null) { warn("Brak daty do ustalenia miesiąca odliczenia."); return null; }
         var period = choice.PurchasePeriod ?? right!.Value;
@@ -585,6 +617,9 @@ public static class VatEntryCalculator
         }
         // §7.7: zakup do marży ujmuje się w okresie sprzedaży w marży, nie w oknie odliczenia — bez ostrzeżeń z §7.3.
         else if (right is { } r && !register.MarginPurchases) DeductionWindow(r, period, ctx.JpkVatForm, warn);
+        if (cash && !reduction && right == period) warn(Info + "Miesiąc z daty zapłaty, bo sprzedawca stosuje metodę kasową.");
+        else if (doc.ByReceipt && !cash && buyerPeriod is null && !reduction && right == period && InvoicePeriod(doc with { ByReceipt = false }) != right)
+            warn(Info + "Miesiąc z daty otrzymania faktury — tak ustawiono na karcie kontrahenta.");
         var amounts = new Dictionary<string, decimal>();
         var markers = new SortedSet<string>(StringComparer.Ordinal);
         decimal net = 0, vat = 0;

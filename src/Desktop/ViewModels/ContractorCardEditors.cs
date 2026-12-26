@@ -22,6 +22,7 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
         CountryCode = row.CountryCode;
         IsActive = row.IsActive;
         IsRelatedParty = row.IsRelatedParty;
+        VatByReceipt = row.VatByReceipt;
         LegalFormId = row.LegalFormId;
         RowVersion = row.RowVersion;
         IsNew = false;
@@ -47,6 +48,7 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
     public bool IsActive { get; set; } = true;
     // ADR-067: podmiot powiązany (TP) i forma działalności ze słownika firmy.
     public bool IsRelatedParty { get; set; }
+    public bool VatByReceipt { get; set; }
     private int? legalFormId;
     public int? LegalFormId { get => legalFormId; set { legalFormId = value; PropertyChanged?.Invoke(this, new(nameof(LegalFormId))); } }
     public bool IsNew { get; } = true;
@@ -54,7 +56,7 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
     public bool HasDocuments { get; }
     public string? RowVersion { get; set; }
     private string? original;
-    public bool IsDirty => original is null ? Code.Length != 0 || Name.Length != 0 || TaxId.Length != 0 || VatEuId.Length != 0 || KsefIdWew.Length != 0 || Regon.Length != 0 || Krs.Length != 0 || Bdo.Length != 0 || Pesel.Length != 0 || ParentId.HasValue || CountryCode != "PL" || !IsActive || IsRelatedParty || LegalFormId.HasValue
+    public bool IsDirty => original is null ? Code.Length != 0 || Name.Length != 0 || TaxId.Length != 0 || VatEuId.Length != 0 || KsefIdWew.Length != 0 || Regon.Length != 0 || Krs.Length != 0 || Bdo.Length != 0 || Pesel.Length != 0 || ParentId.HasValue || CountryCode != "PL" || !IsActive || IsRelatedParty || VatByReceipt || LegalFormId.HasValue
         : original != System.Text.Json.JsonSerializer.Serialize(Request());
     public string CodeError { get; private set; } = "";
     public string NameError { get; private set; } = "";
@@ -85,7 +87,7 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
     }
     public void SetImportedName(string name) { Name = name; PropertyChanged?.Invoke(this, new(nameof(Name))); }
     public ContractorWriteRequest Request() => new(Id, Code, Name, CountryCode, IsActive, RowVersion, IsNew ? OperationId : null, ParentId, TaxId, VatEuId, KsefIdWew,
-        Regon: Regon, Krs: Krs, Bdo: Bdo, Pesel: string.IsNullOrEmpty(Pesel) ? null : Pesel, IsRelatedParty: IsRelatedParty, LegalFormId: LegalFormId);
+        Regon: Regon, Krs: Krs, Bdo: Bdo, Pesel: string.IsNullOrEmpty(Pesel) ? null : Pesel, IsRelatedParty: IsRelatedParty, LegalFormId: LegalFormId, VatByReceipt: VatByReceipt);
 }
 
 public sealed class DetailEditor : System.ComponentModel.INotifyPropertyChanged

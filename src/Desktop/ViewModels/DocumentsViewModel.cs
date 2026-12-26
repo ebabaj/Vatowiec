@@ -739,7 +739,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     private static bool IsEmpty(DocumentListItem x) => x is
     {
         Number: null or "", KsefNumber: null or "", IssueDate: null, SaleDate: null, ReceivedDate: null, CounterpartyId: null, TotalAmount: null, NetTotal: null,
-        VatTotal: null, LineCount: null or 0, Description: null or "", Notes: null or "", Attention: null or "", VatRegisterIds: null, VatCategoryIds: null, PaymentDueDate: null, PaymentMethodCode: null
+        VatTotal: null, LineCount: null or 0, Description: null or "", Notes: null or "", Attention: null or "", VatRegisterIds: null, VatCategoryIds: null, PaymentDueDate: null, PaidDate: null, PaymentMethodCode: null
     };
     // Rodzaj nowego dokumentu: z filtru rodzaju, a bez niego faktura sprzedaży (zakupu, gdy lista pokazuje sam zakup). Użytkownik zmienia go
     // w pierwszej komórce wiersza (właściciel 2026-12-26: „Domyślnie niech wchodzi sprzedaż, ale kursor zostaje na FS i może zmienić na FZ”).

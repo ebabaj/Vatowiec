@@ -201,6 +201,9 @@ wystawienia, sprzedaż — zawsze wystawienia (`DocumentTableQuery.PeriodDate`);
 **Inny miesiąc VAT i pozycja do kartoteki (właściciel 2026-12-26, ADR-092 §11.26):** ⚠ przy „Miesiącu VAT” porównuje go z miesiącem dokumentu na liście (`DocumentListItem.PeriodDate` — ta sama
 reguła co `DocumentTableQuery.PeriodDate`, zmieniaj obie razem) i niczego nie blokuje. Prawy przycisk na pozycji zapisuje ją w kartotece i wiąże (`DocumentDetailsViewModel.SaveAsProduct`); towar z pozycji zakłada
 wyłącznie `ProductSearch.Create`. Prawy przycisk na nagłówku nadal otwiera „Kolumny”.
+**Miesiąc VAT zakupu (właściciel 2026-12-26: „tak, dodaj to pole na karcie kontrahenta”, ADR-069 §7.3, ADR-092 §11.27):** liczy go wyłącznie `VatEntryCalculator.DeductionPeriod`. Dostawca z `Contractors.VatByReceipt`
+(telefon, internet, prąd, najem, leasing) — późniejszy z wystawienia i otrzymania, bez daty operacji; usługi po nazwie program nie rozpoznaje. Faktura z metodą kasową sprzedawcy (opis `CASH`) — miesiąc zapłaty
+(`DocumentFields.PaidDate`, edytowalna także przy KSeF); bez daty, przy części albo zapłatach z różnych miesięcy program podaje powód i nie wybiera miesiąca. Ujętych dokumentów sam nie zmienia.
 **Pierwsze kroki (właściciel 2026-12-25, ADR-092 §11.20):** czego brakuje firmie, żeby działała, mówi na pulpicie wyłącznie `CompanyStartViewModel` — tylko czyta i prowadzi
 do ekranów, danych nieodczytanych nie zgłasza jako braku. Nowe ustawienie, bez którego firma nie ruszy, dopisz tam jako krok.
 **Kolejność prac po przeglądzie instrukcji starego programu (decyzje właściciela 2026-12-25):** najpierw **kursy walut** i **VAT-UE**; dokumentów cyklicznych
@@ -223,7 +226,7 @@ ze złożonych plików w Deklaracjach. Bramka JPK tych plików nie dotyczy (wysy
 [README.md](README.md) jest dla użytkowników i testerów, nie dla programistów: co program potrafi, zrzuty, instalacja, jak pomóc, czego nie ma. Budowanie i testy —
 [docs/dla-programistow.md](docs/dla-programistow.md), dawne zapiski — [docs/historia-prac.md](docs/historia-prac.md). Każde wydanie dopisz do [CHANGELOG.md](CHANGELOG.md)
 prostym językiem, a opis na GitHub do `docs/releases/<wersja>.md`. Zrzuty (`docs/images`) wyłącznie z wymyślonej firmy — tworzy je `ReadmeScreensUiTests`
-(`VATOWIEC_README_SCREENS=1`), nigdy z baz właściciela. Po 0.1.5 (przekazanej testerom bez publikacji) wydajemy **0.2.5**: zmiana poprawki i wersji bazy.
+(`VATOWIEC_README_SCREENS=1`), nigdy z baz właściciela. Po 0.1.5 (przekazanej testerom bez publikacji) wydajemy **0.2.5**: zmiana poprawki i wersji bazy. **0.2.6** (właściciel 2026-12-27: „zrób release wersję 0.2.6 jednostanowiskową”) — nowa wersja bazy; tylko instalacja na jednym komputerze.
 
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą

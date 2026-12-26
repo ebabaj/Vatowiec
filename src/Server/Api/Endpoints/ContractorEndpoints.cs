@@ -227,6 +227,7 @@ public static class ContractorEndpoints
             initial.Checks.Single(x => x.Field == "Krs").Normalized, initial.Checks.Single(x => x.Field == "Bdo").Normalized,
             initial.Checks.Single(x => x.Field == "Pesel").Normalized);
         normalized.SetTaxProfile(value.IsRelatedParty, value.LegalFormId);
+        normalized.SetVatByReceipt(value.VatByReceipt);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(RequestSnapshot(normalized))));
         await using var transaction = await db.Context.Database.BeginTransactionAsync(context.RequestAborted);
         try
@@ -261,6 +262,7 @@ public static class ContractorEndpoints
                 row.SetIdentifiers(normalized.TaxId, normalized.VatEuId, normalized.KsefIdWew);
                 row.SetStandardIdentifiers(normalized.Regon, normalized.Krs, normalized.Bdo, CanPesel(db) ? normalized.Pesel : row.Pesel);
                 row.SetTaxProfile(value.IsRelatedParty, value.LegalFormId);
+                row.SetVatByReceipt(value.VatByReceipt);
             }
             else
             {
@@ -401,7 +403,7 @@ public static class ContractorEndpoints
         current = Response(row, companyId, canPesel)
     }, statusCode: 409);
 
-    private static string RequestSnapshot(Contractor row) => row.Regon != null || row.Krs != null || row.Bdo != null || row.Pesel != null || row.IsRelatedParty || row.LegalFormId != null
+    private static string RequestSnapshot(Contractor row) => row.Regon != null || row.Krs != null || row.Bdo != null || row.Pesel != null || row.IsRelatedParty || row.LegalFormId != null || row.VatByReceipt
         ? Snapshot(row)
         // Preserve durable request hashes created before the additive schema change.
         : JsonSerializer.Serialize(new { row.Code, row.Name, row.TaxId, row.VatEuId, row.KsefIdWew, row.ParentId, row.CountryCode, row.IsActive });
@@ -414,5 +416,5 @@ public static class ContractorEndpoints
     private static ContractorResponse Response(Contractor row, Guid companyId, bool canPesel) => new(row.Id, companyId, row.Code, row.Name,
         row.CountryCode, row.TaxId, row.IsActive, Convert.ToBase64String(row.RowVersion), row.ParentId, row.VatEuId, row.KsefIdWew,
         row.Regon, row.Krs, row.Bdo, canPesel ? row.Pesel : null)
-    { IsRelatedParty = row.IsRelatedParty, LegalFormId = row.LegalFormId };
+    { IsRelatedParty = row.IsRelatedParty, VatByReceipt = row.VatByReceipt, LegalFormId = row.LegalFormId };
 }

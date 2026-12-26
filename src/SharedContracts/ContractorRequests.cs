@@ -5,7 +5,7 @@ public sealed record ContractorWriteRequest(int Id, string? Code, string Name,
     string? TaxId = null, string? VatEuId = null, string? KsefIdWew = null, bool AcceptWarning = false, string? WarningHash = null,
     string? Regon = null, string? Krs = null, string? Bdo = null, string? Pesel = null,
     // ADR-067: podmiot powiązany (TP) i forma działalności ze słownika firmy.
-    bool IsRelatedParty = false, int? LegalFormId = null)
+    bool IsRelatedParty = false, int? LegalFormId = null, bool VatByReceipt = false)
 {
     public override string ToString() => $"ContractorWriteRequest Id={Id} (dane formularza chronione)";
 }

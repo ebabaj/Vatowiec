@@ -25,7 +25,7 @@ public static class ContractorFields
         ["AddressName", "AddressStreet", "AddressBuildingNo", "AddressApartmentNo", "AddressPostalCode", "AddressCity", "AddressRegion", "AddressCountryCode"];
 
     public static readonly string[] Editable =
-        ["Code", "Name", "TaxId", "CountryCode", "IsActive", "VatEuId", "Regon", "Krs", "Bdo", "Pesel", "KsefIdWew", "IsRelatedParty", "LegalForm", .. AddressFields];
+        ["Code", "Name", "TaxId", "CountryCode", "IsActive", "VatEuId", "Regon", "Krs", "Bdo", "Pesel", "KsefIdWew", "IsRelatedParty", "LegalForm", "VatByReceipt", .. AddressFields];
 
     public static bool IsAddressField(string column) => AddressFields.Contains(column, StringComparer.Ordinal);
 
@@ -75,6 +75,7 @@ public static class ContractorFields
             "Pesel" => row.Pesel,
             "KsefIdWew" => row.KsefIdWew,
             "IsRelatedParty" => row.IsRelatedParty,
+            "VatByReceipt" => row.VatByReceipt,
             "LegalForm" => row.LegalFormName,
             _ => throw new ArgumentException("Tej kolumny nie można edytować w tabeli.", nameof(field))
         });
@@ -85,7 +86,7 @@ public static class ContractorFields
         var text = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         var request = new ContractorWriteRequest(row.Id, row.Code, row.Name, row.CountryCode, row.IsActive, row.RowVersion,
             ParentId: row.ParentId, TaxId: row.TaxId, VatEuId: row.VatEuId, KsefIdWew: row.KsefIdWew,
-            Regon: row.Regon, Krs: row.Krs, Bdo: row.Bdo, Pesel: row.Pesel, IsRelatedParty: row.IsRelatedParty, LegalFormId: row.LegalFormId);
+            Regon: row.Regon, Krs: row.Krs, Bdo: row.Bdo, Pesel: row.Pesel, IsRelatedParty: row.IsRelatedParty, LegalFormId: row.LegalFormId, VatByReceipt: row.VatByReceipt);
         return field switch
         {
             "Code" => request with { Code = text ?? "" },
@@ -100,6 +101,7 @@ public static class ContractorFields
             "Bdo" => request with { Bdo = text },
             "Pesel" => request with { Pesel = text },
             "IsRelatedParty" => request with { IsRelatedParty = text == "true" },
+            "VatByReceipt" => request with { VatByReceipt = text == "true" },
             // ADR-067: nazwę formy działalności zamienia na Id serwer (słownik firmy).
             "LegalForm" => request,
             _ => throw new ArgumentException("Tej kolumny nie można edytować w tabeli.", nameof(field))

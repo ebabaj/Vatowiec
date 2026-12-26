@@ -6,7 +6,7 @@ Najważniejsze zmiany widoczne dla użytkowników. Wszystkie dotychczasowe wydan
 Numer wersji to `wydanie.poprawka.wersja bazy`. Ostatnia liczba rośnie, gdy zmienia się budowa bazy danych. Program sam robi wtedy kopię
 danych i dostosowuje je do nowej wersji.
 
-## Następne wydanie
+## 0.2.6 — 27 grudnia 2026
 
 - **Składki ZUS bez przepisywania.** Przy dodawaniu składki program podpowiada kwotę: społeczne pełne albo preferencyjne, zdrowotną według progu ryczałtu
   albo najniższą. Wypełnij „Do miesiąca”, a doda składki za kilka miesięcy naraz. „Powiel” kopiuje zaznaczone składki na następny miesiąc.
@@ -18,6 +18,10 @@ danych i dostosowuje je do nowej wersji.
   kontrahenta → „Edytuj”. Nie ma w nich nazw ani numerów, a kroki możesz poprawić lub usunąć. Dołączysz też treść każdego widocznego komunikatu.
 - **Inny miesiąc VAT niż miesiąc dokumentu.** Na liście dokumentów przy „Miesiącu VAT” jest wtedy znak ⚠, a dymek podaje oba miesiące. To tylko
   przypomnienie: program niczego nie blokuje ani nie zmienia.
+- **Telefon, internet, prąd, najem i leasing: VAT według daty otrzymania.** Zaznacz raz „Odliczenie VAT” na karcie takiego dostawcy. Miesiąc VAT
+  jego faktur program weźmie z daty KSeF, a bez KSeF z daty otrzymania, nawet gdy okres rozliczeniowy kończy się później.
+- **Faktury małego podatnika z metodą kasową.** VAT z takiej faktury odlicza się po zapłacie. Wpisz „Datę zapłaty” na liście dokumentów, a program
+  wybierze właściwy miesiąc. Bez tej daty powie, czego brakuje. Kolumnę włączysz prawym przyciskiem na nagłówku tabeli.
 - **Pozycja do kartoteki prawym przyciskiem.** Kliknij prawym przyciskiem pozycję dokumentu i wybierz „Zapisz w kartotece towarów i usług”. Program
   założy towar i powiąże go z pozycją. Gdy towar o tej nazwie już jest, zapyta tylko o powiązanie.
 - **Przyciski na mniejszym ekranie.** W niskim oknie przyciski po prawej są ciaśniejsze, więc „Zapisz do arkusza” i „Zamknij” na liście dokumentów nie

@@ -89,6 +89,24 @@ public sealed class TaxProfileTests
         Assert.Contains("LegalForm", columns);
     }
 
+    // ADR-069 §7.3: znacznik „VAT według daty otrzymania” — komórka tabeli i historia; bez zaznaczenia migawka jest taka jak dawniej (skrót idempotencji).
+    [Fact]
+    public void Contractor_VatByReceiptIsEditableCell_AndSnapshotKeepsOldShapeWhenUnset()
+    {
+        var contractor = new Contractor("FIX", "Fikcyjny operator", "PL");
+        var before = Vatowiec.Core.Infrastructure.Contractors.ContractorSnapshots.Json(contractor);
+        Assert.DoesNotContain("VatByReceipt", before);
+        Assert.EndsWith("\"IsActive\":true,\"IsRelatedParty\":false,\"LegalFormId\":null}", before);
+        contractor.SetVatByReceipt(true);
+        Assert.Contains("\"VatByReceipt\":true", Vatowiec.Core.Infrastructure.Contractors.ContractorSnapshots.Json(contractor));
+        Assert.Contains("VatByReceipt", ContractorFields.Editable);
+        Assert.Contains(TableCatalog.Contractors.Columns, x => x.Id == "VatByReceipt");
+        var row = new ContractorResponse(1, Guid.Empty, "FIX", "Fikcyjny operator", "PL", null, true, "") { VatByReceipt = true };
+        Assert.True(ContractorFields.With(row, "Name", "Inna nazwa").VatByReceipt);
+        Assert.False(ContractorFields.With(row, "VatByReceipt", "false").VatByReceipt);
+        Assert.Equal("true", ContractorFields.Value(row, "VatByReceipt"));
+    }
+
     [Fact]
     public void Contacts_FirstNameBirthDateAndPositionFromDictionary()
     {

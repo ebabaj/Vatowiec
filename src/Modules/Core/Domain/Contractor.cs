@@ -45,6 +45,8 @@ public sealed class Contractor : ITrackedEntity
     public string? EoriNumber { get; private set; }
     // ADR-067: podmiot powiązany (TP) — bez dat obowiązywania, historia tylko w audycie; forma działalności ze słownika firmy.
     public bool IsRelatedParty { get; private set; }
+    // ADR-069 §7.3: zakupy z obowiązkiem podatkowym z chwilą wystawienia faktury (art. 19a ust. 5 pkt 4) — telefon, internet, prąd, najem, leasing.
+    public bool VatByReceipt { get; private set; }
     public int? LegalFormId { get; private set; }
     public bool IsActive { get; private set; } = true;
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -96,6 +98,8 @@ public sealed class Contractor : ITrackedEntity
         IsRelatedParty = isRelatedParty;
         LegalFormId = legalFormId;
     }
+
+    public void SetVatByReceipt(bool value) => VatByReceipt = value;
 
     public void Update(string? code, string name, string countryCode, bool isActive)
     {

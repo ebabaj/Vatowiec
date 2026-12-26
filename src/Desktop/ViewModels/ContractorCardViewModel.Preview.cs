@@ -53,6 +53,7 @@ public sealed partial class ContractorCardViewModel
             Add(main, "Kraj", editor.CountryCode, true);
             if (!editor.IsActive) Add(main, "Status", "nieaktywny");
             if (editor.IsRelatedParty) Add(main, "Podmiot powiązany", "TAK (TP)");
+            if (editor.VatByReceipt) Add(main, "Odliczenie VAT", "według daty otrzymania faktury");
             var numbers = new List<CardFact>();
             Add(numbers, editor.CountryCode == "PL" ? "NIP" : "Nr podatkowy", TaxIdText(editor.TaxId, editor.CountryCode), true);
             Add(numbers, "VAT UE", editor.VatEuId);

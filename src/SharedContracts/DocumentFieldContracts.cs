@@ -7,7 +7,7 @@ public static class DocumentFields
 {
     public const string Number = "Number", IssueDate = "IssueDate", SaleDate = "SaleDate", ReceivedDate = "ReceivedDate", IssuePlace = "IssuePlace",
         Description = "Description", Notes = "Notes", Attention = "Attention", Counterparty = "CounterpartyName", Kind = "KindSymbol",
-        Currency = "CurrencyCode", PaymentMethod = "PaymentMethodName", PaymentDue = "PaymentDueDate", VatCategory = "VatCategory",
+        Currency = "CurrencyCode", PaymentMethod = "PaymentMethodName", PaymentDue = "PaymentDueDate", PaidDate = "PaidDate", VatCategory = "VatCategory",
         AccountingCategory = "AccountingCategory", VatRegister = "VatRegister", VatPeriod = "VatPeriod",
         VatRate = "VatRate", NetTotal = "NetTotal", VatTotal = "VatTotal", TotalAmount = "TotalAmount",
         RateVat = "RateVat", RateIncome = "RateIncome", InternalNumber = "InternalNumber",
@@ -22,7 +22,7 @@ public static class DocumentFields
     // Treść faktury: przy numerze KSeF jej nie zmieniamy (ADR-092 §4.1).
     public static readonly string[] Content = [Number, IssueDate, SaleDate, ReceivedDate, IssuePlace, Counterparty, Kind, Currency, PaymentMethod, PaymentDue, ItemName, .. Amounts];
     // Klasyfikacja w VATowcu — także na fakturze z KSeF.
-    public static readonly string[] Classification = [VatCategory, VatRegister, VatPeriod, AccountingCategory, Description, Notes, Attention, InternalNumber, .. Rates];
+    public static readonly string[] Classification = [VatCategory, VatRegister, VatPeriod, AccountingCategory, Description, Notes, Attention, InternalNumber, PaidDate, .. Rates];
     public static readonly string[] All = [.. Content, .. Classification];
     // Pola, które można zmienić w jednej pozycji (Line — miejsce pozycji od 1).
     public static readonly string[] Lines = [VatCategory, AccountingCategory];
