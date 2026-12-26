@@ -5824,6 +5824,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<bool?>("HasAttachment")
                         .HasColumnType("bit");
 
+                    b.Property<bool?>("HashMatches")
+                        .HasColumnType("bit");
+
                     b.Property<string>("InvoiceHash")
                         .HasColumnType("char(44)")
                         .UseCollation("Latin1_General_100_BIN2");

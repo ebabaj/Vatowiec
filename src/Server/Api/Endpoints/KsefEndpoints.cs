@@ -206,7 +206,8 @@ public static class KsefEndpoints
         query = role == KsefRoles.Seller ? query.OrderBy(x => x.IssueDate).ThenBy(x => x.Id) : query.OrderBy(x => x.AcquisitionAtUtc).ThenBy(x => x.Id);
         var rows = await query
             .Select(x => new KsefInvoiceItem(x.Id, x.KsefNumber, x.Role, x.InvoiceNumber, x.InvoiceType, x.IssueDate, x.AcquisitionAtUtc, x.SellerNip,
-                x.SellerName, x.BuyerId, x.BuyerName, x.NetAmount, x.VatAmount, x.GrossAmount, x.Currency, x.DocumentId)).ToListAsync(http.RequestAborted);
+                x.SellerName, x.BuyerId, x.BuyerName, x.NetAmount, x.VatAmount, x.GrossAmount, x.Currency, x.DocumentId)
+            { HashMatches = x.HashMatches }).ToListAsync(http.RequestAborted);
         return Results.Json(rows.ToArray(), Json);
     }
 
@@ -222,7 +223,8 @@ public static class KsefEndpoints
         var rows = await TableSorting.Apply(table.Rows, value.Sort ?? [], KsefTableQuery.SortKey, KsefTableQuery.UniqueKey, table.Leading)
             .Skip(value.Offset).Take(value.Limit)
             .Select(x => new KsefInvoiceItem(x.Id, x.KsefNumber, x.Role, x.InvoiceNumber, x.InvoiceType, x.IssueDate, x.AcquisitionAtUtc, x.SellerNip,
-                x.SellerName, x.BuyerId, x.BuyerName, x.NetAmount, x.VatAmount, x.GrossAmount, x.Currency, x.DocumentId)).ToListAsync(http.RequestAborted);
+                x.SellerName, x.BuyerId, x.BuyerName, x.NetAmount, x.VatAmount, x.GrossAmount, x.Currency, x.DocumentId)
+            { HashMatches = x.HashMatches }).ToListAsync(http.RequestAborted);
         return Results.Json(rows.ToArray(), Json);
     }
 

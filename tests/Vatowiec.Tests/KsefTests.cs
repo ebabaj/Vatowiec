@@ -64,6 +64,20 @@ public sealed class KsefTests
         Assert.Equal(7, invoice.DownloadId);
     }
 
+    // §13: 17–22 grudnia 2026 metadane paczki miały datę trwałego zapisu zamiast daty wystawienia — rozstrzyga P_1 z faktury.
+    [Fact]
+    public void ToInvoice_TakesIssueDateFromInvoiceAndChecksHash()
+    {
+        var content = KsefApiSqlTests.Fa("1111111111", "Dostawca fikcyjny", CompanyNip, "Firma fikcyjna", "FV 1/2099", "2099-01-02", "VAT", null);
+        var metadata = Metadata("5555555555-20990105-0123456789AB-01", "FV 1/2099");
+        Assert.Equal(new DateOnly(2099, 1, 2), KsefSync.ToInvoice(metadata, KsefRoles.Buyer, content, 1).IssueDate);
+        Assert.Equal(new DateOnly(2099, 1, 5), KsefSync.ToInvoice(metadata, KsefRoles.Buyer, "uszkodzony"u8.ToArray(), 1).IssueDate);
+
+        Assert.False(KsefSync.ToInvoice(metadata, KsefRoles.Buyer, content, 1).HashMatches);
+        Assert.True(KsefSync.ToInvoice(metadata with { InvoiceHash = Convert.ToBase64String(SHA256.HashData(content)) }, KsefRoles.Buyer, content, 1).HashMatches);
+        Assert.Null(KsefSync.ToInvoice(metadata with { InvoiceHash = null }, KsefRoles.Buyer, content, 1).HashMatches);
+    }
+
     [Theory]
     [InlineData("PL 444-444-44-44", CompanyNip)]
     [InlineData("444444444", null)]
@@ -248,7 +262,7 @@ public sealed class KsefTests
                 "/v2/security/public-key-certificates" => Json(new JsonArray(Cert("KsefTokenEncryption"), Cert("SymmetricKeyEncryption"))),
                 "/v2/auth/challenge" => Json(new JsonObject { ["challenge"] = "20990101-CR-FIKCYJNY", ["timestamp"] = "2099-01-01T00:00:00Z", ["timestampMs"] = TimestampMs, ["clientIp"] = "127.0.0.1" }),
                 "/v2/auth/ksef-token" => AuthInit(body),
-                "/v2/auth/AU-1" => Json(new JsonObject { ["status"] = new JsonObject { ["code"] = statusCalls++ == 0 && AuthStatus == 200 ? 100 : AuthStatus, ["description"] = AuthStatus == 450 ? "Token poza okresem ważności" : "OK" } }),
+                "/v2/auth/rev2/AU-1" => Json(new JsonObject { ["status"] = new JsonObject { ["code"] = statusCalls++ == 0 && AuthStatus == 200 ? 100 : AuthStatus, ["description"] = AuthStatus == 450 ? "Token poza okresem ważności" : "OK" } }),
                 "/v2/auth/token/redeem" => Json(new JsonObject { ["accessToken"] = new JsonObject { ["token"] = "access-jwt", ["validUntil"] = "2099-01-01T01:00:00Z" }, ["refreshToken"] = new JsonObject { ["token"] = "refresh-jwt", ["validUntil"] = "2099-01-08T00:00:00Z" } }),
                 "/v2/invoices/exports" => ExportInit(body, request),
                 "/v2/invoices/exports/EX-1" => Json(new JsonObject

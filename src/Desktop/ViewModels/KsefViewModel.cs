@@ -169,7 +169,9 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         _ => $"Ostatnie pobranie {When(d.FinishedAtUtc)}: nowych faktur sprzedaży {d.SalesCount ?? 0}, kosztów {d.CostsCount ?? 0}."
     };
     // ADR-079 §10: pod tabelą tylko brak faktur; liczba faktur — na pasku stanu okna.
-    public string ListStatus => Rows.Count == 0 ? $"Brak faktur w skrzynce ({Period.Label})." : "";
+    public string ListStatus => Rows.Count == 0 ? $"Brak faktur w skrzynce ({Period.Label})."
+        : Rows.Where(x => x.Item.HashMatches == false).Select(x => x.Name).ToList() is { Count: > 0 } changed
+            ? $"⚠ Plik ma inny skrót niż podany przez KSeF: {string.Join(", ", changed.Take(5))}{(changed.Count > 5 ? "…" : "")}. Porównaj te faktury z Aplikacją Podatnika KSeF." : "";
     private TableCountResponse? count;
     public string CountText => TableCounts.Text("Faktury", count, Rows.Count, hasMore) +
         (Rows.Count(x => x.Selected) is > 0 and var marked ? $" · zaznaczone: {marked}" : "");

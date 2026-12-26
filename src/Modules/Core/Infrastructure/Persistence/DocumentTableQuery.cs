@@ -308,6 +308,7 @@ public static class KsefTableQuery
         "Currency" => Key(x => x.Currency),
         "InDocuments" => Key(x => x.DocumentId != null),
         "KsefNumber" => Key(x => x.KsefNumber),
+        "HashMatches" => Key(x => x.HashMatches),
         _ => throw new ArgumentException("Nieznana kolumna tabeli KSeF.")
     };
     public static readonly LambdaExpression UniqueKey = Key(x => x.Id);

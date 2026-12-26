@@ -85,6 +85,8 @@ public sealed class KsefInvoice
     public string Role { get; set; } = KsefRoles.Buyer;
     public byte[]? Content { get; set; }
     public string? InvoiceHash { get; set; }
+    // Czy plik ma skrót podany przez KSeF (sprawdzane przy pobraniu); null — KSeF skrótu nie podał.
+    public bool? HashMatches { get; set; }
     public string? InvoiceNumber { get; set; }
     public string? InvoiceType { get; set; }
     public string? FormCode { get; set; }

@@ -439,3 +439,19 @@ wpisuje, bo przy samofakturowaniu wystawia nabywca:
   i podaje go w ostrzeżeniach.
 
 Testy: `Review98c977dSqlTests` (R21), `KsefApiSqlTests`, `KsefDesktopTests`.
+
+## 13. Data z faktury, kontrola skrótu i nowy adres logowania (2026-12-26)
+
+Polecenie właściciela 2026-12-26, po porównaniu z programem eLiczydło (MIT).
+
+1. **Data wystawienia pochodzi z faktury (`P_1`)**, a z metadanych paczki tylko
+   wtedy, gdy pliku nie da się odczytać. Od 17 do 22 grudnia 2026 KSeF podawał
+   w `_metadata.json` datę, według której wyszukiwano faktury (dziennik zmian API
+   2.11.1). Migracja `KsefInvoiceHashAdr055` poprawia faktury już pobrane.
+2. **Kontrola skrótu.** Program liczy SHA-256 pobranego pliku i porównuje ze
+   skrótem z KSeF (`ksef.Invoices.HashMatches`; pusto — KSeF skrótu nie podał).
+   Niezgodna faktura zapisuje się jak każda inna i nie zatrzymuje pozostałych.
+   Lista podaje ją pod tabelą i w kolumnie „Plik zgodny z KSeF”, a dokument
+   dostaje oznaczenie „Wymaga uwagi”.
+3. **Stan logowania** program sprawdza pod `GET /auth/rev2/{numer}`. Dotychczasowy
+   adres MF wyłączy 15 czerwca 2027.

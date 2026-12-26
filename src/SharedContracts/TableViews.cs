@@ -129,7 +129,8 @@ public static class TableCatalog
         new("NetAmount", "Wartość netto", "Decimal", 8, Format: "N2", Width: 130), new("VatAmount", "Kwota VAT", "Decimal", 9, Format: "N2", Width: 120),
         new("GrossAmount", "Wartość brutto", "Decimal", 10, true, Format: "N2", Width: 135), new("Currency", "Waluta", "Text", 11, true, Width: 80),
         new("InDocuments", "W dokumentach", "Boolean", 12, true, Format: "YesNo", Width: 120),
-        new("KsefNumber", "Numer KSeF", "Text", 13, true, Width: 280)]);
+        new("KsefNumber", "Numer KSeF", "Text", 13, true, Width: 280),
+        new("HashMatches", "Plik zgodny z KSeF", "Boolean", 14, Format: "YesNo", Width: 130, Hint: "Skrót pobranego pliku jest taki sam jak podany przez KSeF")]);
     // ADR-057 krok 6b: listy wczytywane w całości — użytkownicy instalacji (prawo: rola administratora instalacji)
     // i importy rejestru VAT / JPK_FA (ostatnie 100). Sortuje i filtruje klient na pełnym zbiorze wierszy.
     public const string InstallationAdministrator = "InstallationAdministrator";

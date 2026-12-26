@@ -65,7 +65,7 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
         var deadline = clock.GetUtcNow() + AuthTimeout;
         while (true)
         {
-            var state = await Send<JsonObject>(http, HttpMethod.Get, $"auth/{Uri.EscapeDataString(reference)}", null, authToken, ct);
+            var state = await Send<JsonObject>(http, HttpMethod.Get, $"auth/rev2/{Uri.EscapeDataString(reference)}", null, authToken, ct);
             var code = (int?)state["status"]?["code"] ?? 500;
             if (code == 200) break;
             if (code != 100) throw AuthFailure(code, state["status"]);

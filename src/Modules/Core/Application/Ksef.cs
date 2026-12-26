@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Xml;
 using Vatowiec.Core.Domain;
 using Vatowiec.SharedContracts;
 
@@ -105,10 +107,11 @@ public static class KsefSync
         Role = role,
         Content = content,
         InvoiceHash = Cut(m.InvoiceHash, 44),
+        HashMatches = HashMatches(m.InvoiceHash, content),
         InvoiceNumber = Cut(m.InvoiceNumber, 256),
         InvoiceType = Cut(m.InvoiceType, 10),
         FormCode = Cut(m.FormCode?.SystemCode ?? m.FormCode?.Value, 20),
-        IssueDate = DateOnly.TryParse(m.IssueDate, CultureInfo.InvariantCulture, out var issue) ? issue : null,
+        IssueDate = IssueDate(content) ?? (DateOnly.TryParse(m.IssueDate, CultureInfo.InvariantCulture, out var issue) ? issue : null),
         AcquisitionAtUtc = m.AcquisitionDate?.ToUniversalTime(),
         PermanentStorageAtUtc = m.PermanentStorageDate?.ToUniversalTime(),
         SellerNip = Cut(m.Seller?.Nip, 10),
@@ -124,6 +127,18 @@ public static class KsefSync
         HasAttachment = m.HasAttachment,
         DownloadId = downloadId
     };
+
+    // ADR-055 §13: datę wystawienia podaje faktura (P_1); metadane paczki — tylko gdy pliku nie da się odczytać
+    // (od 17 do 22 grudnia 2026 KSeF wpisywał w nich datę trwałego zapisu).
+    private static DateOnly? IssueDate(byte[] content)
+    {
+        try { return KsefFa.Parse(content).IssueDate; }
+        catch (XmlException) { return null; }
+    }
+
+    // Czy pobrany plik ma skrót SHA-256 podany przez KSeF; null — KSeF skrótu nie podał.
+    public static bool? HashMatches(string? hash, byte[] content) => string.IsNullOrWhiteSpace(hash) ? null
+        : string.Equals(hash.Trim(), Convert.ToBase64String(SHA256.HashData(content)), StringComparison.Ordinal);
 
     // NIP kontekstu logowania: same cyfry (bez prefiksu PL i separatorów).
     public static string? Nip(string? value)

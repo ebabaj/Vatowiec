@@ -69,6 +69,8 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             var item = new Item(row, fa, contractor, party);
             if (!readable)
                 item.Issues.Add($"{problem} Zapisano tylko dane podstawowe z KSeF (netto {Amount(row.NetAmount)}, VAT {Amount(row.VatAmount)}) — uzupełnij pozycje i stopkę VAT.");
+            if (row.HashMatches == false)
+                item.Issues.Add("Plik faktury w skrzynce ma inny skrót niż podany przez KSeF — porównaj dokument z fakturą w Aplikacji Podatnika KSeF.");
             if (contractor is { Ambiguous: true })
             {
                 item.Contractor = null;

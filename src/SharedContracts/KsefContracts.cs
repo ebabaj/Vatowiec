@@ -20,6 +20,8 @@ public sealed record KsefInvoiceItem(int Id, string KsefNumber, string Role, str
     decimal? VatAmount, decimal? GrossAmount, string? Currency, int? DocumentId)
 {
     public bool InDocuments => DocumentId is not null;
+    // §13: czy pobrany plik ma skrót podany przez KSeF; null — KSeF skrótu nie podał.
+    public bool? HashMatches { get; init; }
 }
 
 // ADR-057 krok 5: skrzynka KSeF na wspólnej tabeli — miesiąc wg wybranej daty, sortowanie, autofiltr, porcje.
