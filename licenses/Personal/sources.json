@@ -9,6 +9,11 @@
     "file": "skwasjer-IbanNet-c89b02a75fd097a5fe9d5e6c5c94b36dcbc89f48.txt",
     "sha256": "3d60fefd7b68db4a2517bf551b0944a2770ac92cf12cc087afe7c0bbd7656fee"
   },
+  "libphonenumber-csharp/9.0.42": {
+    "source": "https://raw.githubusercontent.com/twcclegg/libphonenumber-csharp/dcaee5a42ab993d26a4bac47ef1cac4f1150ade2/LICENSE",
+    "file": "twcclegg-libphonenumber-csharp-dcaee5a42ab993d26a4bac47ef1cac4f1150ade2.txt",
+    "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+  },
   "Microsoft.Data.SqlClient.Extensions.Abstractions/7.1.2": {
     "source": "https://raw.githubusercontent.com/dotnet/SqlClient/b1dd9db72cd9e6eb9fc83ca308558e73b57dd449/LICENSE",
     "file": "dotnet-sqlclient-b1dd9db72cd9e6eb9fc83ca308558e73b57dd449.txt",
@@ -89,6 +94,11 @@
     "file": "dotnet-sqlclient-efca28cabb8d13fe0b0afd277bf6ff66eb8231e5.txt",
     "sha256": "9fa73cb72fb654d029c9214f0e3eec32c301a0c23be71b50fe3910e61553fa34"
   },
+  "Net.Codecrete.QrCodeGenerator/3.2.1": {
+    "source": "https://raw.githubusercontent.com/manuelbl/QrCodeGenerator/6d9546ee4c8fd514e9aa4a5a65ea7133ab9c19e4/LICENSE",
+    "file": "manuelbl-QrCodeGenerator-6d9546ee4c8fd514e9aa4a5a65ea7133ab9c19e4.txt",
+    "sha256": "0b779e4665125a151b77b93a636bfec5ceb2c9ce656408f46a4f312e80745c35"
+  },
   "Parlot/2.5.1": {
     "source": "https://raw.githubusercontent.com/sebastienros/parlot/af8d8315d8b65a63aa87a696a41938717e49a978/LICENSE",
     "file": "sebastienros-parlot-af8d8315d8b65a63aa87a696a41938717e49a978.txt",
@@ -98,10 +108,5 @@
     "source": "https://raw.githubusercontent.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/f8172402e711c043a59bef81bba2609cf1fb9f46/LICENSE.txt",
     "file": "AzureAD-azure-activedirectory-identitymodel-extensions-for-dotnet-f8172402e711c043a59bef81bba2609cf1fb9f46.txt",
     "sha256": "cba03f5387b05405e56b688376421acae396136af4b5116738dc6e5160f87ddd"
-  },
-  "libphonenumber-csharp/9.0.42": {
-    "source": "https://raw.githubusercontent.com/twcclegg/libphonenumber-csharp/dcaee5a42ab993d26a4bac47ef1cac4f1150ade2/LICENSE",
-    "file": "twcclegg-libphonenumber-csharp-dcaee5a42ab993d26a4bac47ef1cac4f1150ade2.txt",
-    "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
   }
 }
