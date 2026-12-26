@@ -168,6 +168,31 @@ internal static class DocumentWindowChecks
         return lines;
     }
 
+    // ADR-092 §11.26: prawy przycisk na pozycji → kartoteka towarów; znak ⚠ przy miesiącu VAT innym niż miesiąc dokumentu.
+    public static Task LineIsSavedAsProductFromRowMenu() => InWindow(async (window, model, api) =>
+    {
+        api.CatalogProducts = [new(2, null, "Usługa B")];
+        api.DocumentList = [Item(7) with { VatPeriods = "202612", VatPeriod = 202612, VatRegisterIds = "1" }, Item(9)];
+        model.CloseDocumentArea(); await Settle(); await model.OpenDocuments(); await Settle();
+        var screen = model.Documents!;
+        var mark = window.GetVisualDescendants().OfType<TextBlock>().Single(x => AutomationProperties.GetAutomationId(x) == "CellWarningVatPeriod");
+        Assert.Contains("grudzień 2026", ToolTip.GetTip(mark) as string);
+
+        screen.Selected = screen.Rows[0]; await Settle(150); await screen.Details.Loading; await Settle();
+        var lines = List(window, "DocumentDetailLines");
+        var view = lines.FindAncestorOfType<DocumentDetailsView>()!;
+        var row = lines.ContainerFromIndex(1)!;
+        var at = row.TranslatePoint(new Point(30, row.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(at, MouseButton.Right); window.MouseUp(at, MouseButton.Right); await Settle();
+        var item = Assert.Single(view.OpenedLineMenu!.Items.OfType<MenuItem>());
+        Assert.True(view.OpenedLineMenu.IsOpen); Assert.True(item.IsEnabled);
+        item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); await Settle(150);
+        Assert.Equal("Usługa B", Assert.Single(api.SavedDictionaryRows).Values["Name"]);
+        Assert.Equal((DocumentFields.Product, "2", (int?)2), (api.DocumentPatches[^1].Changes[0].Field, api.DocumentPatches[^1].Changes[0].Value, api.DocumentPatches[^1].Changes[0].Line));
+        Assert.Contains("Przycisk „Zapisz w kartotece towarów i usług”", model.Trail.Text);
+        view.OpenedLineMenu.Close(); await Settle();
+    });
+
     // E2: F2 i Enter na pustej dacie pozycji niczego nie zapisują.
     public static Task EmptyLineDateStaysEmpty() => InWindow(async (window, model, api) =>
     {

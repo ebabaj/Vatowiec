@@ -76,6 +76,14 @@ public sealed class DocumentTableSqlTests
         }
         Assert.Equal(new[] { bought + 1, bought + 4, bought + 2 }, await Bought(209912));
         Assert.Equal(new[] { bought + 3 }, await Bought(209911));
+        // Ta sama reguła w kliencie (§11.26, znak ⚠ przy miesiącu VAT).
+        foreach (var kind in TablePeriods.DateKinds)
+            foreach (var month in new[] { 209911, 209912 })
+                foreach (var prefix in new[] { bought, tag })
+                {
+                    var (rows, _) = DocumentTableQuery.Search(db, new DocumentSearchRequest(prefix, Limit: 201, Period: new(kind, month, month)), null)!.Value;
+                    Assert.All(await DocumentTableQuery.Items(db, rows, default), x => Assert.True(x.PeriodDate(kind) is not { } date || TablePeriods.Of(date) == month, $"{x.Number} {kind} {month}"));
+                }
         // Liczby przy zakładkach miesięcy według tej samej daty.
         var counts = (await DocumentTableQuery.Months(db, new(TablePeriods.Received, 209911, 209912), default))!;
         Assert.Equal((2, 4), (counts.Single(x => x.Period == 209911).Total, counts.Single(x => x.Period == 209912).Total));

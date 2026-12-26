@@ -222,6 +222,18 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public string? VatRegisterIds { get; init; }
     public int? VatPeriod { get; init; }
     public string? VatPeriods { get; init; }
+
+    // Data, według której dokument należy do miesiąca listy — ta sama reguła co DocumentTableQuery.PeriodDate (zmieniaj obie razem).
+    public DateOnly? PeriodDate(string dateKind) => dateKind switch
+    {
+        TablePeriods.Operation => SaleDate ?? IssueDate,
+        TablePeriods.Received when Direction == "Purchase" => KsefNumber is { Length: > 0 } && KsefAssignedAt is { } assigned ? PolishTime.Date(assigned) : ReceivedDate ?? IssueDate,
+        _ => IssueDate
+    };
+
+    // ADR-092 §11.26: miesiące ewidencji VAT inne niż miesiąc dokumentu na liście. Puste — miesiąc ten sam albo nie ma czego porównać.
+    public int[] OtherVatPeriods(string dateKind) => PeriodDate(dateKind) is not { } date ? [] :
+        [.. (VatPeriods ?? "").Split(',').Select(x => int.TryParse(x, out var month) && TablePeriods.ValidMonth(month) ? month : 0).Where(x => x > 0 && x != TablePeriods.Of(date))];
     public string? AccountingCategory { get; init; }
     public string? AccountingCategoryIds { get; init; }
     public string? PaymentMethodName { get; init; }

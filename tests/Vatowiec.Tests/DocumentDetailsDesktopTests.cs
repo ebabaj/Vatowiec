@@ -64,6 +64,71 @@ public sealed class DocumentDetailsDesktopTests
         Assert.Equal([true, false, true], api.DocumentPatches.Select(x => x.Defaults));
     }
 
+    // §11.26: ⚠ przy miesiącu VAT innym niż miesiąc dokumentu — według daty, która dzieli listę na miesiące.
+    [Theory]
+    [InlineData("Purchase", "Received", "202608", true)]  // wpływ w lipcu
+    [InlineData("Purchase", "Operation", "202608", false)] // operacja w sierpniu
+    [InlineData("Purchase", "Issue", "202607", true)]
+    [InlineData("Purchase", "Received", "202607", false)]
+    [InlineData("Purchase", "Received", "202607,202608", true)]
+    [InlineData("Purchase", "Received", null, false)] // poza ewidencją
+    [InlineData("Sale", "Received", "202606", false)] // sprzedaż zawsze według wystawienia
+    [InlineData("Sale", "Received", "202608", true)]
+    public void OtherVatMonth_IsMarked(string direction, string dateKind, string? periods, bool marked)
+    {
+        // Numer KSeF nadany 30 czerwca o 22:30 UTC, czyli 1 lipca czasu polskiego.
+        var row = Item(7, "FV 1/2026", "0000000000-20260701-010203040506-0A") with
+        { Direction = direction, IssueDate = new(2026, 6, 30), SaleDate = new(2026, 8, 9), KsefAssignedAt = new(2026, 6, 30, 22, 30, 0, TimeSpan.Zero), VatPeriods = periods };
+        var cells = new DocumentCellWriter(new WorkspaceTestApi(), WorkspaceTestApi.A, true, true, _ => { }) { DateKind = () => dateKind };
+        var warning = cells.CellWarning(row, DocumentFields.VatPeriod);
+        Assert.Equal(marked, warning is not null);
+        if (marked && direction == "Purchase" && dateKind == "Received") Assert.Equal("Miesiąc VAT (sierpień 2026) jest inny niż miesiąc dokumentu (lipiec 2026, data wpływu). Sprawdź, czy tak ma być.", warning);
+        Assert.Null(cells.CellWarning(row, DocumentFields.IssueDate));
+        Assert.Null(cells.CellWarning(row with { IssueDate = null, SaleDate = null, KsefAssignedAt = null }, DocumentFields.VatPeriod));
+    }
+
+    // §11.26: prawy przycisk na pozycji zakłada towar z jej danych i wiąże z nim pozycję — także na fakturze z KSeF.
+    [Fact]
+    public async Task Line_IsSavedAsProduct_AndLinked()
+    {
+        var content = Content("0000000000-20261102-010203040506-0A");
+        var (model, api, screen) = await Open(content with { Data = content.Data with { Lines = [content.Data.Lines![0], content.Data.Lines[1] with { Unit = "szt." }] } });
+        using var _m = model;
+        api.CatalogProducts = [new(2, null, "Usługa B")];
+        var row = screen.Details.Lines[1];
+        Assert.True(screen.Details.CanSaveAsProduct(row));
+        await screen.Details.SaveAsProduct(row);
+        var values = Assert.Single(api.SavedDictionaryRows).Values;
+        Assert.Equal(("Usługa B", "szt.", "1", "1", "true"), (values["Name"], values["Unit"], values["VatRateId"], values["VatCategoryId"], values["IsActive"]));
+        Assert.Equal(new DocumentFieldChange(DocumentFields.Product, "2", null, 2), Assert.Single(Assert.Single(api.DocumentPatches).Changes));
+        Assert.Equal("2", row.Seen("ProductId"));
+        Assert.Contains("Zapisano „Usługa B” w kartotece", model.Message);
+        // Pozycja już powiązana nie trafia do kartoteki drugi raz.
+        Assert.False(screen.Details.CanSaveAsProduct(row));
+        await screen.Details.SaveAsProduct(row);
+        Assert.Single(api.SavedDictionaryRows);
+    }
+
+    // Towar o tej samej nazwie: program pyta o powiązanie i nigdy nie zakłada drugiego.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LineWithKnownName_IsLinkedOnlyAfterConsent(bool agree)
+    {
+        var content = Content();
+        var (model, api, screen) = await Open(content with { Data = content.Data with { Lines = [new(1, Name: "towar 1 ", NetAmount: 60m)] } });
+        using var _m = model;
+        api.CatalogProducts = [new(1, "T1", "Towar 1")];
+        string? asked = null;
+        screen.Confirm = text => { asked = text; return Task.FromResult(agree); };
+        await screen.Details.SaveAsProduct(screen.Details.Lines[0]);
+        Assert.Contains("T1 · Towar 1", asked);
+        Assert.Empty(api.SavedDictionaryRows);
+        Assert.Equal(agree ? 1 : 0, api.DocumentPatches.Count);
+        // Pusty wiersz dopisujący nie jest pozycją.
+        Assert.False(screen.Details.CanSaveAsProduct(screen.Details.Lines[^1]));
+    }
+
     // Powód odrzucenia jest od razu na pasku komunikatów, nie tylko w dymku komórki.
     [Fact]
     public async Task RejectedValue_IsExplainedInMessage()

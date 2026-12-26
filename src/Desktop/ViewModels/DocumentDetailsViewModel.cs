@@ -100,6 +100,39 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
             : cells.Write(row, column, text, choice, shown, Seen, Now);
     }
 
+    // ADR-092 §11.26: prawy przycisk na pozycji — towar albo usługa z tej pozycji w kartotece, od razu z nią powiązany.
+    public bool CanSaveAsProduct(DocumentDetailRow row) => canEdit && !savingProduct && document?.Id == row.DocumentId && row is { IsSummary: false, IsNew: false }
+        && row.Seen(ProductSearch.Column) is null && !string.IsNullOrWhiteSpace(row.Seen("Name"));
+    private bool savingProduct;
+
+    public async Task SaveAsProduct(DocumentDetailRow row)
+    {
+        if (!CanSaveAsProduct(row)) return;
+        var name = row.Seen("Name")!.Trim();
+        CellChoice? product = null;
+        var created = false;
+        savingProduct = true;
+        try
+        {
+            if (Cells?.HasSaving == true) { report("Trwa zapis dokumentu — spróbuj ponownie za chwilę."); return; }
+            await run(async () =>
+            {
+                product = await ProductSearch.Named(api, companyId, name);
+                if (product is not null) return;
+                product = await ProductSearch.Create(api, companyId, name, row.Seen("Unit"), row.Seen("VatRate"), row.Seen(DocumentFields.VatCategory));
+                created = true;
+            });
+            if (product is not { } found) return;
+            if (!created && !(Confirm is not null && await Confirm($"W kartotece jest już „{found.Label}”. Powiązać z nim tę pozycję? „Anuluj” niczego nie zmieni."))) return;
+            var saved = $"Zapisano „{name}” w kartotece towarów i usług. ";
+            if (document?.Id != row.DocumentId) { if (created) report(saved + "Pozycja nie została z nim powiązana, bo wybrano inny dokument."); return; }
+            await Write(row, ProductSearch.Column, found.Value, found);
+            if (row.Seen(ProductSearch.Column) == found.Value) report((created ? saved : "") + $"Pozycja jest powiązana z „{found.Label}”.");
+            else if (created) report(saved + "Pozycji nie udało się z nim powiązać — wybierz go w kolumnie „Towar z kartoteki”.");
+        }
+        finally { savingProduct = false; }
+    }
+
     // Wersja dokumentu, z której pochodzą wiersze szczegółów.
     public string? Version(int documentId) => loaded?.Id == documentId ? loaded.RowVersion : null;
 

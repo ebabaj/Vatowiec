@@ -64,9 +64,17 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
 
     // ADR-055 §10: znak ⚠ przy numerze dokumentu, który wymaga uwagi (widoczny także przy ukrytej kolumnie „Wymaga uwagi”).
     // ADR-092 §4.3: ⚠ przy rejestrze VAT, gdy wiersze ewidencji różnią się od dokumentu.
-    public Func<object, string, string?> CellWarning { get; } = static (row, column) => row is not DocumentListItem d ? null
+    // §11.26: ⚠ przy miesiącu VAT, gdy jest inny niż miesiąc dokumentu na liście — tylko informacja, bo bywa prawidłowy.
+    public Func<object, string, string?> CellWarning => warning ??= (row, column) => row is not DocumentListItem d ? null
         : column == DocumentFields.Number && d.Attention is { Length: > 0 } attention ? "Wymaga uwagi: " + attention
-        : column == DocumentFields.VatRegister && d.Gaps.Contains(DocumentGaps.VatDiffers) ? "Ewidencja VAT różni się od dokumentu — sprawdź zakładkę „Rejestr VAT”." : null;
+        : column == DocumentFields.VatRegister && d.Gaps.Contains(DocumentGaps.VatDiffers) ? "Ewidencja VAT różni się od dokumentu — sprawdź zakładkę „Rejestr VAT”."
+        : column == DocumentFields.VatPeriod ? OtherMonth(d, DateKind?.Invoke() ?? TablePeriods.Issue) : null;
+    private Func<object, string, string?>? warning;
+    // Rodzaj daty, według której lista dzieli dokumenty na miesiące.
+    public Func<string>? DateKind { get; init; }
+
+    private static string? OtherMonth(DocumentListItem row, string dateKind) => row.OtherVatPeriods(dateKind) is not { Length: > 0 } other ? null
+        : $"Miesiąc VAT ({string.Join(", ", other.Select(TablePeriods.MonthLabel))}) jest inny niż miesiąc dokumentu ({TablePeriods.MonthLabel(TablePeriods.Of(row.PeriodDate(dateKind)!.Value))}, {TablePeriods.KindLabel(dateKind)}). Sprawdź, czy tak ma być.";
 
     // ADR-092 §4.1, §4.5: braki dokumentu „do uzupełnienia”; regułę ma wyłącznie serwer.
     public Func<object, string, string?> CellMissing { get; } = static (row, column) => row switch

@@ -198,6 +198,9 @@ miejsca użycia i wpisy programu rozstrzyga wyłącznie `DictionaryUsage`; używ
 „Pokaż nieaktywne” (`ActiveRows.Hides`) — nowa lista ma robić tak samo. O wysłaną ewidencję (`vat_sent`) program pyta tylko wtedy, gdy wiersze po zmianie różnią się od wysłanego pliku
 (`JpkVatFileService.MatchesSent`); nowa ścieżka zapisu ewidencji musi pytać przez `VatEntryService`. „Data wpływu” na liście dokumentów: zakup z KSeF — dzień numeru KSeF, bez KSeF — data otrzymania albo
 wystawienia, sprzedaż — zawsze wystawienia (`DocumentTableQuery.PeriodDate`); do dokumentu program tej daty nie wpisuje.
+**Inny miesiąc VAT i pozycja do kartoteki (właściciel 2026-12-26, ADR-092 §11.26):** ⚠ przy „Miesiącu VAT” porównuje go z miesiącem dokumentu na liście (`DocumentListItem.PeriodDate` — ta sama
+reguła co `DocumentTableQuery.PeriodDate`, zmieniaj obie razem) i niczego nie blokuje. Prawy przycisk na pozycji zapisuje ją w kartotece i wiąże (`DocumentDetailsViewModel.SaveAsProduct`); towar z pozycji zakłada
+wyłącznie `ProductSearch.Create`. Prawy przycisk na nagłówku nadal otwiera „Kolumny”.
 **Pierwsze kroki (właściciel 2026-12-25, ADR-092 §11.20):** czego brakuje firmie, żeby działała, mówi na pulpicie wyłącznie `CompanyStartViewModel` — tylko czyta i prowadzi
 do ekranów, danych nieodczytanych nie zgłasza jako braku. Nowe ustawienie, bez którego firma nie ruszy, dopisz tam jako krok.
 **Kolejność prac po przeglądzie instrukcji starego programu (decyzje właściciela 2026-12-25):** najpierw **kursy walut** i **VAT-UE**; dokumentów cyklicznych

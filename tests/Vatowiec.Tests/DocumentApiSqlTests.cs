@@ -108,6 +108,15 @@ public sealed class DocumentApiSqlTests
             Assert.Contains((await directions.Content.ReadFromJsonAsync<TableColumnValuesResponse>(Web))!.Values, x => x.Value == "Sprzedaż");
         Assert.Equal(HttpStatusCode.BadRequest, (await read.PostAsJsonAsync(root + "/document-dictionaries/DocumentKinds/search",
             new DocumentDictionarySearchRequest(Sort: [new("RowVersion")]), Web)).StatusCode);
+        var tagged = Guid.NewGuid().ToString("N")[..8];
+        using (var added = await admin.PostAsJsonAsync(root + "/document-dictionaries/Products",
+            new DocumentDictionaryWriteRequest(new() { ["Name"] = "FX usługa " + tagged, ["IsActive"] = "true" }, OperationId: Guid.NewGuid()), Web))
+            Assert.True(added.IsSuccessStatusCode, await added.Content.ReadAsStringAsync());
+        // ADR-092 §11.26: szukanie towaru o dokładnie takiej nazwie (ProductSearch.Named).
+        foreach (var (name, expected) in new[] { ("FX usługa " + tagged, 1), ("FX usługa", 0) })
+            using (var named = await read.PostAsJsonAsync(root + "/document-dictionaries/Products/search",
+                new DocumentDictionarySearchRequest(name, Limit: 100, Filters: [new("IsActive", ["true"]), new("Name", [name])]), Web))
+                Assert.Equal(expected, (await named.Content.ReadFromJsonAsync<DocumentDictionaryRow[]>(Web))!.Length);
         var fz = kinds.Single(x => x.Values["Symbol"] == "FZ");
         var fzValues = new Dictionary<string, string?>(fz.Values) { ["NumberingSeriesId"] = seriesRow.Id.ToString() };
         using var kindSaved = await admin.PutAsJsonAsync(root + $"/document-dictionaries/DocumentKinds/{fz.Id}", new DocumentDictionaryWriteRequest(fzValues, fz.RowVersion));

@@ -830,3 +830,16 @@ zakładkach wynikają z jednej reguły (`DocumentTableQuery.PeriodDate`):
 - sprzedaż i dokumenty wewnętrzne — zawsze data wystawienia.
 
 To tylko sposób filtrowania. Program niczego nie wpisuje do dokumentu, a miesiąc ewidencji VAT podpowiada jak dotąd.
+
+### 11.26 Inny miesiąc VAT i pozycja do kartoteki prawym przyciskiem (2026-12-26)
+
+**Znak ⚠ przy „Miesiącu VAT”** („tu bym chciał gdzieś trójkącik ostrzegawczy, że miesiąc VAT inny niż miesiąc dokumentu”). Miesiąc dokumentu to ten,
+w którym dokument jest na liście, czyli według daty wybranej nad tabelą (wystawienia, operacji albo wpływu). Dymek podaje oba miesiące. Dokument
+ujęty w kilku miesiącach ma znak, gdy choć jeden jest inny. Dokument poza ewidencją i dokument bez daty znaku nie mają. Inny miesiąc bywa
+prawidłowy, więc program tylko informuje. Regułę daty mają `DocumentTableQuery.PeriodDate` (SQL) i `DocumentListItem.PeriodDate` (klient) —
+zmienia się je razem, a zgodność sprawdza `DocumentTableSqlTests`.
+
+**Prawy przycisk na pozycji** w szczegółach pod listą: „Zapisz w kartotece towarów i usług” (`DocumentDetailsViewModel.SaveAsProduct`). Program zakłada
+towar z nazwą, jednostką, stawką i kategorią VAT pozycji (ADR-052) i od razu wiąże z nim pozycję zwykłym zapisem komórki, także na fakturze z KSeF, bo
+powiązanie nie jest treścią faktury. Gdy aktywny towar o tej samej nazwie już jest, program pyta o powiązanie i nie zakłada drugiego. Polecenie jest
+nieaktywne przy pozycji już powiązanej, bez nazwy i bez prawa edycji. „Kolumny” zostają pod prawym przyciskiem nagłówka oraz pod klawiszem menu.

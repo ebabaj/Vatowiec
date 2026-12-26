@@ -74,6 +74,7 @@ public sealed class DesktopStartupSmokeTests
                             await DocumentWindowChecks.NewPurchaseStartsFromKind();
                             await DocumentWindowChecks.SaleIsTypedWhileServerAnswers();
                             await DocumentWindowChecks.EmptyCompanyShowsFirstSteps();
+                            await DocumentWindowChecks.LineIsSavedAsProductFromRowMenu();
                             await DocumentWindowChecks.EmptyLineDateStaysEmpty();
                             await DocumentWindowChecks.TypedDateIsSavedWhenAnotherDocumentIsClicked();
                             await DocumentWindowChecks.AddedLineKeepsDescriptionAssignment();

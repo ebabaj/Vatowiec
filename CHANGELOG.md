@@ -16,6 +16,10 @@ danych i dostosowuje je do nowej wersji.
   „Zaznacz kontrahenta do otwarcia”.
 - **Zgłoszenie błędu samo opisuje drogę.** „Zgłoś błąd” wpisuje do kroków ostatnie ekrany, zakładki i przyciski, np. dokument → „Sprzedawca” → karta
   kontrahenta → „Edytuj”. Nie ma w nich nazw ani numerów, a kroki możesz poprawić lub usunąć. Dołączysz też treść każdego widocznego komunikatu.
+- **Inny miesiąc VAT niż miesiąc dokumentu.** Na liście dokumentów przy „Miesiącu VAT” jest wtedy znak ⚠, a dymek podaje oba miesiące. To tylko
+  przypomnienie: program niczego nie blokuje ani nie zmienia.
+- **Pozycja do kartoteki prawym przyciskiem.** Kliknij prawym przyciskiem pozycję dokumentu i wybierz „Zapisz w kartotece towarów i usług”. Program
+  założy towar i powiąże go z pozycją. Gdy towar o tej nazwie już jest, zapyta tylko o powiązanie.
 - **Przyciski na mniejszym ekranie.** W niskim oknie przyciski po prawej są ciaśniejsze, więc „Zapisz do arkusza” i „Zamknij” na liście dokumentów nie
   znikają już pod dolną krawędzią.
 - **Terminy podatkowe.** RAPORTY → „Terminy podatkowe” pokazują, co i do kiedy trzeba zrobić: ZUS, zaliczki albo ryczałt, JPK_VAT i wpłatę VAT, VAT-UE,

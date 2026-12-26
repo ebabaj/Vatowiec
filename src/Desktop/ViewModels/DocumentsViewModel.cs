@@ -464,6 +464,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             cells = new DocumentCellWriter(api, companyId, CanEdit, CanSearchContractors, report, () => choices, text => Confirm?.Invoke(text) ?? Task.FromResult(false))
             {
                 Registers = registers,
+                DateKind = () => Period.Kind?.Code ?? TablePeriods.Issue,
                 Choose = (text, answers) => Choose?.Invoke(text, answers) ?? Task.FromResult<int?>(null),
                 UsesDefaults = (row, newLine) => started.Contains(row.Id) || IsOpenInvoice(row) && (newLine || row is { VatRegisterIds: null, TotalAmount: null }),
                 AfterWrite = async id => { await Details.Refresh(id); CountMonths(); }
@@ -963,17 +964,9 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Task SaveLineAsProduct(LineRow line) => !CanEdit || !line.CanSaveAsProduct ? Task.CompletedTask : run(async () =>
     {
         string? Id(Choice choice) => choice.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var values = new Dictionary<string, string?>
-        {
-            ["Name"] = line.Name.Trim(),
-            ["Unit"] = DocumentText.Text(line.Unit),
-            ["VatRateId"] = Id(line.VatRate),
-            ["VatCategoryId"] = Id(line.VatCategory),
-            ["IsActive"] = "true"
-        };
-        var saved = await api.SaveDocumentDictionaryRow(companyId, "Products", null, new DocumentDictionaryWriteRequest(values, OperationId: Guid.NewGuid()));
-        line.Product = new Choice(saved.Id, ProductDefaults.Text(saved.Values.GetValueOrDefault("Code"), line.Name.Trim()));
-        report($"Zapisano „{line.Name.Trim()}” w kartotece towarów i usług (nr {saved.Id}). Zapisz dokument, żeby zachować powiązanie pozycji.");
+        var saved = await ProductSearch.Create(api, companyId, line.Name.Trim(), DocumentText.Text(line.Unit), Id(line.VatRate), Id(line.VatCategory));
+        line.Product = new Choice(int.Parse(saved.Value!, System.Globalization.CultureInfo.InvariantCulture), saved.Label);
+        report($"Zapisano „{line.Name.Trim()}” w kartotece towarów i usług (nr {saved.Value}). Zapisz dokument, żeby zachować powiązanie pozycji.");
     });
 
     // ADR-065: wizualizacja PDF — na liście wskazany dokument, w formularzu otwarty (zapisany) dokument. Przycisk jest aktywny,

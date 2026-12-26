@@ -29,7 +29,7 @@
                                    Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineFilters}"
                                    Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                    SettingsId="DocumentDetailLineColumns" SettingsLabel="Konfiguracja kolumn pozycji dokumentu">
-          <ListBox ItemsSource="{Binding Lines}" desktop:RowSelection.Rows="{Binding MarkedLines, Mode=TwoWay}" desktop:RowSelection.IsMany="True" AutomationProperties.AutomationId="DocumentDetailLines" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox ItemsSource="{Binding Lines}" desktop:RowSelection.Rows="{Binding MarkedLines, Mode=TwoWay}" desktop:RowSelection.IsMany="True" ContextRequested="LineMenuRequested" AutomationProperties.AutomationId="DocumentDetailLines" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:DocumentDetailRow">
                 <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineColumns}" Classes.before="{Binding IsBeforeCorrection}"
