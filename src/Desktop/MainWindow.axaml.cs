@@ -46,7 +46,7 @@ public partial class MainWindow : Window, IProgramWindow
             else if (e.Row is DeclarationRow declaration) Run(() => model.Declarations?.WriteCell(declaration, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-072
             else if (e.Row is EuSummaryDocumentRow euDocument) Run(() => model.EuSummary?.WriteCell(euDocument, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-096
             else if (e.Row is TaxReturnTableRow taxReturn) Run(() => model.TaxReturn?.WriteCell(taxReturn, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-103
-            else if (e.Row is SocialContributionRow contribution) Run(() => model.SocialContributions?.WriteCell(contribution, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-081
+            else if (e.Row is SocialContributionRow contribution) Run(() => model.SocialContributions?.WriteCell(contribution, e.Column.Id, e.Text, e.ToMarked) ?? Task.CompletedTask); // ADR-081
             else if (e.Row is IncomeTaxTableRow lumpSum && model.LumpSum is { } lumpSumScreen) Run(() => lumpSumScreen.WriteCell(lumpSum, e.Column.Id, e.Text)); // ADR-085
             else if (e.Row is RevenueEntryRow revenue) Run(() => model.Revenue?.WriteCell(revenue, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-085
             else if (e.Row is IncomeTaxTableRow incomeTax) Run(() => model.IncomeTax?.WriteCell(incomeTax, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-084

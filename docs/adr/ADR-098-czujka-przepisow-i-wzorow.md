@@ -42,7 +42,7 @@ PIT i VAT-UE nie wykryje — stąd przypomnienie. Nie czyta komunikatów i obja�
 
 Strony `www.gov.pl` i `crd.gov.pl` nie odpowiadają serwerom GitHuba (dwa biegi 2026-12-26).
 Bieg na GitHubie pomija te 10 źródeł i wypisuje, czego nie sprawdził. To samo polecenie
-uruchomione na komputerze w Polsce sprawdza wszystkie 32:
+uruchomione na komputerze w Polsce sprawdza wszystkie 35:
 `python tools/watch/watch_sources.py --issues`.
 
 Od 2026-12-26 robi to co noc zadanie na komputerze właściciela, przed naprawą zgłoszeń

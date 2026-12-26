@@ -79,6 +79,24 @@
  },
  {
   "kind": "titles",
+  "name": "minimalne wynagrodzenie",
+  "phrase": "minimalnego wynagrodzenia za pracę oraz",
+  "check": "Kwoty składek ZUS do podpowiedzi na nowy rok: `ZusContributions` (pole Minimum)."
+ },
+ {
+  "kind": "titles",
+  "name": "prognozowane przeciętne wynagrodzenie",
+  "phrase": "kwoty ograniczenia rocznej podstawy wymiaru składek",
+  "check": "Kwoty składek ZUS do podpowiedzi na nowy rok: `ZusContributions` (pole Forecast)."
+ },
+ {
+  "kind": "titles",
+  "name": "przeciętne wynagrodzenie w IV kwartale",
+  "phrase": "w sektorze przedsiębiorstw, włącznie z wypłatami z zysku, w czwartym kwartale",
+  "check": "Składka zdrowotna ryczałtu na bieżący rok: `ZusContributions` (pole Enterprise)."
+ },
+ {
+  "kind": "titles",
   "name": "odsetki za zwłokę",
   "phrase": "odsetek za zwłokę",
   "check": "Stawka odsetek podatkowych, jeśli program ją podaje."

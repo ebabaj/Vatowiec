@@ -39,6 +39,8 @@ public sealed partial class MainViewModel
     public WorkspaceOperation[] SocialContributionOperations => socialContributions is not { } s ? [] : [
         DocumentOperation("Dodaj składkę", "SocialContributionAdd", s.StartAdding, () => s.CanEdit && !s.IsAdding,
             hint: s.CanEdit ? "Zapłacona składka na ubezpieczenia społeczne albo zdrowotna właściciela" : "Dodawanie i zmiany wymagają prawa do edycji dokumentów."),
+        DocumentOperation("Powiel", "SocialContributionDuplicate", () => Fire(s.Duplicate), () => s.CanDuplicate,
+            hint: "Dodaje zaznaczone składki za następny miesiąc. Nowe wiersze są zaznaczone, więc kolejne kliknięcie dodaje dalszy miesiąc."),
         DocumentOperation("Usuń", "SocialContributionDelete", () => Fire(s.Delete), () => s.CanDelete),
         DocumentOperation("Odśwież", "SocialContributionRefresh", () => Fire(s.Refresh), () => true, gap: true),
         CloseOperation("SocialContributionsClose", CloseDocumentArea)

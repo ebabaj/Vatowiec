@@ -110,7 +110,7 @@ public static class TaxCalendar
             var owners = source.Owners.Count(x => OwnerTaxRules.ShareFor(x.Terms, source.Owners.Length, period).Numerator > 0);
             var known = paid.Where(x => x.ContactId is not null).Select(x => x.ContactId).Distinct().Count();
             var done = paid.Length > 0 && (owners <= 1 || known >= owners);
-            Add(TaxDeadlineKinds.Social, period, null, Day(next, 20), "Składki ZUS i deklaracja DRA", name, ZusSource, amount: paid.Length > 0 ? paid.Sum(x => x.Amount) : null, done: done,
+            Add(TaxDeadlineKinds.Social, period, null, Day(next, ZusContributions.DueDay), "Składki ZUS i deklaracja DRA", name, ZusSource, amount: paid.Length > 0 ? paid.Sum(x => x.Amount) : null, done: done,
                 note: done ? "Zapłacone składki są wpisane w DOKUMENTY → Składki ZUS."
                     : paid.Length > 0 ? $"Składki wpisano dla {known} z {owners} właścicieli." : null);
         }

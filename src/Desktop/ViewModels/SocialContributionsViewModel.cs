@@ -28,7 +28,7 @@ public sealed record SocialContributionRow(SocialContributionResponse Item, stri
 // ADR-081 §2.3: DOKUMENTY → Składki ZUS — zapłacone składki właściciela (do odliczeń w PIT i ryczałcie). Odczyt ViewDocuments,
 // dodawanie, zmiany w komórkach i usuwanie EditDocuments; zapis w zamkniętym okresie PIT odrzuca serwer (period_closed).
 public sealed class SocialContributionsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit,
-    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null)
+    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, TimeProvider? time = null)
     : INotifyPropertyChanged, ICountedTable
 {
     public const string TableId = "SocialContributions";
@@ -38,11 +38,12 @@ public sealed class SocialContributionsViewModel(IVatowiecApiClient api, Guid co
 
     private SocialContributionRow[] all = [];
     private SocialContributionRow[] rows = [];
-    private SocialContributionRow? selected;
-    private bool adding;
-    private string newPeriod = "", newPaidOn = "", newAmount = "", newPerson = "", newNotes = "";
+    private IReadOnlyList<object> marked = [];
+    private bool adding, ownPaidOn, placing;
+    private string newPeriod = "", newPeriodTo = "", newPaidOn = "", newAmount = "", newPerson = "", newNotes = "";
     private TaxCodeChoice newKind = Kinds[0];
-    private Guid? operationId;
+    // Klucz operacji należy do treści wpisu: ponowienie po zerwanym połączeniu nie dodaje składki drugi raz.
+    private readonly Dictionary<SocialContributionRequest, Guid> operations = [];
     // ADR-084 §5.6: właściciel (podatnik), czyją zaliczkę pomniejsza składka, i jej ujęcie.
     private static readonly TaxCodeChoice NoOwner = new(null, "(nie wskazano)");
     private TaxCodeChoice newOwner = NoOwner, newTreatment = Treatments[0];
@@ -50,8 +51,13 @@ public sealed class SocialContributionsViewModel(IVatowiecApiClient api, Guid co
 
     public bool CanEdit => canEdit;
     public SocialContributionRow[] Rows => rows;
-    public SocialContributionRow? Selected { get => selected; set { selected = value; ChangedAll(); } }
-    public bool CanDelete => canEdit && selected is not null;
+    public SocialContributionRow? Selected { get => marked is [SocialContributionRow row] ? row : null; set => Marked = value is null ? [] : [value]; }
+    // Zaznaczone wiersze (RowSelection): „Powiel” i Ctrl+Enter w komórce działają na wszystkich, „Usuń” — na jednym.
+    public IReadOnlyList<object> Marked { get => marked; set { if (placing) return; marked = value ?? []; ChangedAll(); } }
+    private SocialContributionRow[] MarkedRows => [.. marked.OfType<SocialContributionRow>()];
+    public bool CanDelete => canEdit && Selected is not null;
+    public bool CanDuplicate => canEdit && !adding && marked.Count > 0;
+    private DateOnly Today => PolishTime.Today(time ?? TimeProvider.System);
     public string Status => all.Length == 0 ? "Brak zapisanych składek. Dodaj zapłaconą składkę przyciskiem „Dodaj składkę”." : "";
     public string CountText => TableCounts.Text("Składki", TableCounts.Local(rows.Length, all.Length), rows.Length, false);
     public string CountHint => TableCounts.Hint("Składki", "firmy", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
@@ -63,10 +69,84 @@ public sealed class SocialContributionsViewModel(IVatowiecApiClient api, Guid co
 
     // Panel dodawania jednej składki (panel jednego elementu ma własne przyciski — ADR-079 §10).
     public bool IsAdding => adding;
-    public string NewPeriod { get => newPeriod; set { newPeriod = value ?? ""; Changed(); } }
-    public string NewPaidOn { get => newPaidOn; set { newPaidOn = value ?? ""; Changed(); } }
-    public TaxCodeChoice NewKind { get => newKind; set { if (value is not null) { newKind = value; Changed(); } } }
-    public string NewAmount { get => newAmount; set { newAmount = value ?? ""; Changed(); } }
+    public string NewPeriod
+    {
+        get => newPeriod;
+        set
+        {
+            if (newPeriod == (value ?? "")) return;
+            newPeriod = value ?? "";
+            if (!ownPaidOn) newPaidOn = ProposedPaidOn();
+            RefreshSuggestions(suggestion.Code);
+        }
+    }
+    // Ostatni miesiąc przy dodawaniu kilku naraz; puste — jeden miesiąc.
+    public string NewPeriodTo { get => newPeriodTo; set { newPeriodTo = value ?? ""; Changed(); Changed(nameof(SaveLabel)); } }
+    public string NewPaidOn { get => newPaidOn; set { if (newPaidOn == (value ?? "")) return; newPaidOn = value ?? ""; ownPaidOn = true; Changed(); } }
+    public TaxCodeChoice NewKind { get => newKind; set { if (value is not null && value != newKind) { newKind = value; Propose(); } } }
+    public string NewAmount
+    {
+        get => newAmount;
+        set
+        {
+            if (newAmount == (value ?? "")) return;
+            newAmount = value ?? "";
+            // Kwota wpisana ręcznie nie jest już podpowiedzią.
+            if (suggestion.Code is not null) { suggestion = OwnAmount; Changed(nameof(NewSuggestion)); }
+            Changed();
+        }
+    }
+    public string SaveLabel => string.IsNullOrWhiteSpace(newPeriodTo) ? "Zapisz składkę" : "Zapisz składki";
+
+    // ADR-081 §2.3a: podpowiedzi kwot ZUS dla miesiąca i rodzaju; kwotę zatwierdza użytkownik.
+    private static readonly TaxCodeChoice OwnAmount = new(null, "(własna kwota)");
+    private TaxCodeChoice suggestion = OwnAmount;
+    public TaxCodeChoice[] Suggestions { get; private set; } = [OwnAmount];
+    public TaxCodeChoice NewSuggestion
+    {
+        get => suggestion;
+        set
+        {
+            if (value is null || value == suggestion) return;
+            suggestion = value;
+            if (Suggested(NewMonth, value.Code) is { } x) newAmount = DocumentText.Amount(x.Amount);
+            Changed(); Changed(nameof(NewAmount));
+        }
+    }
+    public string SuggestionHint => newKind.Code == SocialContributionKinds.Social
+        ? "Kwoty składek społecznych są bez Funduszu Pracy — nie odlicza się go od dochodu ani przychodu (w księdze jest kosztem). Mały ZUS plus wpisz ręcznie."
+        : Suggestions.Any(x => x.Code == ZusContributions.LumpSumLow) || NewMonth is null
+            ? "Przy ryczałcie wybierz próg według przychodu od początku roku. Przy skali i podatku liniowym składka zależy od dochodu — podpowiedź to najniższa kwota."
+            : $"Kwot dla ryczałtu za {ClosedPeriodAreas.Month(NewMonth.Value)} program nie zna. ZUS podaje je w styczniu danego roku.";
+
+    private int? NewMonth => CompanyTaxSettingsViewModel.ParseMonth(newPeriod);
+    private ZusContribution? Suggested(int? period, string? code) =>
+        period is { } p && code is not null ? ZusContributions.For(p, newKind.Code).FirstOrDefault(x => x.Code == code) : null;
+
+    private string ProposedPaidOn()
+    {
+        var date = NewMonth is { } p && ZusContributions.Due(p) is var due && due <= Today ? due : Today;
+        return date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+    }
+
+    // Lista kwot dla miesiąca i rodzaju; wybrany wariant zostaje, a jego kwota jest liczona dla nowego miesiąca.
+    private void RefreshSuggestions(string? code)
+    {
+        var had = suggestion.Code is not null;
+        Suggestions = [OwnAmount, .. (NewMonth is { } p ? ZusContributions.For(p, newKind.Code) : []).Select(x => new TaxCodeChoice(x.Code, $"{x.Label} — {DocumentText.Amount(x.Amount)} zł"))];
+        suggestion = Suggestions.FirstOrDefault(x => x.Code == code) ?? OwnAmount;
+        if (Suggested(NewMonth, suggestion.Code) is { } x) newAmount = DocumentText.Amount(x.Amount);
+        else if (had) newAmount = ""; // kwota innego miesiąca nie zostaje w polu
+        ChangedAll();
+    }
+
+    // Wariant ostatniej składki tego rodzaju; bez niego kwota zostaje pusta.
+    private void Propose()
+    {
+        newAmount = "";
+        var last = all.Select(x => x.Item).Where(x => x.Kind == newKind.Code).OrderByDescending(x => x.Period).ThenByDescending(x => x.Id).FirstOrDefault();
+        RefreshSuggestions(last is null ? null : ZusContributions.Find(last.Period, last.Kind, last.Amount)?.Code);
+    }
     public string NewPerson { get => newPerson; set { newPerson = value ?? ""; Changed(); } }
     public string NewNotes { get => newNotes; set { newNotes = value ?? ""; Changed(); } }
 
@@ -99,21 +179,28 @@ public sealed class SocialContributionsViewModel(IVatowiecApiClient api, Guid co
 
     private void Accept(IEnumerable<SocialContributionResponse> items)
     {
-        var id = selected?.Item.Id;
+        var ids = MarkedIds;
         all = [.. items.Select(Wrap)];
-        Arrange(id);
+        Place(ids);
     }
 
-    private void Arrange(int? id)
+    private int[] MarkedIds => [.. MarkedRows.Select(x => x.Item.Id)];
+
+    private void Place(params int[] ids)
     {
         rows = LocalTable.Apply(all, TableCatalog.SocialContributions, sort?.Invoke() ?? [], filters?.Invoke() ?? [], (row, column) => row.Cell(column));
-        selected = all.FirstOrDefault(x => x.Item.Id == id);
-        ChangedAll();
+        marked = [.. rows.Where(x => ids.Contains(x.Item.Id))];
+        // Lista po podmianie wierszy zgłasza jeszcze dawne zaznaczenie — nie może ono zastąpić nowego.
+        placing = true;
+        try { ChangedAll(); }
+        finally { placing = false; }
+        marked = [.. marked]; // nowy obiekt — lista ma ponownie przyjąć zaznaczenie
+        Changed(nameof(Marked));
     }
 
     public Task Arrange()
     {
-        Arrange(selected?.Item.Id);
+        Place(MarkedIds);
         return Task.CompletedTask;
     }
 
@@ -124,38 +211,104 @@ public sealed class SocialContributionsViewModel(IVatowiecApiClient api, Guid co
     {
         if (!canEdit) return;
         var last = all.OrderByDescending(x => x.Item.PaidOn).FirstOrDefault()?.Item;
-        var previous = DateTime.Today.AddMonths(-1);
+        var previous = Today.AddMonths(-1);
         newPeriod = ClosedPeriodAreas.Month(previous.Year * 100 + previous.Month);
-        newPaidOn = DateTime.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-        newKind = Kinds[0]; newAmount = ""; newPerson = last?.PersonName ?? ""; newNotes = "";
+        newPeriodTo = ""; ownPaidOn = false;
+        newPaidOn = ProposedPaidOn();
+        newKind = Kinds[0]; newPerson = last?.PersonName ?? ""; newNotes = "";
         newTreatment = Treatments[0];
         newOwner = OwnerChoices.FirstOrDefault(x => x.Code is not null && x.Code == last?.ContactId?.ToString(CultureInfo.InvariantCulture)) ?? NoOwner;
-        operationId = Guid.NewGuid();
         adding = true;
-        ChangedAll();
+        Propose();
     }
 
-    public void CancelAdding() { adding = false; operationId = null; ChangedAll(); }
+    public void CancelAdding() { adding = false; ChangedAll(); }
 
     public Task Add() => !canEdit || !adding ? Task.CompletedTask : run(async () =>
     {
-        var period = CompanyTaxSettingsViewModel.ParseMonth(newPeriod) ?? throw new ArgumentException("Za miesiąc: wpisz miesiąc, np. 11.2026.");
+        var period = NewMonth ?? throw new ArgumentException("Za miesiąc: wpisz miesiąc, np. 11.2026.");
         var paid = ParseDate(newPaidOn) ?? throw new ArgumentException("Data zapłaty: wpisz datę dd.mm.rrrr.");
         var amount = DocumentText.Decimal(newAmount, "Kwota") ?? throw new ArgumentException("Kwota: wpisz kwotę składki.");
-        var request = new SocialContributionRequest(period, paid, newKind.Code, amount, DocumentText.Text(newPerson), DocumentText.Text(newNotes),
-            OperationId: operationId ??= Guid.NewGuid(), ContactId: Contact(newOwner), Treatment: newTreatment.Code!);
-        var added = await api.SaveSocialContribution(companyId, null, request);
-        adding = false; operationId = null;
-        all = [.. all, Wrap(added)];
-        Arrange(added.Id);
-        report($"Dodano składkę: {new SocialContributionRow(added)}, {DocumentText.Amount(added.Amount)} zł.");
+        var first = new SocialContributionRequest(period, paid, newKind.Code, amount, DocumentText.Text(newPerson), DocumentText.Text(newNotes),
+            ContactId: Contact(newOwner), Treatment: newTreatment.Code!);
+        if (string.IsNullOrWhiteSpace(newPeriodTo))
+        {
+            var added = await Send(first);
+            adding = false;
+            Place(added.Id);
+            report($"Dodano składkę: {new SocialContributionRow(added)}, {DocumentText.Amount(added.Amount)} zł.");
+            return;
+        }
+        var last = CompanyTaxSettingsViewModel.ParseMonth(newPeriodTo) ?? throw new ArgumentException("Do miesiąca: wpisz miesiąc, np. 11.2026, albo zostaw puste.");
+        if (last < period) throw new ArgumentException("Do miesiąca: wpisz miesiąc nie wcześniejszy niż „Za miesiąc”.");
+        // Cały zakres sprawdzamy przed pierwszym zapisem.
+        var requests = new List<SocialContributionRequest>();
+        var skipped = new List<int>();
+        for (var month = period; month <= last; month = ZusContributions.Next(month))
+        {
+            if (requests.Count + skipped.Count >= 24) throw new ArgumentException("Naraz można dodać najwyżej 24 miesiące.");
+            if (Exists(month, first.Kind, first.ContactId)) { skipped.Add(month); continue; }
+            var date = ZusContributions.MovePayment(period, paid, month);
+            if (date > Today) throw new ArgumentException($"Składka za {ClosedPeriodAreas.Month(month)} miałaby datę zapłaty {date:dd.MM.yyyy}, późniejszą niż dziś. Wpisz wcześniejszy ostatni miesiąc.");
+            var value = suggestion.Code is null ? amount : Suggested(month, suggestion.Code)?.Amount
+                ?? throw new ArgumentException($"Nie ma podpowiedzi kwoty za {ClosedPeriodAreas.Month(month)}. Wpisz wcześniejszy ostatni miesiąc.");
+            requests.Add(first with { Period = month, PaidOn = date, Amount = value });
+        }
+        var omitted = skipped.Count == 0 ? "" : $" Pominięto miesiące, które już mają taką składkę: {string.Join(", ", skipped.Select(ClosedPeriodAreas.Month))}.";
+        if (requests.Count == 0) { report("Nic nie dodano." + omitted); return; }
+        await SendAll(requests);
+        adding = false;
+        ChangedAll();
+        report($"Dodano składki: {requests.Count}, razem {DocumentText.Amount(requests.Sum(x => x.Amount!.Value))} zł.{omitted}");
     });
 
-    public Task Delete() => selected is not { } row || !canEdit ? Task.CompletedTask : run(async () =>
+    private bool Exists(int period, string? kind, int? contactId) => all.Any(x => x.Item.Period == period && x.Item.Kind == kind && x.Item.ContactId == contactId);
+
+    private async Task<SocialContributionResponse> Send(SocialContributionRequest request)
+    {
+        if (!operations.TryGetValue(request, out var id)) operations[request] = id = Guid.NewGuid();
+        var added = await api.SaveSocialContribution(companyId, null, request with { OperationId = id });
+        operations.Remove(request);
+        all = [.. all, Wrap(added)];
+        return added;
+    }
+
+    // Po błędzie w środku zapisane wpisy zostają na liście, a ponowienie dodaje tylko brakujące.
+    private async Task SendAll(IEnumerable<SocialContributionRequest> requests)
+    {
+        var added = new List<int>();
+        try { foreach (var request in requests) added.Add((await Send(request)).Id); }
+        finally { if (added.Count > 0) Place([.. added]); }
+    }
+
+    // „Powiel”: każda zaznaczona składka za najbliższy następny miesiąc bez takiego wpisu. Nowe wiersze są zaznaczone, więc kolejne „Powiel” idzie dalej.
+    public Task Duplicate() => !CanDuplicate ? Task.CompletedTask : run(async () =>
+    {
+        var requests = new List<SocialContributionRequest>();
+        var check = false;
+        foreach (var x in MarkedRows.Select(x => x.Item).OrderBy(x => x.Period).ThenBy(x => x.Id))
+        {
+            var month = ZusContributions.Next(x.Period);
+            while (Exists(month, x.Kind, x.ContactId) || requests.Any(r => r.Period == month && r.Kind == x.Kind && r.ContactId == x.ContactId)) month = ZusContributions.Next(month);
+            var date = ZusContributions.MovePayment(x.Period, x.PaidOn, month);
+            var name = $"{SocialContributionKinds.Label(x.Kind)} za {ClosedPeriodAreas.Month(month)}";
+            if (date > Today) throw new ArgumentException($"{name}: data zapłaty wypadałaby {date:dd.MM.yyyy}, później niż dziś. Dodaj tę składkę po zapłacie.");
+            var known = ZusContributions.Find(x.Period, x.Kind, x.Amount);
+            var amount = known is null ? x.Amount : ZusContributions.For(month, x.Kind).FirstOrDefault(o => o.Code == known.Code)?.Amount
+                ?? throw new ArgumentException($"{name}: program nie zna jeszcze kwoty na ten miesiąc. Dodaj składkę przyciskiem „Dodaj składkę”.");
+            check |= known is null && month / 100 != x.Period / 100;
+            requests.Add(new(month, date, x.Kind, amount, x.PersonName, x.Notes, ContactId: x.ContactId, Treatment: x.Treatment));
+        }
+        await SendAll(requests);
+        report($"Powielono składki: {string.Join(", ", requests.Select(x => $"{SocialContributionKinds.Label(x.Kind).ToLowerInvariant()} za {ClosedPeriodAreas.Month(x.Period)}"))}. "
+            + (check ? "To nowy rok — sprawdź kwotę i datę zapłaty." : "Sprawdź datę zapłaty."));
+    });
+
+    public Task Delete() => Selected is not { } row || !canEdit ? Task.CompletedTask : run(async () =>
     {
         await api.DeleteSocialContribution(companyId, row.Item.Id, row.Item.RowVersion);
         all = [.. all.Where(x => x.Item.Id != row.Item.Id)];
-        Arrange(null);
+        Place();
         report($"Usunięto składkę: {row}.");
     });
 
@@ -163,7 +316,15 @@ public sealed class SocialContributionsViewModel(IVatowiecApiClient api, Guid co
     private readonly CellEdits edits = new(run, report);
     public IReadOnlyDictionary<string, TableCellState> CellStates => edits.States;
 
-    public Task WriteCell(SocialContributionRow row, string column, string? text) => !canEdit || !EditableColumns.Contains(column) ? Task.CompletedTask :
+    public async Task WriteCell(SocialContributionRow row, string column, string? text, bool toMarked = false)
+    {
+        // Ctrl+Enter: ta sama wartość we wszystkich zaznaczonych wierszach.
+        int[] ids = toMarked && marked.Contains(row) ? MarkedIds : [row.Item.Id];
+        foreach (var id in ids)
+            if (all.FirstOrDefault(x => x.Item.Id == id) is { } current) await WriteOne(id == row.Item.Id ? row : current, column, text);
+    }
+
+    private Task WriteOne(SocialContributionRow row, string column, string? text) => !canEdit || !EditableColumns.Contains(column) ? Task.CompletedTask :
         edits.Write(row, column, text, () => Changed(nameof(CellStates)), async () =>
     {
         var before = TableFilters.Canonical(row.Cell(column)) ?? "";
@@ -177,7 +338,7 @@ public sealed class SocialContributionsViewModel(IVatowiecApiClient api, Guid co
             throw;
         }
         all = [.. all.Select(x => x.Item.Id == updated.Id ? Wrap(updated) : x)];
-        Arrange(updated.Id);
+        Place(MarkedIds is { Length: > 1 } ids && ids.Contains(updated.Id) ? ids : [updated.Id]);
         report("Zapisano zmianę składki.");
     });
 

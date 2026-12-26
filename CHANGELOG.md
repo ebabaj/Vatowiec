@@ -8,6 +8,8 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **Składki ZUS bez przepisywania.** Przy dodawaniu składki program podpowiada kwotę: społeczne pełne albo preferencyjne, zdrowotną według progu ryczałtu
+  albo najniższą. Wypełnij „Do miesiąca”, a doda składki za kilka miesięcy naraz. „Powiel” kopiuje zaznaczone składki na następny miesiąc.
 - **Terminy podatkowe.** RAPORTY → „Terminy podatkowe” pokazują, co i do kiedy trzeba zrobić: ZUS, zaliczki albo ryczałt, JPK_VAT i wpłatę VAT, VAT-UE,
   pliki roczne, zeznania i spis z natury. Najbliższe terminy są też na pulpicie. Termin z soboty, niedzieli albo święta program przesuwa na dzień
   roboczy, a to, co już zrobione w programie, zaznacza sam. Terminy możesz zapisać do kalendarza w komputerze albo telefonie.

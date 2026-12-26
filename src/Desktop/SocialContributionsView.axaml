@@ -23,7 +23,7 @@
                                  Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributionFilters}"
                                  Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                  SettingsId="SocialContributionColumns" SettingsLabel="Konfiguracja kolumn tabeli składek">
-        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.AutomationId="SocialContributions"
+        <ListBox ItemsSource="{Binding Rows}" desktop:RowSelection.Rows="{Binding Marked, Mode=TwoWay}" desktop:RowSelection.IsMany="True" AutomationProperties.AutomationId="SocialContributions"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:SocialContributionRow">
@@ -44,12 +44,22 @@
               <TextBox Text="{Binding NewPeriod}" Width="100" PlaceholderText="np. 11.2026" AutomationProperties.AutomationId="SocialContributionPeriod"/>
             </StackPanel>
             <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Do miesiąca" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewPeriodTo}" Width="100" PlaceholderText="tylko jeden" AutomationProperties.AutomationId="SocialContributionPeriodTo"
+                       ToolTip.Tip="Wypełnij, gdy dodajesz składki za kilka miesięcy naraz. Daty zapłaty kolejnych miesięcy program wyliczy z pierwszej."/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
               <TextBlock Text="Data zapłaty" Classes="cardLabel"/>
               <TextBox Text="{Binding NewPaidOn}" Width="110" PlaceholderText="dd.mm.rrrr" AutomationProperties.AutomationId="SocialContributionPaidOn"/>
             </StackPanel>
             <StackPanel Margin="0,0,12,4">
               <TextBlock Text="Rodzaj" Classes="cardLabel"/>
               <ComboBox ItemsSource="{x:Static vm:SocialContributionsViewModel.Kinds}" SelectedItem="{Binding NewKind}" Width="140" AutomationProperties.AutomationId="SocialContributionKind"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Podpowiedź ZUS" Classes="cardLabel"/>
+              <ComboBox ItemsSource="{Binding Suggestions}" SelectedItem="{Binding NewSuggestion}" Width="330" AutomationProperties.AutomationId="SocialContributionSuggestion"
+                        ToolTip.Tip="{Binding SuggestionHint}"/>
             </StackPanel>
             <StackPanel Margin="0,0,12,4">
               <TextBlock Text="Kwota" Classes="cardLabel"/>
@@ -74,10 +84,11 @@
               <TextBox Text="{Binding NewNotes}" Width="260" MaxLength="2000"/>
             </StackPanel>
           </WrapPanel>
+          <TextBlock Classes="cardHint" TextWrapping="Wrap" Text="{Binding SuggestionHint}" AutomationProperties.AutomationId="SocialContributionSuggestionHint"/>
           <TextBlock Classes="cardHint" TextWrapping="Wrap"
                      Text="Składkę odlicza się według daty zapłaty. Jeżeli miesiąc zapłaty jest zamknięty (podatek dochodowy), zapis zostanie wstrzymany — okres otwiera się w Ustawieniach firmy → Podatki."/>
           <WrapPanel>
-            <Button Content="Zapisz składkę" Click="AddClick" Margin="0,0,8,4" AutomationProperties.AutomationId="SocialContributionSave"/>
+            <Button Content="{Binding SaveLabel}" Click="AddClick" Margin="0,0,8,4" AutomationProperties.AutomationId="SocialContributionSave"/>
             <Button Content="Anuluj" Click="CancelClick" Margin="0,0,8,4" AutomationProperties.AutomationId="SocialContributionCancel"/>
           </WrapPanel>
         </StackPanel>

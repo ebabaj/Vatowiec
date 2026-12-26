@@ -551,6 +551,10 @@ i ich stan zmienia tylko `KsefSubmissions`, wysyła `KsefSubmissionService` (Ope
 (`KsefSubmissions.Locked`, kod `document_sending`) — nowa ścieżka zapisu dokumentu też musi to sprawdzić. Numer dostaje dokument tylko z produkcji. Panel klienta: `KsefSendViewModel`.
 **Data i skrót faktury z KSeF (ADR-055 §13):** datę wystawienia faktury w skrzynce podaje sama faktura (`P_1`), nie metadane paczki; zgodność skrótu pliku liczy wyłącznie `KsefSync.HashMatches`.
 
+**Kwoty składek ZUS (właściciel 2026-12-26: „Męczy mnie to klepanie”, [ADR-081](docs/adr/ADR-081-profil-podatkowy-okresy-i-skladki.md) §2.3a):** podpowiada je wyłącznie `ZusContributions`
+z ogłoszonych wielkości; rok bez ogłoszenia nie ma podpowiedzi. Kwoty społeczne są zawsze bez Funduszu Pracy, bo się go nie odlicza. „Powiel” i dodawanie kilku miesięcy pomijają miesiące z wpisem i nie dodają
+składek z przyszłą datą zapłaty. Kwotę i datę zatwierdza użytkownik.
+
 **Terminy podatkowe ([ADR-100](docs/adr/ADR-100-kalendarz-terminow-podatkowych.md)):** terminy firmy oblicza wyłącznie `TaxCalendar` (Core.Application), dane składa `TaxCalendarService`; dzień wpłaty
 zaliczek i ryczałtu podają zestawy reguł, pozostałe terminy z podstawą prawną są tylko w `TaxCalendar`. Dni wolne zna wyłącznie `PolishHolidays` (`NextWorkingDay`) — nie licz weekendów i świąt osobno.
 Nowy obowiązek z terminem (deklaracja, plik) dopisz tam razem z przejściem w `MainViewModel.OpenTaxDeadline`. Stan „zrobione” wynika z danych programu, a gdy ich nie ma — z oznaczenia użytkownika

@@ -72,6 +72,30 @@ w zamkniętym okresie `PIT` (miesiąc zapłaty) odrzucany. Ekran: DOKUMENTY → 
 Składki pracowników i Fundusz Pracy to koszt w KPiR (kol. 15) — księguje się je dowodem (np. DW) z kategorią kosztu,
 nie w tej tabeli.
 
+### 2.3a. Podpowiedzi kwot i „Powiel” (właściciel 2026-12-26: „Męczy mnie to klepanie”)
+
+Kwoty składek właściciela ma wyłącznie `ZusContributions` (SharedContracts). Liczy je z ogłoszonych wielkości, każdą składkę zaokrągla osobno,
+a wynik za 2026 r. zgadza się co do grosza ze [stroną ZUS](https://www.zus.pl/baza-wiedzy/skladki-wskazniki-odsetki/skladki/wysokosc-skladek-na-ubezpieczenia-spoleczne).
+Program tej strony nie odpytuje: to zwykła strona internetowa bez pliku do pobrania, a kwoty zmieniają się raz w roku.
+
+| Rok | Prognozowane wynagrodzenie | Minimalne wynagrodzenie | IV kwartał poprzedniego roku |
+|---|---|---|---|
+| 2025 | 8 673 zł (M.P. 2024 poz. 1051) | 4 666 zł (Dz.U. 2024 poz. 1362) | 8 549,18 zł (M.P. 2025 poz. 84) |
+| 2026 | 9 420 zł (M.P. 2025 poz. 1206) | 4 806 zł (Dz.U. 2025 poz. 1242) | 9 228,64 zł (M.P. 2026 poz. 117) |
+| 2027 | 10 033 zł (M.P. 2026 poz. 1098) | 4 950 zł (Dz.U. 2026 poz. 1213) | ogłoszenie w styczniu 2027 r. |
+
+- **Społeczne:** pełna podstawa (60% prognozowanego wynagrodzenia) albo preferencyjna (30% minimalnego), z chorobowym albo bez; wypadkowa 1,67%.
+  Kwoty są bez Funduszu Pracy. W 2026 r. chorobowa i Fundusz Pracy wynoszą po 138,47 zł, więc 1 788,29 zł to składki z chorobowym **albo** przelew bez
+  chorobowego z Funduszem Pracy. W drugim przypadku do odliczenia jest 1 649,82 zł.
+- **Zdrowotna:** ryczałt według trzech progów przychodu, skala i podatek liniowy — tylko najniższa kwota (rok składkowy od lutego do stycznia).
+- Miesiąc bez ogłoszonych kwot nie ma podpowiedzi. Małego ZUS plus i składki od dochodu program nie wylicza.
+- **Kilka miesięcy naraz** („Do miesiąca”): miesiące z taką składką są pomijane, a zakres sięgający przyszłej zapłaty niczego nie zapisuje.
+- **„Powiel”** dodaje zaznaczone składki za najbliższy następny miesiąc bez takiego wpisu. Kwota rozpoznana jako podpowiedź przechodzi na nowy rok
+  w nowej wysokości; inną program kopiuje i na przełomie roku prosi o sprawdzenie.
+- Data zapłaty: składka zapłacona w terminie dostaje termin kolejnego miesiąca, inna — ten sam dzień miesiąca. Zatwierdza ją użytkownik.
+
+Nowy rok: dopisz wiersz w `ZusContributions` (czujka z ADR-098 pilnuje trzech ogłoszeń).
+
 ### 2.4. Reguły podatkowe — w kodzie, wersjonowane, ze źródłem
 
 > Zmienione 2026-12-19: stawki ryczałtu i zasady podatku dochodowego są w zestawach reguł, które administrator instalacji może zmienić
