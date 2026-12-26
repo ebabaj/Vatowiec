@@ -709,7 +709,7 @@
               <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteFakturaXlTokenClick"/><Button Content="Anuluj" Click="CancelFakturaXlDeleteClick"/></WrapPanel>
             </StackPanel>
             <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → KSeF" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock Text="Token KSeF tej firmy (z Aplikacji Podatnika KSeF, z uprawnieniem do odczytu faktur). Usługa VATowiec Operations pobiera nim co ustawioną liczbę minut faktury nowe od poprzedniego pobrania do skrzynki (DOKUMENTY → Faktury z KSeF). Zapisany token jest szyfrowany kluczem usługi i nigdy nie jest wyświetlany." TextWrapping="Wrap"/>
+            <TextBlock Text="Program loguje się do KSeF certyfikatem albo tokenem z Aplikacji Podatnika KSeF i co ustawioną liczbę minut pobiera nowe faktury do skrzynki (DOKUMENTY → Faktury z KSeF). Certyfikat i token są zaszyfrowane i nigdy nie są wyświetlane." TextWrapping="Wrap"/>
             <TextBlock Text="{Binding KsefStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefSettingsStatus"/>
             <WrapPanel>
               <TextBlock Text="Środowisko" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -720,14 +720,26 @@
               <TextBox Text="{Binding KsefDownloadFrom, Mode=TwoWay}" Width="110" MaxLength="10" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefDownloadFrom"/>
               <CheckBox Content="Pobieraj automatycznie" IsChecked="{Binding KsefEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefEnabled"/>
             </WrapPanel>
-            <TextBlock Text="Nowy token KSeF (puste pole = token bez zmian)" TextWrapping="Wrap"/>
+            <TextBlock Text="Certyfikat KSeF (zalecany)" FontWeight="SemiBold"/>
+            <TextBlock Text="Wpisz hasło ustawione przy pobieraniu certyfikatu typu „Uwierzytelnienie”, a potem wskaż plik .p12 albo plik .crt i jego plik .key. Hasła program nie zapisuje." TextWrapping="Wrap"/>
+            <WrapPanel>
+              <TextBox x:Name="KsefCertificatePassword" PasswordChar="●" MaxLength="200" Width="280" Margin="0,0,8,0" PlaceholderText="Hasło pliku certyfikatu" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefCertificatePassword"/>
+              <Button Content="Wczytaj certyfikat…" Click="SaveKsefCertificateClick" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="SaveKsefCertificate"/>
+              <Button Content="Usuń certyfikat…" Click="RequestKsefCertificateDeleteClick" IsEnabled="{Binding CanDeleteKsefCertificate}"/>
+            </WrapPanel>
+            <StackPanel IsVisible="{Binding ConfirmKsefCertificateDelete}" Spacing="8">
+              <TextBlock Text="Czy usunąć certyfikat KSeF tej firmy z programu? W KSeF pozostanie ważny. Bez certyfikatu program zaloguje się tokenem, a gdy go nie ma — pobieranie się zatrzyma." TextWrapping="Wrap"/>
+              <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteKsefCertificateClick"/><Button Content="Anuluj" Click="CancelKsefCertificateDeleteClick"/></WrapPanel>
+            </StackPanel>
+            <TextBlock Text="Token KSeF" FontWeight="SemiBold"/>
+            <TextBlock Text="Nowy token KSeF (puste pole = token bez zmian). Gdy jest certyfikat, program używa certyfikatu." TextWrapping="Wrap"/>
             <TextBox x:Name="KsefTokenInput" PasswordChar="●" MaxLength="300" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefToken"/>
             <WrapPanel>
               <Button Content="Zapisz ustawienia KSeF" Click="SaveKsefSettingsClick" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="SaveKsefSettings"/>
               <Button Content="Usuń token…" Click="RequestKsefDeleteClick" IsEnabled="{Binding CanDeleteKsefToken}"/>
             </WrapPanel>
             <StackPanel IsVisible="{Binding ConfirmKsefDelete}" Spacing="8">
-              <TextBlock Text="Czy usunąć token KSeF tej firmy? Automatyczne pobieranie zatrzyma się; faktury w skrzynce zostają." TextWrapping="Wrap"/>
+              <TextBlock Text="Czy usunąć token KSeF tej firmy? Bez certyfikatu automatyczne pobieranie się zatrzyma; faktury w skrzynce zostają." TextWrapping="Wrap"/>
               <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteKsefTokenClick"/><Button Content="Anuluj" Click="CancelKsefDeleteClick"/></WrapPanel>
             </StackPanel>
           </StackPanel>

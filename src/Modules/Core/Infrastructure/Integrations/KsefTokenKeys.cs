@@ -32,6 +32,26 @@ public static class KsefTokenSeal
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
 
+    // ADR-099: certyfikat z kluczem jest za długi dla samego RSA — treść szyfruje jednorazowy klucz AES-GCM, a ten klucz RSA usługi.
+    // Format: [1 bajt wersji = 2][32 bajty SHA-256 klucza publicznego][2 bajty długości][RSA(klucz AES)][12 nonce][16 znacznik][treść].
+    public const byte LargeVersion = 2;
+
+    public static byte[] SealLarge(ServiceKey key, byte[] plain)
+    {
+        var secret = RandomNumberGenerator.GetBytes(32);
+        try
+        {
+            using var rsa = RSA.Create();
+            rsa.ImportSubjectPublicKeyInfo(key.PublicKey, out _);
+            var wrapped = rsa.Encrypt(secret, RSAEncryptionPadding.OaepSHA256);
+            byte[] nonce = RandomNumberGenerator.GetBytes(12), tag = new byte[16], cipher = new byte[plain.Length];
+            using var aes = new AesGcm(secret, tag.Length);
+            aes.Encrypt(nonce, plain, cipher, tag);
+            return [LargeVersion, .. SHA256.HashData(key.PublicKey), .. BitConverter.GetBytes((ushort)wrapped.Length), .. wrapped, .. nonce, .. tag, .. cipher];
+        }
+        finally { CryptographicOperations.ZeroMemory(secret); }
+    }
+
     // API: klucz usługi Operations z bazy System; brak = usługa jeszcze nie uruchomiona po aktualizacji.
     public static Task<ServiceKey?> CurrentKey(SystemDbContext system, CancellationToken ct) =>
         system.ServiceKeys.AsNoTracking().SingleOrDefaultAsync(x => x.Purpose == ServiceKey.KsefToken, ct);
@@ -71,6 +91,25 @@ public sealed class KsefTokenKeyStore(IConfiguration config, IHostEnvironment ho
         catch (CryptographicException) { throw new KsefException("ksef_token_format", "Zapisany token KSeF jest nieczytelny. Wpisz token ponownie w ustawieniach firmy."); }
         try { return Encoding.UTF8.GetString(plain); }
         finally { CryptographicOperations.ZeroMemory(plain); }
+    }
+
+    public byte[] UnsealLarge(byte[] value)
+    {
+        Load();
+        if (value.Length < 65 || value[0] != KsefTokenSeal.LargeVersion) throw new CryptographicException("Nieznany format zapisu.");
+        if (!value.AsSpan(1, 32).SequenceEqual(SHA256.HashData(publicKey!))) throw new CryptographicException("Zapis zaszyfrowano innym kluczem usługi.");
+        var wrapped = BitConverter.ToUInt16(value, 33);
+        if (value.Length < 35 + wrapped + 28) throw new CryptographicException("Zapis jest niepełny.");
+        var secret = rsa!.Decrypt(value.AsSpan(35, wrapped).ToArray(), RSAEncryptionPadding.OaepSHA256);
+        try
+        {
+            var rest = value.AsSpan(35 + wrapped);
+            var plain = new byte[rest.Length - 28];
+            using var aes = new AesGcm(secret, 16);
+            aes.Decrypt(rest[..12], rest[28..], rest[12..28], plain);
+            return plain;
+        }
+        finally { CryptographicOperations.ZeroMemory(secret); }
     }
 
     private void Load()

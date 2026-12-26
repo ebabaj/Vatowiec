@@ -102,18 +102,7 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
         (string Code, string Text)? failure = null;
         try
         {
-            if (config.ProtectedToken is null)
-                throw new KsefException("ksef_token_missing", "Brak tokenu KSeF. Wpisz token w ustawieniach firmy.");
-            var nip = KsefSync.Nip(await db.CompanyProfiles.AsNoTracking().Select(x => x.Nip).SingleOrDefaultAsync(ct))
-                ?? KsefSync.Nip(await db.Contractors.AsNoTracking().Where(x => x.Id == Contractor.OwnCompanyId).Select(x => x.TaxId).SingleOrDefaultAsync(ct))
-                ?? throw new KsefException("ksef_nip_missing", "Firma nie ma wpisanego NIP — KSeF wymaga NIP jako kontekstu logowania.");
-            string token;
-            try { token = keys.Unseal(config.ProtectedToken); }
-            catch (Exception error) when (error is System.Security.Cryptography.CryptographicException or FormatException or ArgumentException)
-            {
-                throw new KsefException("ksef_token_unreadable", "Nie można odczytać zapisanego tokenu KSeF (zmienił się klucz usługi Operations albo zapis jest uszkodzony). Wpisz token ponownie w ustawieniach firmy.");
-            }
-            var session = await client.Authenticate(config.Environment, nip, token, ct);
+            var session = await KsefLogin.Open(db, config, client, keys, clock, ct);
             await Pull(db, config, download, session, KsefRoles.Seller, ct);
             await Pull(db, config, download, session, KsefRoles.Buyer, ct);
             download.Status = KsefDownloadStatus.Done;

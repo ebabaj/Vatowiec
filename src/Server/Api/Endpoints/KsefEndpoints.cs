@@ -32,6 +32,8 @@ public static class KsefEndpoints
         root.MapGet("/integrations/ksef", Status);
         root.MapPut("/integrations/ksef", SaveSettings);
         root.MapDelete("/integrations/ksef/token", DeleteToken);
+        root.MapPut("/integrations/ksef/certificate", SaveCertificate);
+        root.MapDelete("/integrations/ksef/certificate", DeleteCertificate);
         root.MapGet("/ksef/downloads", Downloads);
         root.MapPost("/ksef/downloads", RequestDownload);
         root.MapGet("/ksef/invoices", Invoices);
@@ -62,7 +64,13 @@ public static class KsefEndpoints
         var stored = db.Entry(row).State != EntityState.Detached || row.RowVersion.Length > 0;
         return new KsefSettingsResponse(companyId, row.Environment, row.ProtectedToken != null, row.TokenSavedAtUtc, row.IntervalMinutes, row.IsEnabled,
             row.DownloadFrom, row.SalesCheckpointUtc, row.CostsCheckpointUtc, row.NextRunAtUtc, last is null ? null : Item(last), ready,
-            stored && row.RowVersion.Length > 0 ? Convert.ToBase64String(row.RowVersion) : null);
+            stored && row.RowVersion.Length > 0 ? Convert.ToBase64String(row.RowVersion) : null)
+        {
+            CertificateConfigured = row.ProtectedCertificate != null,
+            CertificateName = row.CertificateName,
+            CertificateValidToUtc = row.CertificateValidToUtc,
+            CertificateSavedAtUtc = row.CertificateSavedAtUtc
+        };
     }
 
     private static async Task<IResult> Status(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system)
@@ -118,7 +126,67 @@ public static class KsefEndpoints
         }
         row.Environment = value.Environment; row.IntervalMinutes = value.IntervalMinutes; row.IsEnabled = value.IsEnabled; row.DownloadFrom = value.DownloadFrom;
         if (sealedToken is not null) { row.ProtectedToken = sealedToken; row.TokenSavedAtUtc = now; }
-        row.NextRunAtUtc = row.IsEnabled && row.ProtectedToken is not null ? now : null;
+        row.NextRunAtUtc = row.IsEnabled && row.CanLogIn ? now : null;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await Schedule(system, companyId, row.NextRunAtUtc, ct);
+        return Results.Json(await Response(companyId, db, system, row, ct), Json);
+    }
+
+    // ADR-099 §2: plik sprawdzamy od razu (hasło, klucz, ważność, rodzaj), a zapisujemy tylko zaszyfrowany certyfikat z kluczem.
+    private static async Task<IResult> SaveCertificate(Guid companyId, SaveKsefCertificateRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, Settings);
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
+        if (value?.Certificate is not { Length: > 0 and <= KsefCertificateFile.MaxFileLength } || value.Key is { Length: 0 or > KsefCertificateFile.MaxFileLength } ||
+            value.Password?.Length > KsefCertificateFile.MaxPasswordLength)
+            return Error(400, "ksef_certificate_format", "Wskaż plik certyfikatu KSeF (.p12 albo .crt z plikiem .key), nie większy niż 64 KB.");
+        var db = access.Context; var ct = http.RequestAborted;
+        if (await KsefTokenSeal.CurrentKey(system, ct) is not { } key)
+            return Error(503, "ksef_service_not_ready", "Usługa VATowiec Operations nie przygotowała jeszcze klucza do zabezpieczenia certyfikatu. Uruchom usługę i spróbuj za chwilę.");
+        var now = clock.GetUtcNow();
+        byte[] sealedCertificate; string name; DateTimeOffset validTo;
+        try
+        {
+            using var file = KsefCertificateFile.Read(value.Certificate, value.Key, value.Password, now);
+            var plain = file.Pack();
+            try { sealedCertificate = KsefTokenSeal.SealLarge(key, plain); }
+            finally { CryptographicOperations.ZeroMemory(plain); }
+            (name, validTo) = (file.Name, file.ValidTo);
+        }
+        catch (KsefException error) { return Error(400, error.Code, error.Message); }
+        catch (CryptographicException) { return Error(400, "ksef_certificate_format", "Nie odczytano certyfikatu. Wskaż plik .p12 albo plik .crt i pasujący do niego plik .key."); }
+        return await ChangeLogin(companyId, value.RowVersion, db, system, row =>
+        {
+            (row.ProtectedCertificate, row.CertificateName, row.CertificateValidToUtc, row.CertificateSavedAtUtc) = (sealedCertificate, name.Length <= 256 ? name : name[..256], validTo, now);
+            row.NextRunAtUtc = row.IsEnabled ? now : null;
+        }, create: true, ct);
+    }
+
+    private static async Task<IResult> DeleteCertificate(Guid companyId, [Microsoft.AspNetCore.Mvc.FromBody] DeleteKsefTokenRequest value, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, Settings);
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
+        if (value is not { Confirm: true }) return Error(400, "confirmation_required", "Potwierdź usunięcie certyfikatu KSeF.");
+        return await ChangeLogin(companyId, value.RowVersion, access.Context, system, row =>
+        {
+            (row.ProtectedCertificate, row.CertificateName, row.CertificateValidToUtc, row.CertificateSavedAtUtc) = (null, null, null, null);
+            if (!row.CanLogIn) row.NextRunAtUtc = null;
+        }, create: false, http.RequestAborted);
+    }
+
+    private static async Task<IResult> ChangeLogin(Guid companyId, string? version, CompanyDbContext db, SystemDbContext system, Action<KsefConfiguration> change,
+        bool create, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "KsefConfiguration", ct);
+        var row = await db.KsefConfigurations.SingleOrDefaultAsync(ct);
+        if ((row is null && !create) || version != (row is null ? null : Convert.ToBase64String(row.RowVersion)))
+            return Error(409, "configuration_stale", "Ustawienia KSeF zmieniły się. Odśwież stan przed ponownym zapisem.");
+        if (row is null) db.KsefConfigurations.Add(row = new KsefConfiguration());
+        change(row);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await Schedule(system, companyId, row.NextRunAtUtc, ct);
@@ -131,17 +199,11 @@ public static class KsefEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, Settings);
         if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         if (value is not { Confirm: true }) return Error(400, "confirmation_required", "Potwierdź usunięcie tokenu KSeF.");
-        var db = access.Context; var ct = http.RequestAborted;
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, "KsefConfiguration", ct);
-        var row = await db.KsefConfigurations.SingleOrDefaultAsync(ct);
-        if (row is null || value.RowVersion != Convert.ToBase64String(row.RowVersion))
-            return Error(409, "configuration_stale", "Ustawienia KSeF zmieniły się. Odśwież stan przed ponownym zapisem.");
-        row.ProtectedToken = null; row.TokenSavedAtUtc = null; row.NextRunAtUtc = null;
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        await Schedule(system, companyId, null, ct);
-        return Results.Json(await Response(companyId, db, system, row, ct), Json);
+        return await ChangeLogin(companyId, value.RowVersion, access.Context, system, row =>
+        {
+            row.ProtectedToken = null; row.TokenSavedAtUtc = null;
+            if (!row.CanLogIn) row.NextRunAtUtc = null;
+        }, create: false, http.RequestAborted);
     }
 
     private static async Task<IResult> Downloads(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
@@ -157,8 +219,8 @@ public static class KsefEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, Edit);
         if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         var db = access.Context; var ct = http.RequestAborted;
-        if (!await db.KsefConfigurations.AnyAsync(x => x.ProtectedToken != null, ct))
-            return Error(400, "ksef_token_missing", "Firma nie ma tokenu KSeF. Wpisz go w Ustawieniach firmy → Integracje zewnętrzne → KSeF.");
+        if (!await db.KsefConfigurations.AnyAsync(x => x.ProtectedToken != null || x.ProtectedCertificate != null, ct))
+            return Error(400, "ksef_token_missing", "Firma nie ma certyfikatu ani tokenu KSeF. Dodaj go w Ustawieniach firmy → Integracje zewnętrzne → KSeF.");
         var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))

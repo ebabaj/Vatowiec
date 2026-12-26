@@ -18,6 +18,12 @@ public sealed class KsefConfiguration
     // Token zaszyfrowany kluczem publicznym usługi Operations; API go nie odczyta.
     public byte[]? ProtectedToken { get; set; }
     public DateTimeOffset? TokenSavedAtUtc { get; set; }
+    // ADR-099: certyfikat KSeF z kluczem prywatnym, zaszyfrowany jak token; gdy jest, program loguje się nim, a nie tokenem.
+    public byte[]? ProtectedCertificate { get; set; }
+    public string? CertificateName { get; set; }
+    public DateTimeOffset? CertificateValidToUtc { get; set; }
+    public DateTimeOffset? CertificateSavedAtUtc { get; set; }
+    public bool CanLogIn => ProtectedToken is not null || ProtectedCertificate is not null;
     public int IntervalMinutes { get; set; } = DefaultInterval;
     public bool IsEnabled { get; set; }
     public DateOnly? DownloadFrom { get; set; } = DefaultDownloadFrom;

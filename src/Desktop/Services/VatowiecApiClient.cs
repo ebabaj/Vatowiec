@@ -333,6 +333,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<KsefSettingsResponse> KsefSettings(Guid companyId) => throw new NotSupportedException();
     Task<KsefSettingsResponse> SaveKsefSettings(Guid companyId, SaveKsefSettingsRequest value) => throw new NotSupportedException();
     Task<KsefSettingsResponse> DeleteKsefToken(Guid companyId, DeleteKsefTokenRequest value) => throw new NotSupportedException();
+    Task<KsefSettingsResponse> SaveKsefCertificate(Guid companyId, SaveKsefCertificateRequest value) => throw new NotSupportedException();
+    Task<KsefSettingsResponse> DeleteKsefCertificate(Guid companyId, DeleteKsefTokenRequest value) => throw new NotSupportedException();
     Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => throw new NotSupportedException();
     Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => throw new NotSupportedException();
     Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => throw new NotSupportedException();
@@ -717,10 +719,14 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<KsefSettingsResponse> KsefSettings(Guid companyId) => Get<KsefSettingsResponse>($"api/v1/companies/{companyId}/integrations/ksef");
     public Task<KsefSettingsResponse> SaveKsefSettings(Guid companyId, SaveKsefSettingsRequest value) =>
         Write<KsefSettingsResponse>($"api/v1/companies/{companyId}/integrations/ksef", value, true);
-    public async Task<KsefSettingsResponse> DeleteKsefToken(Guid companyId, DeleteKsefTokenRequest value)
+    public Task<KsefSettingsResponse> SaveKsefCertificate(Guid companyId, SaveKsefCertificateRequest value) =>
+        Write<KsefSettingsResponse>($"api/v1/companies/{companyId}/integrations/ksef/certificate", value, true);
+    public Task<KsefSettingsResponse> DeleteKsefCertificate(Guid companyId, DeleteKsefTokenRequest value) => DeleteKsefLogin(companyId, "certificate", value);
+    public Task<KsefSettingsResponse> DeleteKsefToken(Guid companyId, DeleteKsefTokenRequest value) => DeleteKsefLogin(companyId, "token", value);
+    private async Task<KsefSettingsResponse> DeleteKsefLogin(Guid companyId, string kind, DeleteKsefTokenRequest value)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
-        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/v1/companies/{companyId}/integrations/ksef/token") { Content = JsonContent.Create(value) };
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/v1/companies/{companyId}/integrations/ksef/{kind}") { Content = JsonContent.Create(value) };
         request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
         return await Send<KsefSettingsResponse>(request);
     }

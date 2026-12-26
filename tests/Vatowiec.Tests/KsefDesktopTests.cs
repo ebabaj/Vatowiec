@@ -12,7 +12,7 @@ public sealed partial class DesktopTests
         var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations"] };
         using var model = await Open(api); await model.OpenDataPortSettings();
         Assert.True(model.CompanyIntegrations!.CanManageKsef);
-        Assert.Contains("Brak tokenu KSeF", model.CompanyIntegrations!.KsefStatus);
+        Assert.Contains("Brak certyfikatu i tokenu KSeF", model.CompanyIntegrations!.KsefStatus);
         Assert.Equal(("Production", "60", "2026-02-01"), (model.CompanyIntegrations!.KsefEnvironment.Code, model.CompanyIntegrations!.KsefInterval, model.CompanyIntegrations!.KsefDownloadFrom));
 
         model.CompanyIntegrations!.KsefInterval = "abc";
@@ -32,7 +32,7 @@ public sealed partial class DesktopTests
         model.CompanyIntegrations!.RequestKsefDelete(); Assert.True(model.CompanyIntegrations!.ConfirmKsefDelete);
         await model.CompanyIntegrations!.DeleteKsefToken();
         Assert.Equal(1, api.KsefDeletes);
-        Assert.Contains("Brak tokenu KSeF", model.CompanyIntegrations!.KsefStatus);
+        Assert.Contains("Brak certyfikatu i tokenu KSeF", model.CompanyIntegrations!.KsefStatus);
     }
 
     [Fact]
@@ -43,6 +43,32 @@ public sealed partial class DesktopTests
         Assert.False(model.CompanyIntegrations!.CanManageKsef);
         await model.CompanyIntegrations!.SaveKsefSettings("token-fikcyjny");
         Assert.Empty(api.KsefSaves);
+    }
+
+    // ADR-099: certyfikat z pliku — do .crt program prosi o .key, plik .p12 wystarcza sam.
+    [Fact]
+    public async Task Certificate_AsksForKeyOnlyWhenFileHasNone()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations"] };
+        using var model = await Open(api); await model.OpenDataPortSettings();
+        using var own = KsefCertificateTests.Create(true);
+        var files = new Queue<byte[]?>([own.RawData, "klucz"u8.ToArray()]);
+        model.FilePicker = _ => Task.FromResult(files.Dequeue() is { } file ? new FilePickResult(new("plik", file, null), null) : FilePickResult.Cancelled);
+        var ksef = model.CompanyIntegrations!;
+        await ksef.SaveKsefCertificate("hasło");
+        Assert.Equal((2, "hasło"), (api.KsefCertificates.Single().Key!.Length / 2, api.KsefCertificates.Single().Password));
+        Assert.Contains("Program loguje się certyfikatem", ksef.KsefStatus);
+        Assert.Contains("⚠ zostało dni: 10", ksef.KsefStatus);
+
+        files.Enqueue(own.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pkcs12, "x"));
+        await ksef.SaveKsefCertificate(null);
+        Assert.Null(api.KsefCertificates[1].Key);
+        files.Enqueue(own.RawData); files.Enqueue(null); // rezygnacja przy wyborze klucza
+        await ksef.SaveKsefCertificate(null);
+        Assert.Equal(2, api.KsefCertificates.Count);
+
+        ksef.RequestKsefCertificateDelete(); await ksef.DeleteKsefCertificate();
+        Assert.Contains("Brak certyfikatu i tokenu KSeF", ksef.KsefStatus);
     }
 
     private sealed partial class FakeApi
@@ -69,6 +95,14 @@ public sealed partial class DesktopTests
             };
             return Task.FromResult(ksef);
         }
+        public List<SaveKsefCertificateRequest> KsefCertificates { get; } = [];
+        public Task<KsefSettingsResponse> SaveKsefCertificate(Guid companyId, SaveKsefCertificateRequest value)
+        {
+            KsefCertificates.Add(value);
+            return Task.FromResult(ksef = Ksef(companyId) with { CertificateConfigured = true, CertificateName = "Jan Fikcyjny", CertificateValidToUtc = DateTimeOffset.UtcNow.AddDays(9.5) });
+        }
+        public Task<KsefSettingsResponse> DeleteKsefCertificate(Guid companyId, DeleteKsefTokenRequest value) =>
+            Task.FromResult(ksef = Ksef(companyId) with { CertificateConfigured = false, CertificateName = null, CertificateValidToUtc = null });
         public Task<KsefSettingsResponse> DeleteKsefToken(Guid companyId, DeleteKsefTokenRequest value)
         {
             KsefDeletes++;

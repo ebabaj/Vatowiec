@@ -71,6 +71,22 @@ public sealed class KsefSqlTests
             }
             Assert.Equal(Start.AddMinutes(60), (await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == id)).NextRunAtUtc);
 
+            // ADR-099: zapisany certyfikat ma pierwszeństwo przed tokenem, a nieważny daje komunikat zamiast cichego przejścia na token.
+            using (var own = KsefCertificateTests.Create(true))
+            using (var file = KsefCertificateFile.Read(own.RawData, KsefCertificateTests.Key(own, null), null, DateTimeOffset.UtcNow))
+            await using (var company = a.Company(id))
+            {
+                var config = await company.KsefConfigurations.SingleAsync();
+                config.ProtectedCertificate = KsefTokenSeal.SealLarge(new ServiceKey { PublicKey = store.PublicKey }, file.Pack());
+                config.CertificateValidToUtc = Start.AddDays(1);
+                await KsefLogin.Open(company, config, fake, store, clock, default);
+                Assert.Equal(own.Subject, fake.CertificateLogin);
+                config.CertificateValidToUtc = Start;
+                Assert.Equal("ksef_certificate_expired", (await Assert.ThrowsAsync<KsefException>(() => KsefLogin.Open(company, config, fake, store, clock, default))).Code);
+                config.CertificateValidToUtc = Start.AddDays(1); config.ProtectedCertificate[^1] ^= 1;
+                Assert.Equal("ksef_certificate_unreadable", (await Assert.ThrowsAsync<KsefException>(() => KsefLogin.Open(company, config, fake, store, clock, default))).Code);
+            }
+
             clock.Now = Start.AddMinutes(30); // przed terminem — nic się nie dzieje
             Assert.Equal(0, await service.RunDue(default));
 
@@ -270,6 +286,14 @@ public sealed class KsefSqlTests
         {
             if (LoginError is { } error) throw error;
             Login = (environment, nip, token);
+            return Task.FromResult(new KsefSession(environment, "access-fikcyjny"));
+        }
+
+        public string? CertificateLogin { get; private set; }
+        public Task<KsefSession> Authenticate(string environment, string nip, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, CancellationToken ct)
+        {
+            Assert.True(certificate.HasPrivateKey);
+            CertificateLogin = certificate.Subject;
             return Task.FromResult(new KsefSession(environment, "access-fikcyjny"));
         }
 

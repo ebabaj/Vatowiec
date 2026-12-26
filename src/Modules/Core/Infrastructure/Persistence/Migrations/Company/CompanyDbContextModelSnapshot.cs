@@ -5671,6 +5671,16 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<int>("Id")
                         .HasColumnType("int");
 
+                    b.Property<string>("CertificateName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset?>("CertificateSavedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("CertificateValidToUtc")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("CostsCheckpointUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -5690,6 +5700,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.Property<DateTimeOffset?>("NextRunAtUtc")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("ProtectedCertificate")
+                        .HasColumnType("varbinary(max)");
 
                     b.Property<byte[]>("ProtectedToken")
                         .HasColumnType("varbinary(max)");

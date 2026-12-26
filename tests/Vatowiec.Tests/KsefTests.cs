@@ -229,6 +229,13 @@ public sealed class KsefTests
         public int AuthStatus { get; set; } = 200;
         public string? DecryptedToken { get; private set; }
         public JsonNode? AuthRequest { get; private set; }
+        public string? SignedLogin { get; private set; }
+        public string? SignedLoginType { get; private set; }
+        private HttpResponseMessage SignedInit(HttpRequestMessage request, string body)
+        {
+            (SignedLogin, SignedLoginType) = (body, request.Content?.Headers.ContentType?.MediaType);
+            return Json(new JsonObject { ["referenceNumber"] = "AU-1", ["authenticationToken"] = new JsonObject { ["token"] = "auth-jwt" } });
+        }
         public JsonNode? ExportRequest { get; private set; }
         public string? ExportAuthorization { get; private set; }
         public string? PartAuthorization { get; private set; } = "not-called";
@@ -262,6 +269,7 @@ public sealed class KsefTests
                 "/v2/security/public-key-certificates" => Json(new JsonArray(Cert("KsefTokenEncryption"), Cert("SymmetricKeyEncryption"))),
                 "/v2/auth/challenge" => Json(new JsonObject { ["challenge"] = "20990101-CR-FIKCYJNY", ["timestamp"] = "2099-01-01T00:00:00Z", ["timestampMs"] = TimestampMs, ["clientIp"] = "127.0.0.1" }),
                 "/v2/auth/ksef-token" => AuthInit(body),
+                "/v2/auth/xades-signature" => SignedInit(request, body),
                 "/v2/auth/rev2/AU-1" => Json(new JsonObject { ["status"] = new JsonObject { ["code"] = statusCalls++ == 0 && AuthStatus == 200 ? 100 : AuthStatus, ["description"] = AuthStatus == 450 ? "Token poza okresem ważności" : "OK" } }),
                 "/v2/auth/token/redeem" => Json(new JsonObject { ["accessToken"] = new JsonObject { ["token"] = "access-jwt", ["validUntil"] = "2099-01-01T01:00:00Z" }, ["refreshToken"] = new JsonObject { ["token"] = "refresh-jwt", ["validUntil"] = "2099-01-08T00:00:00Z" } }),
                 "/v2/invoices/exports" => ExportInit(body, request),

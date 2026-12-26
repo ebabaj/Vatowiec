@@ -16,7 +16,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.CompanySettings);
         companyIntegrations = new CompanyIntegrationsViewModel(api, profile.CompanyId, Host, () => IsDataPortSettings, () => profile?.CompanyId,
-            () => selectedCompany?.Permissions.Contains("ManageCompanyIntegrations") == true);
+            () => selectedCompany?.Permissions.Contains("ManageCompanyIntegrations") == true, request => FilePicker?.Invoke(request) ?? Task.FromResult(FilePickResult.Cancelled));
         await ReadCompanySettings();
     });
 

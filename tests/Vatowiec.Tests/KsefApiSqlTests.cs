@@ -124,6 +124,28 @@ public sealed class KsefApiSqlTests
             Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(root + "/integrations/ksef",
                 new SaveKsefSettingsRequest(KsefEnvironments.Test, null, 60, true, null, "AAAAAAAAAAA="))).StatusCode);
 
+            // ADR-099: certyfikat — hasło sprawdzane od razu, w bazie tylko zaszyfrowany certyfikat z kluczem, bez hasła i klucza w odpowiedzi.
+            using (var login = KsefCertificateTests.Create(true))
+            {
+                var path = root + "/integrations/ksef/certificate"; var key = KsefCertificateTests.Key(login, "haslo-fikcyjne");
+                using (var wrong = await client.PutAsJsonAsync(path, new SaveKsefCertificateRequest(login.RawData, key, "inne", status.RowVersion)))
+                {
+                    Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+                    Assert.Contains("ksef_certificate_password", await wrong.Content.ReadAsStringAsync());
+                }
+                Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, new SaveKsefCertificateRequest(login.RawData, key, "haslo-fikcyjne", "AAAAAAAAAAA="))).StatusCode);
+                using var stored = await client.PutAsJsonAsync(path, new SaveKsefCertificateRequest(login.RawData, key, "haslo-fikcyjne", status.RowVersion));
+                Assert.Equal(HttpStatusCode.OK, stored.StatusCode);
+                var withCertificate = (await stored.Content.ReadFromJsonAsync<KsefSettingsResponse>(Web))!;
+                Assert.Equal((true, true, "Jan Fikcyjny"), (withCertificate.CertificateConfigured, withCertificate.TokenConfigured, withCertificate.CertificateName));
+                using (var unpacked = KsefCertificateFile.Unpack(store.UnsealLarge((await db.KsefConfigurations.AsNoTracking().SingleAsync()).ProtectedCertificate!)))
+                    Assert.Equal((login.Thumbprint, true), (unpacked.Thumbprint, unpacked.HasPrivateKey));
+                using var gone = await client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, path) { Content = JsonContent.Create(new DeleteKsefTokenRequest(withCertificate.RowVersion, true)) });
+                status = (await gone.Content.ReadFromJsonAsync<KsefSettingsResponse>(Web))!;
+                Assert.Equal((false, null, true), (status.CertificateConfigured, status.CertificateName, status.TokenConfigured));
+                Assert.NotNull((await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == A)).NextRunAtUtc); // token zostaje — pobieranie też
+            }
+
             // „Pobierz teraz”: jedno zlecenie naraz.
             using var requested = await client.PostAsync(root + "/ksef/downloads", null);
             Assert.Equal(HttpStatusCode.Created, requested.StatusCode);

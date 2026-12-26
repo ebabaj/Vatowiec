@@ -106,7 +106,7 @@ public partial class MainWindow : Window, IProgramWindow
         {
             if (e.Property == IsVisibleProperty && e.NewValue is true) Avalonia.Threading.Dispatcher.UIThread.Post(() => NewContractorNumberInput.Focus());
         };
-        model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; } };
+        model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; KsefCertificatePassword.Text = ""; } };
         model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || model.InstallationSettings?.IsGusServiceSelected != true || model.IsBusy) GusKeyInput.Text = ""; };
         // ADR-059: klawiatura — po zmianie ekranu (lista, karta) albo zamknięciu menu kursor trafia do treści:
         // na zaznaczony wiersz tabeli albo do karty. Strzałki chodzą po wierszach, a nie otwierają menu.
@@ -583,6 +583,16 @@ public partial class MainWindow : Window, IProgramWindow
     private void RequestKsefDeleteClick(object? sender, RoutedEventArgs e) { KsefTokenInput.Text = ""; model.CompanyIntegrations?.RequestKsefDelete(); }
     private void DeleteKsefTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyIntegrations?.DeleteKsefToken() ?? Task.CompletedTask);
     private void CancelKsefDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.CancelKsefDelete();
+    // ADR-099: hasło pliku certyfikatu służy tylko do jednego odczytu; pole czyścimy od razu.
+    private void SaveKsefCertificateClick(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        var password = KsefCertificatePassword.Text;
+        KsefCertificatePassword.Text = "";
+        if (model.CompanyIntegrations is { } integrations) await integrations.SaveKsefCertificate(password);
+    });
+    private void RequestKsefCertificateDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.RequestKsefCertificateDelete();
+    private void DeleteKsefCertificateClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyIntegrations?.DeleteKsefCertificate() ?? Task.CompletedTask);
+    private void CancelKsefCertificateDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.CancelKsefCertificateDelete();
     private void KsefClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKsef());
     private void VatRegistersClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatRegisters());
     // RAPORTY: katalog „Dokumenty\[Firma]\Raporty” na tym komputerze (decyzja właściciela 2026-12-11).

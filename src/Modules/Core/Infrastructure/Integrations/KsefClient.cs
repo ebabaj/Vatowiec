@@ -27,6 +27,8 @@ public sealed record KsefSession(string Environment, string AccessToken);
 public interface IKsefClient
 {
     Task<KsefSession> Authenticate(string environment, string nip, string token, CancellationToken ct);
+    // ADR-099: logowanie certyfikatem KSeF (dokument AuthTokenRequest z podpisem XAdES).
+    Task<KsefSession> Authenticate(string environment, string nip, X509Certificate2 certificate, CancellationToken ct);
     // null = brak nowych faktur powyżej punktu kontrolnego MF (początek okna późniejszy niż HWM).
     Task<KsefPackageResult?> Export(KsefSession session, string role, DateTimeOffset from, DateTimeOffset? to, CancellationToken ct);
 }
@@ -60,15 +62,29 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
             contextIdentifier = new { type = "Nip", value = nip },
             encryptedToken = Convert.ToBase64String(encrypted)
         }, null, ct);
-        var reference = Required<string>(init["referenceNumber"], "auth/ksef-token");
-        var authToken = Required<string>(init["authenticationToken"]?["token"], "auth/ksef-token");
+        return await Finish(http, environment, init, "auth/ksef-token", false, ct);
+    }
+
+    public async Task<KsefSession> Authenticate(string environment, string nip, X509Certificate2 certificate, CancellationToken ct)
+    {
+        var http = Http(environment);
+        var challenge = await Send<JsonObject>(http, HttpMethod.Post, "auth/challenge", null, null, ct);
+        var document = KsefAuthDocument.Sign(Required<string>(challenge["challenge"], "auth/challenge"), nip, certificate, clock.GetUtcNow());
+        var init = await Send<JsonObject>(http, HttpMethod.Post, "auth/xades-signature", document, null, ct);
+        return await Finish(http, environment, init, "auth/xades-signature", true, ct);
+    }
+
+    private async Task<KsefSession> Finish(HttpClient http, string environment, JsonObject init, string method, bool certificate, CancellationToken ct)
+    {
+        var reference = Required<string>(init["referenceNumber"], method);
+        var authToken = Required<string>(init["authenticationToken"]?["token"], method);
         var deadline = clock.GetUtcNow() + AuthTimeout;
         while (true)
         {
             var state = await Send<JsonObject>(http, HttpMethod.Get, $"auth/rev2/{Uri.EscapeDataString(reference)}", null, authToken, ct);
             var code = (int?)state["status"]?["code"] ?? 500;
             if (code == 200) break;
-            if (code != 100) throw AuthFailure(code, state["status"]);
+            if (code != 100) throw AuthFailure(code, state["status"], certificate);
             if (clock.GetUtcNow() > deadline) throw new KsefException("ksef_auth_timeout", "KSeF nie zakończył logowania w oczekiwanym czasie. Spróbujemy przy następnym pobraniu.", true);
             await Task.Delay(TimeSpan.FromSeconds(1), clock, ct);
         }
@@ -219,7 +235,8 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
             using var request = new HttpRequestMessage(method, path);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             if (bearer != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-            if (body != null) request.Content = JsonContent.Create(body, body.GetType(), options: KsefSync.Json);
+            if (body is byte[] xml) request.Content = new ByteArrayContent(xml) { Headers = { ContentType = new("application/xml") } };
+            else if (body != null) request.Content = JsonContent.Create(body, body.GetType(), options: KsefSync.Json);
             using var response = await http.SendAsync(request, ct);
             if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < 3)
             {
@@ -249,16 +266,18 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
         catch (JsonException) { }
         return status switch
         {
-            HttpStatusCode.Unauthorized => new("ksef_unauthorized", "KSeF odrzucił logowanie (401). Sprawdź token KSeF."),
-            HttpStatusCode.Forbidden => new("ksef_forbidden", "Token KSeF nie ma uprawnienia do odczytu faktur (InvoiceRead)."),
+            HttpStatusCode.Unauthorized => new("ksef_unauthorized", "KSeF odrzucił logowanie (401). Sprawdź certyfikat albo token KSeF."),
+            HttpStatusCode.Forbidden => new("ksef_forbidden", "Certyfikat albo token KSeF nie ma uprawnienia do tej operacji (przeglądanie albo wystawianie faktur). Uprawnienia nadaje się w Aplikacji Podatnika KSeF."),
             HttpStatusCode.TooManyRequests => new("ksef_rate_limited", "KSeF chwilowo ogranicza liczbę zapytań. Spróbujemy przy następnym pobraniu.", true),
             >= HttpStatusCode.InternalServerError => new("ksef_unavailable", $"KSeF jest chwilowo niedostępny ({(int)status}). Spróbujemy przy następnym pobraniu.", true),
             _ => new(code is { } c ? $"ksef_{c}" : $"ksef_http_{(int)status}", $"KSeF odrzucił żądanie ({code?.ToString() ?? ((int)status).ToString()}: {Short(description)}).")
         };
     }
 
-    private static KsefException AuthFailure(int code, JsonNode? status) => code switch
+    private static KsefException AuthFailure(int code, JsonNode? status, bool certificate) => code switch
     {
+        415 when certificate => new("ksef_auth_415", "Właściciel certyfikatu nie ma w KSeF uprawnień do firmy o tym NIP. Uprawnienia nadaje się w Aplikacji Podatnika KSeF."),
+        460 => new("ksef_auth_460", $"KSeF odrzucił certyfikat: {Description(status)} Sprawdź, czy certyfikat jest z wybranego środowiska, nie wygasł i nie został unieważniony."),
         415 => new("ksef_auth_415", "Token KSeF nie ma uprawnień w kontekście NIP firmy."),
         425 => new("ksef_auth_425", "Logowanie do KSeF zostało unieważnione."),
         450 => new("ksef_auth_450", $"KSeF odrzucił token: {Description(status)}. Wygeneruj nowy token i wpisz go w ustawieniach firmy."),

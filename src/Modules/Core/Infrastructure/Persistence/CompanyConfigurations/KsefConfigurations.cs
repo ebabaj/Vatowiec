@@ -19,6 +19,9 @@ internal sealed class KsefConfigurationMapping : IEntityTypeConfiguration<KsefCo
         b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.Environment).HasColumnType("varchar(10)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.ProtectedToken).HasColumnType("varbinary(max)");
+        b.Property(x => x.ProtectedCertificate).HasColumnType("varbinary(max)");
+        b.Property(x => x.CertificateName).HasMaxLength(256);
+        b.Ignore(x => x.CanLogIn);
         b.Property(x => x.RowVersion).IsRowVersion();
     }
 }

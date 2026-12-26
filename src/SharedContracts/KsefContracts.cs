@@ -6,7 +6,21 @@ public sealed record KsefDownloadItem(int Id, string Trigger, string Status, Dat
 
 public sealed record KsefSettingsResponse(Guid CompanyId, string Environment, bool TokenConfigured, DateTimeOffset? TokenSavedAtUtc,
     int IntervalMinutes, bool IsEnabled, DateOnly? DownloadFrom, DateTimeOffset? SalesCheckpointUtc, DateTimeOffset? CostsCheckpointUtc,
-    DateTimeOffset? NextRunAtUtc, KsefDownloadItem? LastDownload, bool ServiceReady, string? RowVersion);
+    DateTimeOffset? NextRunAtUtc, KsefDownloadItem? LastDownload, bool ServiceReady, string? RowVersion)
+{
+    // ADR-099: certyfikat KSeF; gdy jest zapisany, program loguje się nim, a nie tokenem.
+    public bool CertificateConfigured { get; init; }
+    public string? CertificateName { get; init; }
+    public DateTimeOffset? CertificateValidToUtc { get; init; }
+    public DateTimeOffset? CertificateSavedAtUtc { get; init; }
+    public bool CanLogIn => TokenConfigured || CertificateConfigured;
+}
+
+// Certificate: plik .p12/.pfx (bez Key) albo .crt/.pem z osobnym plikiem .key; hasła program nie zapisuje.
+public sealed record SaveKsefCertificateRequest(byte[] Certificate, byte[]? Key, string? Password, string? RowVersion)
+{
+    public override string ToString() => "SaveKsefCertificateRequest (dane chronione)";
+}
 
 // Token: null = bez zmiany, tekst = nowy token. Zmiana środowiska albo daty „pobieraj od” zaczyna pobieranie od nowa
 // (faktury już będące w skrzynce nie są zapisywane drugi raz).

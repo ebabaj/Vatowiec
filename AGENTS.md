@@ -544,6 +544,8 @@ faktur”); wysyłka jest **domyślnie wyłączona w każdej firmie** i włącza
 KSeF i sprawdzi nim pobieranie na produkcji. Kod przejęty z eLiczydła wymaga wpisu w `licenses/THIRD-PARTY-NOTICES.md`.
 **Czujka ([ADR-098](docs/adr/ADR-098-czujka-przepisow-i-wzorow.md)):** `tools/watch` w poniedziałki i czwartki sprawdza Dziennik Ustaw, wzory MF i API KSeF i zakłada zgłoszenia z etykietą `czujka`; nowy wzór, akt albo
 operację KSeF używaną przez program dopisz do `sources.json`, a po obejrzeniu zmian zapisz stan (`--save`). Nocna naprawa zgłoszeń pomija etykietę `czujka`. Stron gov.pl GitHub nie otworzy — 7 źródeł sprawdza tylko bieg na komputerze w Polsce (ADR §4).
+**Certyfikat KSeF ([ADR-099](docs/adr/ADR-099-certyfikat-i-wysylka-ksef.md)):** do KSeF loguje wyłącznie `KsefLogin` (Operations): zapisany certyfikat ma pierwszeństwo przed tokenem, a nieważny daje
+błąd, nigdy ciche przejście na token. Plik certyfikatu sprawdza `KsefCertificateFile`, podpisuje `KsefAuthDocument`; hasła pliku nie zapisuj, klucza prywatnego API nie odczyta po zapisie.
 **Data i skrót faktury z KSeF (ADR-055 §13):** datę wystawienia faktury w skrzynce podaje sama faktura (`P_1`), nie metadane paczki; zgodność skrótu pliku liczy wyłącznie `KsefSync.HashMatches`.
 
 **Poprawki interfejsu (2026-12-05):** właściciel podyktował zmiany w
