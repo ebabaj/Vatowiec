@@ -51,3 +51,21 @@ zmiany dwa razy. Wynik jest w dzienniku nocnego zadania. Błąd czujki nie zatrz
 
 Testy: `python -m unittest discover -s tools/watch` (odpowiedzi fikcyjne, bez sieci).
 Lista źródeł i sposób odczytu stron MF pochodzą z eLiczydła (MIT).
+
+## 5. Rok 2027 — wynik sprawdzenia (2026-12-26, zgłoszenie #6)
+
+| Temat | Akt | Program |
+|---|---|---|
+| PIT-28 (28), PIT-36 (32), PIT-36L (21), PIT/B (23), PIT/O (31) za 2026 r. | wzory CRD z września i października 2026 | ma te wzory; nowszych nie znaleziono |
+| VAT-UE (5), VAT-UEK (5) | Dz.U. 2026 poz. 1509 | bez zmian; magazyn call-off stock znika dopiero od 1.07.2028 |
+| Limit składki zdrowotnej 15 100 zł | M.P. 2026 poz. 1163 | jest w regułach 2027 |
+| Najem dla podmiotu powiązanego 15% i 17% | Dz.U. 2026 poz. 1585 | jest w regułach 2027 |
+| Stawka amortyzacji do terminu zeznania; limity aut bez zmian | Dz.U. 2026 poz. 1585 | jest w regułach 2027 |
+| Zasady składki zdrowotnej | Dz.U. 2026 poz. 1713 | bez wpływu, zmieniają się zwroty nadpłat |
+| Ustawa o VAT: skład VAT, nowy załącznik nr 15, kasy | Dz.U. 2026 poz. 1270 | bez zmian w programie; „Załącznik nr 15” zaznacza użytkownik |
+| Kary za błędy w KSeF od 1.01.2028 | Dz.U. 2026 poz. 1745 | bez wpływu |
+| Przychód sprzed dwóch lat przy danych autoryzujących | Dz.U. 2026 poz. 1526 | tak już działa |
+| Ulgi w zeznaniu za 2027 r. (krew, robotyzacja, likwidacja części odliczeń) | Dz.U. 2026 poz. 1541 | do nowych wzorów pod koniec 2027 r. |
+
+**Otwarte:** VAT 8% na paliwa obowiązuje do 31.12.2026 (Dz.U. 2026 poz. 1288). Przedłużenia nie ogłoszono; pilnuje tego źródło „obniżone stawki VAT”.
+Bez przedłużenia od 1 stycznia wraca 23%, więc stawkę paliwa w kartotece towarów trzeba wtedy zmienić.
