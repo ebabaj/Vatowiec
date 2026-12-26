@@ -186,6 +186,8 @@ do ekranów, danych nieodczytanych nie zgłasza jako braku. Nowe ustawienie, bez
 nie robimy; rozrachunki (a z nimi różnice kursowe zależne od zapłat, przelewy, windykacja) na później — nie dodawaj ich przy okazji. Historia kontaktów należy do
 kartoteki kontrahentów. „Dokumenty kontrahenta” (ADR-092 §11.21) otwiera wyłącznie `MainViewModel.OpenDocumentsOf`: wszystkie okresy, kryterium
 `DocumentSearchRequest.ContractorId` (dowolna rola strony albo wystawca), powrót do tego samego kontrahenta.
+**Historia kontaktów kontrahenta (właściciel 2026-12-26: „notatki z datą, rodzaj kontaktu i przypomnienie o terminie. Przede wszystkim chcę mieć wszystkie
+dokumenty kontrahenta”):** projekt w [ADR-097](docs/adr/ADR-097-dokumenty-i-historia-kontaktow-kontrahenta.md) — PROPOZYCJA, bez kodu i migracji do akceptacji.
 **Kurs waluty dokumentu (właściciel 2026-12-25: „Akceptuję ADR-095, wdrażaj, rób commity i pushe”, [ADR-095](docs/adr/ADR-095-kurs-waluty-dokumentu.md) §7):** dokument
 ma dwa kursy całego dokumentu — `DOCUMENT` do VAT i `INCOME` do podatku dochodowego; ewidencja VAT nigdy nie bierze kursu `INCOME`. Dzień i tabelę wskazuje wyłącznie
 `ExchangeRateRules`, kurs wpisuje `DocumentRates` (nowa ścieżka zapisu dokumentu też musi go wywołać), na złote przelicza księgę `LedgerCurrency`. Kursu z faktury
