@@ -27,7 +27,7 @@ edycji w komórce. Prawo `AcceptWarnings` zostaje.
 7. **Dokumenty i Faktury z KSeF dzielone na miesiące** (tysiące dokumentów miesięcznie
    w dużej firmie): wybór miesiąca „◀ grudzień 2026 ▶”, przełącznik daty wystawienia /
    operacji gospodarczej / wpływu (zapamiętany dla użytkownika), opcjonalnie zakres miesięcy.
-   Brak daty operacji → data wystawienia. Dokumenty bez wybranej daty — zawsze na górze.
+   Brak daty operacji → data wystawienia; datę wpływu liczy ADR-092 §11.25. Dokumenty bez wybranej daty — zawsze na górze.
    Kartoteki i słowniki bez podziału.
 8. **Autofiltr jak w Excelu:** lista wartości z liczbą wystąpień i polem szukania, „(puste)”;
    dla dat i kwot zakres od–do. Filtruje serwer.

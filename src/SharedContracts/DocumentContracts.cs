@@ -379,7 +379,9 @@ public sealed record DocumentDictionaryRow(int Id, Dictionary<string, string?> V
 public sealed record DocumentDictionaryWriteRequest(Dictionary<string, string?> Values, string? RowVersion = null, Guid? OperationId = null);
 
 // ADR-057 krok 6: słownik na wspólnej tabeli — sortowanie, autofiltr i porcje po stronie serwera.
-public sealed record DocumentDictionarySearchRequest(string? Text = null, int Offset = 0, int Limit = 101, TableSort[]? Sort = null, TableFilter[]? Filters = null)
+public sealed record DocumentDictionarySearchRequest(string? Text = null, int Offset = 0, int Limit = 101, TableSort[]? Sort = null, TableFilter[]? Filters = null,
+    // ADR-092 §11.25: bez wpisów wyłączonych; słownik bez pola „Aktywny” pokazuje wszystkie.
+    bool OnlyActive = false)
 {
     public override string ToString() => "DocumentDictionarySearchRequest (filtry chronione)";
 }
@@ -432,7 +434,7 @@ public static class DocumentDictionaries
             Text("NetSubsetField", "Pole „w tym”", 32), Text("BuyerNetField", "Pole netto nabywcy", 32), Text("BuyerVatField", "Pole VAT nabywcy", 32),
             Bool("OutsideJpk", "Sprzedaż poza JPK_V7")
         ]),
-        // ADR-069 §4: rejestry VAT (bez usuwania; rodzaju nie zmienia się, gdy rejestr ma wiersze ewidencji).
+        // ADR-069 §4: rejestry VAT (rodzaju nie zmienia się, gdy rejestr ma wiersze ewidencji).
         new("VatRegisters", "Rejestry VAT",
         [
             Text("Code", "Kod", 32, true), Text("Name", "Nazwa", 256), Choice("Kind", "Rodzaj", true, "Sale", "Purchase"),

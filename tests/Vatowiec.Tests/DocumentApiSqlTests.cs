@@ -193,6 +193,34 @@ public sealed class DocumentApiSqlTests
         Assert.Equal(new[] { "Create", "Update", "Delete" }, history);
         Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordType == "NumberingSeries" && x.RecordId == seriesRow.Id));
 
+        // ADR-092 §11.25: wpis używany i wpis programu zostają, z powodem; nieużywany znika po jednym pytaniu, ze śladem w historii.
+        async Task<DocumentDictionaryRow> Entry(string name, int id) => (await read.GetFromJsonAsync<DocumentDictionaryRow[]>(root + $"/document-dictionaries/{name}", Web))!.Single(x => x.Id == id);
+        async Task<(HttpStatusCode Status, string Text)> Remove(HttpClient client, string name, DocumentDictionaryRow row, string? agreement = null)
+        {
+            using var response = await client.DeleteAsync(root + $"/document-dictionaries/{name}/{row.Id}?rowVersion={Uri.EscapeDataString(row.RowVersion)}" + (agreement is null ? "" : $"&agreement={agreement}"));
+            return (response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+        static string Read(string json, string name) => System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty(name).GetString()!;
+        var used = await Remove(admin, "NumberingSeries", await Entry("NumberingSeries", seriesRow.Id));
+        Assert.Equal((HttpStatusCode.Conflict, "dictionary_item_used"), (used.Status, Read(used.Text, "code")));
+        Assert.Contains("rodzaje dokumentów: FZ; nadane numery ewidencyjne", Read(used.Text, "message"));
+        var system1 = await Remove(admin, "DocumentKinds", await Entry("DocumentKinds", fz.Id));
+        Assert.Equal((HttpStatusCode.Conflict, "dictionary_item_system"), (system1.Status, Read(system1.Text, "code")));
+        using var spare = await admin.PostAsJsonAsync(root + "/document-dictionaries/NumberingSeries", new DocumentDictionaryWriteRequest(new(series.Values) { ["Code"] = "FIXWOLNA" }, OperationId: Guid.NewGuid()));
+        var spareRow = (await spare.Content.ReadFromJsonAsync<DocumentDictionaryRow>(Web))!;
+        Assert.Equal(HttpStatusCode.Forbidden, (await Remove(read, "NumberingSeries", spareRow)).Status);
+        Assert.Equal("dictionary_conflict", Read((await Remove(admin, "NumberingSeries", spareRow with { RowVersion = seriesRow.RowVersion })).Text, "code"));
+        var question = await Remove(admin, "NumberingSeries", spareRow);
+        Assert.Equal((HttpStatusCode.Conflict, "confirmation_required"), (question.Status, Read(question.Text, "code")));
+        var token = System.Text.Json.JsonDocument.Parse(question.Text).RootElement.GetProperty("confirmation").GetProperty("token").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await Remove(admin, "NumberingSeries", spareRow, token)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Remove(admin, "NumberingSeries", spareRow, token)).Status);
+        Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordType == "NumberingSeries" && x.RecordId == spareRow.Id && x.Operation == "Delete" && x.AfterJson == null));
+        // Rodzaj dokumentu założony przez użytkownika można usunąć, choć słownik należy do programu.
+        using var ownKind = await admin.PostAsJsonAsync(root + "/document-dictionaries/DocumentKinds", new DocumentDictionaryWriteRequest(new(fz.Values) { ["Symbol"] = "FIXKIND" }, OperationId: Guid.NewGuid()));
+        Assert.Equal(HttpStatusCode.Created, ownKind.StatusCode);
+        Assert.Contains("confirmation_required", (await Remove(admin, "DocumentKinds", (await ownKind.Content.ReadFromJsonAsync<DocumentDictionaryRow>(Web))!)).Text);
+
         // Odwołanie do nieistniejącego rodzaju dokumentu → 400.
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(root + "/documents",
             new DocumentWriteRequest(new(new(999_999)), OperationId: Guid.NewGuid()), Web)).StatusCode);

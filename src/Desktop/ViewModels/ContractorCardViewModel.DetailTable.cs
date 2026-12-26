@@ -46,7 +46,15 @@ public sealed partial class ContractorCardViewModel
     }
     public bool HasDetailRows => detailTableRows.Length > 0;
     public string DetailRowsStatus => !HasSavedContractor ? "" : DetailRows.Length == 0 ? "Brak pozycji." :
-        detailTableRows.Length == DetailRows.Length ? $"{DetailRows.Length} poz." : $"{detailTableRows.Length} z {DetailRows.Length} poz. (filtr)";
+        detailTableRows.Length == DetailRows.Length ? $"{DetailRows.Length} poz." : $"{detailTableRows.Length} z {DetailRows.Length} poz." +
+            (hiddenDetails > 0 ? $" (ukryte nieaktywne: {hiddenDetails})" : " (filtr)");
+    // ADR-092 §11.25: adresy i rachunki aktywne, wyłączone — na życzenie; wybór wspólny dla zakładek karty.
+    private bool showInactiveDetails;
+    private int hiddenDetails;
+    public bool HasInactiveDetails => IsDetailTab && !IsContactsTab;
+    public bool ShowInactiveDetails { get => showInactiveDetails; set { if (showInactiveDetails == value) return; showInactiveDetails = value; Changed(); ArrangeDetailRows(); } }
+    private IEnumerable<DetailResponse> ShownDetails(TableFilter[] filters, string? valuesOf = null) =>
+        HasInactiveDetails && ActiveRows.Hides(showInactiveDetails, filters, valuesOf) ? DetailRows.Where(x => x.Data.IsActive) : DetailRows;
 
     // Kolumny edytowalne w komórce: z prawem edycji kartoteki — także w podglądzie karty (ADR-062, decyzja właściciela
     // 2026-12-05: komórki pozycji edytuje się bez „Edytuj”, jak tabelę kontrahentów). Rodzaju adresu (lista wyboru),
@@ -98,7 +106,9 @@ public sealed partial class ContractorCardViewModel
     private void ArrangeDetailRows()
     {
         var table = TableCatalog.ContractorDetails(DetailKind);
-        detailTableRows = LocalTable.Apply(DetailRows.Select(DetailRow), table, access.DetailTable.Sort(), access.DetailTable.Filters(),
+        var shown = ShownDetails(access.DetailTable.Filters()).ToArray();
+        hiddenDetails = DetailRows.Length - shown.Length;
+        detailTableRows = LocalTable.Apply(shown.Select(DetailRow), table, access.DetailTable.Sort(), access.DetailTable.Filters(),
             (row, column) => row.Cell(column));
         Changed(nameof(DetailTableRows)); Changed(nameof(SelectedDetailRow)); Changed(nameof(HasDetailRows)); Changed(nameof(DetailRowsStatus));
         Changed(nameof(OwnerSharesWarning));
@@ -111,7 +121,7 @@ public sealed partial class ContractorCardViewModel
     }
 
     internal TableColumnValuesResponse DetailColumnValues(string columnId, string? search, TableFilter[] others) =>
-        LocalTable.Values(DetailRows.Select(DetailRow), TableCatalog.ContractorDetails(DetailKind), columnId, others, search,
+        LocalTable.Values(ShownDetails(others, columnId).Select(DetailRow), TableCatalog.ContractorDetails(DetailKind), columnId, others, search,
             (row, id) => row.Cell(id));
 
     public async Task WriteDetailCell(DetailTableRow row, string column, string? text)

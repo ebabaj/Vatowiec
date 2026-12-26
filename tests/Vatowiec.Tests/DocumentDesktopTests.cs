@@ -403,6 +403,40 @@ public sealed class DocumentDesktopTests
         Assert.Equal(TablePeriods.Operation, api.DocumentSearches[^1].Period!.DateKind);
     }
 
+    // ADR-092 §11.25: „Usuń wpis” — jedno pytanie; używany wpis program proponuje wyłączyć; lista pokazuje tylko aktywne.
+    [Fact]
+    public async Task Dictionaries_DeleteUnusedEntry_OfferToDisableUsed_AndHideInactive()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        List<string> asked = []; var agree = false;
+        var screen = new DocumentDictionariesViewModel(api, WorkspaceTestApi.A, true, x => x(), _ => { }, confirm: text => { asked.Add(text); return Task.FromResult(agree); });
+        await screen.Load("NumberingSeries");
+        Assert.True(api.DictionarySearches[^1].Request.OnlyActive); Assert.False(screen.CanDelete);
+        screen.Selected = Assert.Single(screen.Rows); Assert.True(screen.CanDelete);
+        await screen.Delete(); // odmowa — wpis zostaje
+        Assert.Equal("Usunąć wpis?", Assert.Single(asked)); Assert.Empty(api.DeletedDictionaryRows);
+
+        // Używany: zamiast usunięcia wyłączenie, pozostałe wartości bez zmian; wpis znika z listy, a pokazuje go ptaszek.
+        api.DictionaryUsed = "Wpisu „FS” nie można usunąć, bo jest używany — rodzaje dokumentów: FS."; agree = true;
+        await screen.Delete();
+        Assert.Contains("rodzaje dokumentów: FS", asked[^1]); Assert.Contains("Wyłączyć", asked[^1]);
+        var saved = Assert.Single(api.SavedDictionaryRows);
+        Assert.Equal(("false", "{NR}/{RRRR}"), (saved.Values["IsActive"], saved.Values["Pattern"]));
+        api.InactiveDictionaryRows.Add(("NumberingSeries", 5));
+        await screen.Search(); Assert.Empty(screen.Rows);
+        screen.ShowInactive = true;
+        Assert.False(api.DictionarySearches[^1].Request.OnlyActive); Assert.Equal(false, Assert.Single(screen.Rows).Cell("IsActive"));
+
+        // Nowy, niezapisany wpis nie ma czego usuwać; otwarty zapisany — ma.
+        api.DictionaryUsed = null; screen.New(); Assert.False(screen.CanDelete); screen.Cancel();
+        screen.Selected = screen.Rows[0]; screen.Open(); Assert.True(screen.CanDelete);
+        await screen.Delete();
+        Assert.Contains(("NumberingSeries", 5), api.DeletedDictionaryRows); Assert.False(screen.IsEditing); Assert.Empty(screen.Rows);
+        // Mapa pól nie ma pola „Aktywny” — nic nie jest ukrywane.
+        screen.ShowInactive = false; screen.Definition = screen.Definitions.Single(x => x.Name == "VatFaMappings");
+        Assert.False(screen.HasInactive); Assert.False(api.DictionarySearches[^1].Request.OnlyActive);
+    }
+
     // ADR-057 krok 6: słownik na wspólnej tabeli — etykiety „ref” i „choice”, porcje, sortowanie i filtr nagłówka.
     [Fact]
     public async Task Dictionaries_TableShowsLabelsLoadsChunksAndUsesHeaderSortAndFilter()

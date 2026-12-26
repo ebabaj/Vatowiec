@@ -76,8 +76,8 @@ public sealed class DictionaryTableRow(DocumentDictionaryDefinition definition, 
     public override string ToString() => Row.Values.GetValueOrDefault("Name") ?? $"Wpis nr {Row.Id}";
 }
 
-// ADR-049: SŁOWNIKI → Słowniki dokumentów i KARTOTEKI → Towary i usługi. Bez usuwania
-// wpisów — wpis wyłącza się polem „Aktywny”. ADR-057 krok 6: lista na wspólnej tabeli —
+// ADR-049: SŁOWNIKI → Słowniki dokumentów i KARTOTEKI → Towary i usługi. Wpis nieużywany
+// można usunąć, używany wyłącza się polem „Aktywny” (ADR-092 §11.25). ADR-057 krok 6: lista na wspólnej tabeli —
 // sortowanie i autofiltr z nagłówka (MainViewModel), porcje przy przewijaniu.
 public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit,
     Func<Func<Task>, Task> run, Action<string> report, Func<string, Task>? tableSelected = null,
@@ -135,10 +135,13 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     {
         if (!field.OpensSeries || definitions.FirstOrDefault(x => x.Name == "NumberingSeries") is not { } target || KeepDraft()) return Task.CompletedTask;
         var id = field.Reference?.Id;
+        // Serię wyłączoną też trzeba dać otworzyć — listę wyboru zna rodzaj dokumentu, zanim zmieni się słownik.
+        var inactiveSeries = inactive.Where(x => x.Dictionary == target.Name).Select(x => x.Id).ToHashSet();
         return run(async () =>
         {
             await Select(target);
             if (id is null) { Edit(null); return; }
+            if (!showInactive && inactiveSeries.Contains(id.Value)) { showInactive = true; await ReadRows(0); }
             if (Rows.FirstOrDefault(x => x.Id == id) is not { } row) { report("Nie ma tej serii na liście — odszukaj ją w „Seriach numeracji”."); return; }
             Selected = row;
             Edit(row.Row);
@@ -234,13 +237,28 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         finally { replacing = false; }
         if (marked.Contains(old)) Mark([.. marked.Select(x => ReferenceEquals(x, old) ? fresh : x)]);
     }
+    // ADR-092 §11.25: lista pokazuje wpisy aktywne, wyłączone — na życzenie.
+    private bool showInactive, hidesInactive;
+    public bool HasInactive => definition?.Columns.Any(x => x.Name == ActiveRows.Column) == true;
+    public bool ShowInactive
+    {
+        get => showInactive;
+        set
+        {
+            if (value == showInactive) return;
+            if (refuseChange?.Invoke() == true) { Changed(); return; }
+            showInactive = value; Changed();
+            _ = Search();
+        }
+    }
     public bool HasMore => hasMore;
     public string Filter { get => filter; set { filter = value; Changed(); } }
     public string EditorTitle => editing is null ? "Nowy wpis" : $"Wpis nr {editing.Id}";
     // ADR-079 §10: pod tabelą tylko stan pustej listy; liczba wpisów — na pasku stanu okna.
-    public string Status => definition is not null && Rows.Count == 0 ? "Brak wpisów." : "";
+    public string Status => definition is not null && Rows.Count == 0
+        ? hidesInactive && count is { Total: > 0 } ? "Brak aktywnych wpisów — wyłączone pokaże ptaszek „Pokaż nieaktywne”." : "Brak wpisów." : "";
     public string CountText => definition is null ? "" : TableCounts.Text("Wpisy", count, Rows.Count, hasMore);
-    public string CountHint => definition is null ? "" : TableCounts.Hint("Wpisy", $"słownika „{definition.Label}”", "filtr, autofiltr", count, hasMore);
+    public string CountHint => definition is null ? "" : TableCounts.Hint("Wpisy", $"słownika „{definition.Label}”", hidesInactive ? "tylko aktywne, filtr, autofiltr" : "filtr, autofiltr", count, hasMore);
     public bool IsDirty => fields != null && Snapshot() != original;
 
     public Task Load(string? name) => run(async () =>
@@ -271,15 +289,16 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     public Task Search() => definition is null ? Task.CompletedTask : run(() => ReadRows(0));
     public Task LoadMore() => definition is null || !hasMore ? Task.CompletedTask : run(() => ReadRows(Rows.Count));
 
-    public DocumentDictionarySearchRequest Request(TableFilter[]? others = null, bool forValues = false)
+    public DocumentDictionarySearchRequest Request(TableFilter[]? others = null, bool forValues = false, string? valuesOf = null)
     {
         var columnFilters = forValues ? others : filters?.Invoke(TableId!);
         var order = sort?.Invoke(TableId!);
-        return new(DocumentText.Text(filter), Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null);
+        return new(DocumentText.Text(filter), Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null,
+            OnlyActive: HasInactive && ActiveRows.Hides(showInactive, columnFilters, valuesOf));
     }
 
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
-        api.DocumentDictionaryColumnValues(companyId, definition!.Name, new(Request(others, true), column, search));
+        api.DocumentDictionaryColumnValues(companyId, definition!.Name, new(Request(others, true, column), column, search));
 
     private readonly TableChunks<DocumentDictionaryRow> chunks = new(x => x.Id, x => x.RowVersion);
     public bool IsShifted => chunks.Shifted;
@@ -288,6 +307,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     private async Task ReadRows(int start)
     {
         var request = Request();
+        hidesInactive = request.OnlyActive;
         var key = definition!.Name + System.Text.Json.JsonSerializer.Serialize(request);
         if (key != loadedKey || start != Rows.Count) start = 0;
         var name = definition.Name;
@@ -369,6 +389,31 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         marked = Rows.Where(x => x.Row.Id == saved.Id).ToArray();
         ChangedAll();
     });
+
+    // ADR-092 §11.25: usunięcie wpisu otwartego albo zaznaczonego. Używanego serwer nie usuwa — program proponuje wtedy wyłączenie.
+    public bool CanDelete => CanEdit && definition is not null && (fields is null ? Selected is not null : editing is not null);
+    public Task Delete()
+    {
+        if (!CanDelete || KeepDraft()) return Task.CompletedTask;
+        var (target, row) = (definition!, editing ?? Selected!.Row);
+        return run(async () =>
+        {
+            try
+            {
+                if (await DocumentQuestions.Ask(agreement => api.DeleteDocumentDictionaryRow(companyId, target.Name, row.Id, row.RowVersion, agreement), confirm) is null)
+                { report("Wpis został bez zmian."); return; }
+                report($"Usunięto wpis słownika „{target.Label}”. Ślad został w historii zmian.");
+            }
+            catch (ApiException used) when (used.Code == "dictionary_item_used" && confirm is not null && row.Values.GetValueOrDefault(ActiveRows.Column) == "true")
+            {
+                if (!await confirm(used.Message + Environment.NewLine + Environment.NewLine + "Wyłączyć go? Zniknie z list wyboru, a to, co już zapisano, się nie zmieni."))
+                { report("Wpis został bez zmian."); return; }
+                await api.SaveDocumentDictionaryRow(companyId, target.Name, row.Id, new DocumentDictionaryWriteRequest(new(row.Values) { [ActiveRows.Column] = "false" }, row.RowVersion));
+                report("Wyłączono wpis. Na liście pokaże go ptaszek „Pokaż nieaktywne”.");
+            }
+            await Select(target);
+        });
+    }
 
     public void Cancel() { fields = null; editing = null; ChangedAll(); }
 

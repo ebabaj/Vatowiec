@@ -180,9 +180,7 @@
             <!-- Wyszukiwanie i filtr nad tabelą; „Szukaj” dotyczy pola wyszukiwania (Enter działa tak samo). -->
             <WrapPanel IsVisible="{Binding CanBrowse}" ItemSpacing="10" LineSpacing="6">
               <TextBox x:Name="SearchInput" Width="320" Text="{Binding SearchText, Mode=TwoWay}" MaxLength="128" KeyDown="SearchKeyDown" PlaceholderText="Szukaj w widocznych kolumnach (Ctrl+F)" AutomationProperties.AutomationId="ContractorSearch" />
-              <ComboBox Width="150" SelectedIndex="{Binding FilterActivity, Mode=TwoWay}" ToolTip.Tip="Status" AutomationProperties.AutomationId="FilterActivity">
-                <ComboBoxItem Content="Wszyscy" /><ComboBoxItem Content="Aktywni" /><ComboBoxItem Content="Nieaktywni" />
-              </ComboBox>
+              <CheckBox Content="Pokaż nieaktywnych" IsChecked="{Binding ShowInactiveContractors, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.AutomationId="ShowInactiveContractors" />
               <CheckBox Content="Pokaż także spoza kartoteki" IsChecked="{Binding ShowOutsideContractors, Mode=TwoWay}" VerticalAlignment="Center"
                         ToolTip.Tip="Kontrahenci bez kodu — zapisani w bazie przy dokumentach (np. z importu), ale nie w kartotece." AutomationProperties.AutomationId="ShowOutsideContractors" />
               <Button Content="Szukaj" Click="ContractorsClick" VerticalAlignment="Center" AutomationProperties.AutomationId="SearchContractors" />
@@ -250,7 +248,10 @@
         <Grid DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel">
         <Grid IsVisible="{Binding IsCurrencySettings}" ColumnDefinitions="*,*" ColumnSpacing="18">
           <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
-            <TextBox Text="{Binding CurrencySearch, Mode=TwoWay}" PlaceholderText="Szukaj kodu lub nazwy waluty" AutomationProperties.AutomationId="CurrencySearch"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox Text="{Binding CurrencySearch, Mode=TwoWay}" PlaceholderText="Szukaj kodu lub nazwy waluty" AutomationProperties.AutomationId="CurrencySearch"/>
+              <CheckBox Grid.Column="1" Content="Pokaż nieaktywne" IsChecked="{Binding ShowInactive, Mode=TwoWay}" ToolTip.Tip="Walutę, której firma jeszcze nie używa, włącza się po zaznaczeniu tego ptaszka." AutomationProperties.AutomationId="ShowInactiveCurrencies"/>
+            </Grid>
             <StackPanel Grid.Row="1" Spacing="5">
               <WrapPanel IsEnabled="{Binding CanStartCurrencyActivity}">
                 <Button Content="Zaznacz widoczne" Click="SelectVisibleCurrenciesClick" AutomationProperties.AutomationId="SelectVisibleCurrencies"/>
@@ -258,6 +259,7 @@
                 <Button Content="Wyczyść zaznaczenie" Click="ClearCurrencySelectionClick" AutomationProperties.AutomationId="ClearCurrencySelection"/>
               </WrapPanel>
               <TextBlock Text="{Binding CurrencySelectionCount}" AutomationProperties.AutomationId="CurrencySelectionCount"/>
+              <TextBlock Text="{Binding HiddenCurrencyNotice}" IsVisible="{Binding HiddenCurrencyNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" AutomationProperties.AutomationId="HiddenCurrencyNotice"/>
             </StackPanel>
             <desktop:ConfigurableTable Grid.Row="2" TableId="Currencies" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyTable}" Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencySort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" SettingsId="CurrencyColumns" SettingsLabel="Konfiguracja kolumn walut" HeaderInset="28">
             <ListBox ItemsSource="{Binding VisibleCurrencySelections}" SelectedItem="{Binding SelectedCurrencySelection, Mode=TwoWay}" AutomationProperties.AutomationId="CurrencyList" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -881,6 +883,7 @@
               <TextBlock Text="Stan wykazu VAT (MF) na dzień" VerticalAlignment="Center" Margin="0,0,8,0" Classes="cardHint"/>
               <DatePicker SelectedDate="{Binding Card.VerificationDate, Mode=TwoWay}" AutomationProperties.AutomationId="BankVerificationDate"/>
             </WrapPanel>
+            <CheckBox Content="Pokaż nieaktywne" IsChecked="{Binding Card.ShowInactiveDetails, Mode=TwoWay}" IsVisible="{Binding Card.HasInactiveDetails, FallbackValue=False}" AutomationProperties.AutomationId="ShowInactiveDetails"/>
           </StackPanel>
           <Grid Grid.Row="1" RowDefinitions="*,Auto" MinHeight="150" IsVisible="{Binding Card.HasSavedContractor}">
             <desktop:ConfigurableTable x:Name="DetailTable" TableId="{Binding DetailTableId}" Columns="{Binding DetailColumns}" View="{Binding DetailTable}" Sort="{Binding DetailSort}" Filters="{Binding DetailFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" SettingsId="DetailColumns" SettingsLabel="Konfiguracja kolumn pozycji kontrahenta">
@@ -1024,9 +1027,10 @@
             <StackPanel Spacing="8">
             <TextBlock Text="Limity kupieckie według waluty" FontSize="19" FontWeight="SemiBold"/>
             <TextBlock Text="Kwoty nie są wykorzystaniem limitu ani saldem. Zapis nie blokuje sprzedaży i nie przelicza walut." TextWrapping="Wrap"/>
+            <CheckBox Content="Pokaż nieaktywne" IsChecked="{Binding ShowInactive, Mode=TwoWay}" ToolTip.Tip="Dotyczy limitów i sposobów płatności." AutomationProperties.AutomationId="ShowInactiveFinance"/>
             <HeaderedContentControl Classes="tableSection">
               <HeaderedContentControl.Header><Grid ColumnDefinitions="170,*,140"><TextBlock Text="Waluta"/><TextBlock Grid.Column="1" Text="Kwota limitu"/><TextBlock Grid.Column="2" Text="Status"/></Grid></HeaderedContentControl.Header>
-            <ListBox ItemsSource="{Binding CreditLimits}" SelectedItem="{Binding SelectedCreditLimit, Mode=TwoWay}" MinHeight="70" MaxHeight="180" TabIndex="70" AutomationProperties.AutomationId="CreditLimits">
+            <ListBox ItemsSource="{Binding VisibleCreditLimits}" SelectedItem="{Binding SelectedCreditLimit, Mode=TwoWay}" MinHeight="70" MaxHeight="180" TabIndex="70" AutomationProperties.AutomationId="CreditLimits">
               <ListBox.Styles><Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListBox.Styles>
               <ListBox.ItemTemplate><DataTemplate x:DataType="contracts:CreditLimitResponse"><Grid ColumnDefinitions="170,*,140"><TextBlock><TextBlock.Text><MultiBinding Converter="{StaticResource FinanceCurrencyLabel}"><Binding Path="CurrencyCode"/><Binding Path="$parent[Window].((vm:MainViewModel)DataContext).Card.Finance.FinanceCurrencies"/></MultiBinding></TextBlock.Text></TextBlock><TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='{}{0:0.########}'}"/><TextBlock Grid.Column="2" IsVisible="{Binding IsActive}" Text="Aktywny"/><TextBlock Grid.Column="2" IsVisible="{Binding !IsActive}" Text="Nieaktywny"/></Grid></DataTemplate></ListBox.ItemTemplate>
             </ListBox></HeaderedContentControl>
@@ -1041,7 +1045,7 @@
             </StackPanel>
             </Border>
             <Expander Header="Słownik sposobów płatności">
-              <StackPanel Spacing="8"><HeaderedContentControl Classes="tableSection" Header="Sposoby płatności"><ListBox ItemsSource="{Binding PaymentMethods}" SelectedItem="{Binding SelectedPaymentMethod, Mode=TwoWay}" MaxHeight="180" AutomationProperties.AutomationId="PaymentMethods"/></HeaderedContentControl><WrapPanel IsEnabled="{Binding CanEditFinance}"><Button Content="Nowy sposób" Click="NewPaymentMethodClick" AutomationProperties.AutomationId="NewPaymentMethod"/><Button Content="Edytuj nazwę / aktywność" Click="EditPaymentMethodClick" AutomationProperties.AutomationId="EditPaymentMethod"/></WrapPanel>
+              <StackPanel Spacing="8"><HeaderedContentControl Classes="tableSection" Header="Sposoby płatności"><ListBox ItemsSource="{Binding VisiblePaymentMethods}" SelectedItem="{Binding SelectedPaymentMethod, Mode=TwoWay}" MaxHeight="180" AutomationProperties.AutomationId="PaymentMethods"/></HeaderedContentControl><WrapPanel IsEnabled="{Binding CanEditFinance}"><Button Content="Nowy sposób" Click="NewPaymentMethodClick" AutomationProperties.AutomationId="NewPaymentMethod"/><Button Content="Edytuj nazwę / aktywność" Click="EditPaymentMethodClick" AutomationProperties.AutomationId="EditPaymentMethod"/></WrapPanel>
                 <StackPanel IsVisible="{Binding IsPaymentMethodEditing}" IsEnabled="{Binding CanEditFinance}" Spacing="6"><TextBlock Text="Stabilny kod techniczny"/><TextBox Text="{Binding PaymentMethodEditor.Code}" IsReadOnly="True" AutomationProperties.AutomationId="PaymentMethodCode"/><TextBlock Text="Nazwa sposobu płatności"/><TextBox Text="{Binding PaymentMethodEditor.Name, Mode=TwoWay}" MaxLength="100" AutomationProperties.AutomationId="PaymentMethodName"/><CheckBox Content="Aktywny sposób płatności" IsChecked="{Binding PaymentMethodEditor.IsActive, Mode=TwoWay}" AutomationProperties.AutomationId="PaymentMethodActive"/><WrapPanel><Button Content="Zapisz sposób" Click="SavePaymentMethodClick" IsEnabled="{Binding CanSaveFinance}" AutomationProperties.AutomationId="SavePaymentMethod"/><Button Content="Anuluj szkic sposobu" Click="CancelPaymentMethodClick" AutomationProperties.AutomationId="CancelPaymentMethod"/></WrapPanel></StackPanel>
               </StackPanel>
             </Expander>

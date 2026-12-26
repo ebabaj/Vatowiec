@@ -388,7 +388,7 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
     public Task ToggleField() => ChosenField is not { } x ? Task.CompletedTask : run(async () =>
     {
         await SaveField(x, x.Field, !x.IsActive);
-        report(x.IsActive ? $"Pole „{x.Field.Label}” ukryte. Wpisane wartości zostały w firmach." : $"Pole „{x.Field.Label}” znowu widoczne.");
+        report(x.IsActive ? $"Pole „{x.Field.Label}” ukryte. Wpisane wartości zostały w firmach, a pole pokaże ptaszek „Pokaż ukryte”." : $"Pole „{x.Field.Label}” znowu widoczne.");
     });
 
     private async Task SaveField(OwnFieldItem x, OwnField field, bool active)
@@ -482,10 +482,16 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
     // Po wczytaniu nowego wzoru lista pokazuje tylko to, co wymaga uwagi.
     public bool OnlyOpen { get => onlyOpen; set { if (value == onlyOpen) return; onlyOpen = value; Arrange(current?.Key); } }
 
+    // ADR-092 §11.25: pola własne widoczne w formularzach; ukryte — na życzenie.
+    private bool showHiddenFields;
+    public bool ShowHiddenFields { get => showHiddenFields; set { if (value == showHiddenFields) return; showHiddenFields = value; Arrange(current?.Key); } }
+    private IEnumerable<JpkDefinitionRow> Shown(TableFilter[]? filters, string? valuesOf = null) =>
+        IsOwnFieldList && ActiveRows.Hides(showHiddenFields, filters, valuesOf) ? all.Where(x => x.Item is not OwnFieldItem { IsActive: false }) : all;
+
     private void Arrange(string? key)
     {
         all = [.. details is { } x ? Items(x) : section == OwnFields ? FieldItems() : ListItems()];
-        rows = LocalTable.Apply(all, Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
+        rows = LocalTable.Apply(Shown(filters?.Invoke(TableId)), Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
         current = all.FirstOrDefault(r => r.Key == key) ?? (IsList ? all.FirstOrDefault() : null);
         ChangedAll();
     }
@@ -493,7 +499,7 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
     public Task Arrange() { Arrange(current?.Key); return Task.CompletedTask; }
 
     public TableColumnValuesResponse ColumnValues(string column, string? search, TableFilter[] others) =>
-        LocalTable.Values(all, Table, column, others, search, (row, id) => row.Cell(id));
+        LocalTable.Values(Shown(others, column), Table, column, others, search, (row, id) => row.Cell(id));
 
     private static string State(JpkDefinitionSummary x) => x.Status == JpkDefinitionStatuses.BuiltIn
         ? x.IsReplaced ? "wzór programu, zastąpiony własnym" : "wzór programu, obowiązuje"

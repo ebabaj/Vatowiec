@@ -18,6 +18,15 @@ public sealed record ContractorColumnValuesRequest(ContractorSearchRequest Table
     public override string ToString() => $"ContractorColumnValuesRequest {Column} (filtry chronione)";
 }
 
+// ADR-092 §11.25: listy pokazują tylko rekordy aktywne, a nieaktywne — na życzenie. Autofiltr kolumny „Status” sam mówi, co pokazać,
+// więc przy nim (i w liście wartości tej kolumny) nic nie jest ukryte.
+public static class ActiveRows
+{
+    public const string Column = "IsActive";
+    public static bool Hides(bool showInactive, TableFilter[]? filters, string? valuesOf = null) =>
+        !showInactive && valuesOf != Column && filters?.Any(x => x.Column == Column) != true;
+}
+
 public static class TableFilters
 {
     public const int MaxValues = 1000;

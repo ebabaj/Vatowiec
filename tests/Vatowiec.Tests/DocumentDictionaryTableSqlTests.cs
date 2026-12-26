@@ -46,6 +46,9 @@ public sealed class DocumentDictionaryTableSqlTests
         var (all, keys) = DocumentDictionaryTableQuery.Search<Product>(db, products, new(tag), "ProductGroupId")!.Value;
         var groups = await TableFiltering.Values(all, "ProductGroupId", keys("ProductGroupId"), null, default);
         Assert.Equal(new[] { tag + "A · Alfa", tag + "Z · Zeta", null }, groups.Values.Select(v => v.Value));
+        (await db.Products.SingleAsync(x => x.Code == tag + "3")).IsActive = false; await db.SaveChangesAsync();
+        Assert.Equal(2, await DocumentDictionaryTableQuery.Search<Product>(db, products, new(tag, OnlyActive: true), null)!.Value.Rows.CountAsync());
+        Assert.Equal(["towary i usługi (1)"], await Vatowiec.Core.Infrastructure.Documents.DictionaryUsage.Of(db, typeof(ProductGroup), zeta.Id, default));
         Assert.Null(DocumentDictionaryTableQuery.Search<Product>(db, products, new(Sort: [new("RowVersion")]), null));
         Assert.Null(DocumentDictionaryTableQuery.Search<Product>(db, products, new(Limit: 500), null));
     }
@@ -59,6 +62,8 @@ public sealed class DocumentDictionaryTableSqlTests
         foreach (var definition in DocumentDictionaries.All)
         {
             var type = DocumentDictionaryTableQuery.Types[definition.Name];
+            // ADR-092 §11.25: miejsca użycia każdego słownika tłumaczą się na SQL, a nieistniejący wpis nie jest nigdzie używany.
+            Assert.Empty(await Vatowiec.Core.Infrastructure.Documents.DictionaryUsage.Of(db, type, int.MaxValue, default));
             await (Task)typeof(DocumentDictionaryTableSqlTests).GetMethod(nameof(Columns), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
                 .MakeGenericMethod(type).Invoke(null, [db, definition])!;
         }

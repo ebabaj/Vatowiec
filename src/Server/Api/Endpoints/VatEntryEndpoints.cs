@@ -184,7 +184,7 @@ public static class VatEntryEndpoints
         if (await Actor(http, system) is not { } actor) return NoActor();
         return await Run(async () =>
         {
-            var (result, replay) = await new VatEntryService(access.Context, clock).Save(documentId, value, actor, http.RequestAborted);
+            var (result, replay) = await new VatEntryService(access.Context, clock, JpkVatEndpoints.Files(access, system, clock)).Save(documentId, value, actor, http.RequestAborted);
             return Results.Json(result, statusCode: replay ? 200 : 201);
         });
     }
@@ -195,7 +195,7 @@ public static class VatEntryEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, true);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await Actor(http, system) is not { } actor) return NoActor();
-        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Update(entryId, value, actor, http.RequestAborted)));
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock, JpkVatEndpoints.Files(access, system, clock)).Update(entryId, value, actor, http.RequestAborted)));
     }
 
     private static async Task<IResult> Withdraw(Guid companyId, int entryId, string? rowVersion, string? agreement, HttpContext http, CompanyDatabaseResolver resolver,
@@ -204,7 +204,7 @@ public static class VatEntryEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, true);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await Actor(http, system) is not { } actor) return NoActor();
-        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Withdraw(entryId, rowVersion, actor, http.RequestAborted, agreement)));
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock, JpkVatEndpoints.Files(access, system, clock)).Withdraw(entryId, rowVersion, actor, http.RequestAborted, agreement)));
     }
 
     private static async Task<IResult> Review(Guid companyId, int documentId, string register, VatCoverageRequest? value, HttpContext http,

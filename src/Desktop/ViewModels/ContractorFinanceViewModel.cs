@@ -46,7 +46,8 @@ public sealed class ContractorFinanceViewModel(
     public CreditLimitEditor? CreditLimitEditor { get; private set; }
     public PaymentMethodEditor? PaymentMethodEditor { get; private set; }
     public FinanceCurrency[] FinanceCurrencies { get; private set; } = [];
-    public PaymentMethodResponse[] PaymentMethods { get; private set; } = [];
+    private PaymentMethodResponse[] paymentMethods = [];
+    public PaymentMethodResponse[] PaymentMethods { get => paymentMethods; private set { paymentMethods = value; ShowRows(); } }
     // ItemsSource and SelectedItem must refer to the same, stable collection.
     // Recreating the placeholder on every notification lets ComboBox write it back
     // during rebinding, replacing a saved code and making an untouched draft dirty.
@@ -82,12 +83,24 @@ public sealed class ContractorFinanceViewModel(
             CreditLimitEditor.CurrencyCode = value.Code; Changed(nameof(SelectedLimitCurrency));
         }
     }
-    public CreditLimitResponse[] CreditLimits { get; private set; } = [];
+    private CreditLimitResponse[] creditLimits = [];
+    public CreditLimitResponse[] CreditLimits { get => creditLimits; private set { creditLimits = value; ShowRows(); } }
+    // ADR-092 §11.25: listy pokazują limity i sposoby płatności aktywne, wyłączone — na życzenie. Te same tablice do następnej zmiany (zaznaczenie).
+    private bool showInactive;
+    public bool ShowInactive { get => showInactive; set { if (showInactive == value) return; showInactive = value; ShowRows(); Changed(nameof(ShowInactive)); } }
+    public CreditLimitResponse[] VisibleCreditLimits { get; private set; } = [];
+    public PaymentMethodResponse[] VisiblePaymentMethods { get; private set; } = [];
+    private void ShowRows()
+    {
+        VisibleCreditLimits = showInactive ? creditLimits : [.. creditLimits.Where(x => x.IsActive)];
+        VisiblePaymentMethods = showInactive ? paymentMethods : [.. paymentMethods.Where(x => x.IsActive)];
+        Changed(nameof(VisibleCreditLimits)); Changed(nameof(VisiblePaymentMethods)); Changed(nameof(CreditLimitPage));
+    }
     public CreditLimitResponse? SelectedCreditLimit { get; set; }
     public PaymentMethodResponse? SelectedPaymentMethod { get; set; }
     public bool HasNextCreditLimits { get; private set; }
     public bool HasPreviousCreditLimits => financeOffset > 0;
-    public string CreditLimitPage => $"Strona {financeOffset / 50 + 1} · {CreditLimits.Length} limitów";
+    public string CreditLimitPage => $"Strona {financeOffset / 50 + 1} · {VisibleCreditLimits.Length} limitów" + (VisibleCreditLimits.Length < creditLimits.Length ? $", ukryte nieaktywne: {creditLimits.Length - VisibleCreditLimits.Length}" : "");
     public bool HasFinanceConflict => financeConflict != null;
     public string FinanceLocalSummary => financeConflictKind switch { "Terms" => TradeTermsEditor?.Summary() ?? "", "Limit" => CreditLimitEditor?.Summary() ?? "", _ => PaymentMethodEditor?.Summary() ?? "" };
     public string FinanceServerSummary => financeConflict?.Terms is { } t ? new TradeTermsEditor(t).Summary() : financeConflict?.Limit is { } l ? new CreditLimitEditor(l).Summary() : financeConflict?.Method is { } m ? new PaymentMethodEditor(m).Summary() : "";

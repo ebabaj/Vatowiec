@@ -52,8 +52,34 @@ public sealed class DocumentTableSqlTests
         Assert.Equal(new[] { N(3), N(1) }, await Numbers(TablePeriods.Issue, 209911, 209911));
         // Data operacji: brak → data wystawienia (listopad: 15.11 wystawienia, 28.11 operacji).
         Assert.Equal(new[] { N(3), N(1), N(2) }, await Numbers(TablePeriods.Operation, 209911, 209911));
-        // Data wpływu: dokument bez daty otrzymania jest „bez daty” — na górze w każdym miesiącu.
-        Assert.Equal(new[] { N(1), N(3), N(2) }, await Numbers(TablePeriods.Received, 209912, 209912));
+        // Data wpływu (ADR-092 §11.25): sprzedaż — zawsze data wystawienia, choć dokument ma inną datę otrzymania; bez żadnej daty — w każdym miesiącu.
+        Assert.Equal(new[] { N(3), N(2) }, await Numbers(TablePeriods.Received, 209912, 209912));
+        Assert.Equal(new[] { N(3), N(1) }, await Numbers(TablePeriods.Received, 209911, 209911));
+        // Zakup: z numerem KSeF — dzień nadania numeru w Polsce (30.11 23:30 UTC to już 1.12), bez niego data otrzymania, a bez niej wystawienia.
+        var bought = tag + "Z";
+        Document Purchase(int i, DateOnly? issued, DateOnly? received, string? ksef = null) => new()
+        {
+            DocumentKindId = kinds["FZ"],
+            Number = bought + i,
+            IssueDate = issued,
+            ReceivedDate = received,
+            KsefNumber = ksef,
+            KsefAssignedAt = ksef is null ? null : new(2099, 11, 30, 23, 30, 0, TimeSpan.Zero)
+        };
+        db.Documents.AddRange(Purchase(1, new(2099, 11, 20), null, "FX-KSEF-" + tag), Purchase(2, new(2099, 11, 21), new(2099, 12, 4)), Purchase(3, new(2099, 11, 22), null),
+            Purchase(4, new(2099, 11, 23), new(2099, 11, 25), "FX-KSEF4-" + tag));
+        await db.SaveChangesAsync();
+        async Task<string?[]> Bought(int month)
+        {
+            var (rows, leading) = DocumentTableQuery.Search(db, new DocumentSearchRequest(bought, Limit: 201, Period: new(TablePeriods.Received, month, month)), null)!.Value;
+            return await TableSorting.Apply(rows, [], DocumentTableQuery.SortKey, DocumentTableQuery.UniqueKey, leading).Select(x => x.Document.Number).ToArrayAsync();
+        }
+        Assert.Equal(new[] { bought + 1, bought + 4, bought + 2 }, await Bought(209912));
+        Assert.Equal(new[] { bought + 3 }, await Bought(209911));
+        // Liczby przy zakładkach miesięcy według tej samej daty.
+        var counts = (await DocumentTableQuery.Months(db, new(TablePeriods.Received, 209911, 209912), default))!;
+        Assert.Equal((2, 4), (counts.Single(x => x.Period == 209911).Total, counts.Single(x => x.Period == 209912).Total));
+        db.Documents.RemoveRange(await db.Documents.Where(x => x.Number!.StartsWith(bought)).ToListAsync()); await db.SaveChangesAsync();
         // Zakres miesięcy; sortowanie użytkownika nie przesuwa dokumentów bez daty z góry.
         Assert.Equal(new[] { N(3), N(2), N(1) }, await Numbers(TablePeriods.Issue, 209911, 209912, [new("Number", true)]));
         // Autofiltr: kontrahent (nazwa na dzień wystawienia) i zakres kwoty.

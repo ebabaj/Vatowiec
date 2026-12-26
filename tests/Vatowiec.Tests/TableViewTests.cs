@@ -233,7 +233,8 @@ public sealed class TableViewTests
         var api = new WorkspaceTestApi(); using var model = await Open(api);
         model.SearchText = "nowy filtr"; Assert.Equal("nowy filtr", api.LastSearch!.Query); Assert.Equal(0, api.LastSearch.Offset);
         Assert.Equal(MainViewModel.TableChunk + 1, api.LastSearch.Limit);
-        model.FilterActivity = 2; Assert.False(api.LastSearch.Active);
+        Assert.True(api.LastSearch.Active);
+        model.ShowInactiveContractors = true; Assert.Null(api.LastSearch.Active);
         await model.ChangeColumnVisibility("Contractors", "Regon", true);
         foreach (var id in model.ContractorColumns.Select(c => c.Id).Where(id => id != "Regon").ToArray()) await model.ChangeColumnVisibility("Contractors", id, false);
         Assert.Equal(new[] { "Regon" }, api.LastSearch.VisibleColumns);
@@ -589,7 +590,9 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     public async Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value)
     {
         DictionarySearches.Add((name, value));
-        return (await DocumentDictionaryRows(companyId, name)).Skip(value.Offset).Take(value.Limit).ToArray();
+        return (await DocumentDictionaryRows(companyId, name)).Where(x => !DeletedDictionaryRows.Contains((name, x.Id)))
+            .Select(x => InactiveDictionaryRows.Contains((name, x.Id)) ? x with { Values = new(x.Values) { ["IsActive"] = "false" } } : x)
+            .Where(x => !value.OnlyActive || x.Values.GetValueOrDefault("IsActive") != "false").Skip(value.Offset).Take(value.Limit).ToArray();
     }
     public Task<TableColumnValuesResponse> DocumentDictionaryColumnValues(Guid companyId, string name, DocumentDictionaryColumnValuesRequest value) =>
         Task.FromResult(new TableColumnValuesResponse(value.Column, [new("Aktywny", 1)], false));
@@ -600,6 +603,16 @@ internal class WorkspaceTestApi : IVatowiecApiClient
         SavedDictionaryRows.Add(value); return Task.FromResult(new DocumentDictionaryRow(id ?? 2, value.Values, "AAAAAAAAAAI="));
     }
     public Func<int?, DocumentDictionaryWriteRequest, DocumentDictionaryRow?>? DictionaryConflict;
+    // ADR-092 §11.25: usuwanie wpisu — pytanie serwera albo odmowa, gdy wpis jest używany.
+    public readonly HashSet<(string Name, int Id)> DeletedDictionaryRows = [], InactiveDictionaryRows = [];
+    public string? DictionaryUsed;
+    public Task<DocumentDictionaryRow> DeleteDocumentDictionaryRow(Guid companyId, string name, int id, string rowVersion, string? agreement = null)
+    {
+        if (DictionaryUsed is { } used) throw new ApiException(409, used) { Code = "dictionary_item_used" };
+        if (agreement != "zgoda") throw new ApiException(409, "Usunąć wpis?") { Code = DocumentConfirmation.Code, Confirmation = new("zgoda", [new("dictionary_delete", "Usunąć wpis?")]) };
+        DeletedDictionaryRows.Add((name, id));
+        return Task.FromResult(new DocumentDictionaryRow(id, [], rowVersion));
+    }
     // ADR-051: import rejestru VAT (VatImportDesktopTests).
     public List<VatImportRequest> VatImportRequests = [];
     public List<VatImportItem> VatImportList = [];

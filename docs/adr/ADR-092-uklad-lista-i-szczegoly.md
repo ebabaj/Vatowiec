@@ -206,6 +206,7 @@ Reguła działa jednakowo dla komórki, szczegółów i pełnego formularza. Imp
   przygotowuje się właśnie przez zmianę ewidencji. Zgoda jest zapisana w historii.
 - O wysłaniu świadczy wyłącznie status w tabeli Deklaracje. Program nie wnioskuje o nim z kalendarza. Wysyłka na środowisko
   TEST nie zmienia statusu, więc nie wywołuje pytania. Status sprawdza serwer w chwili zapisu.
+- Od 2026-12-26 program pyta tylko wtedy, gdy ewidencja po zmianie różni się od wysłanego pliku (§11.25).
 - Zmiana miesiąca sprawdza oba miesiące: dotychczasowy i nowy.
 - **To samo pytanie obowiązuje przy każdej zmianie wierszy ewidencji** (2026-12-24): „Do ewidencji”, zmiana wiersza i wycofanie na
   zakładce „Rejestr VAT” i na ekranie Rejestry VAT, wpis zbiorczy i złe długi. Pytanie dotyczy tylko wierszy, które trafiają do JPK;
@@ -759,7 +760,7 @@ powinna usuwać dokument z ewidencji”; „wysłany JPK, KSeF to brak możliwo�
 | zakup z KSeF, którego nie ma w wysłanym JPK | można usunąć; faktura zostaje w „Fakturach z KSeF” |
 
 Zakupu z KSeF nie trzeba wykazywać w żadnej ewidencji. Bez zmian zostają odmowy dla dokumentu z kartą albo zestawieniem środków trwałych, ze wskazaniem
-w korekcie i ze źródłem marży. Zmiana wpisu ewidencji w miesiącu z wysłanym JPK dalej tylko pyta (§4.3).
+w korekcie i ze źródłem marży. Zmiana wpisu ewidencji w miesiącu z wysłanym JPK dalej tylko pyta (§4.4).
 
 O tym, co jest w wysłanym pliku, rozstrzyga wyłącznie `SentDocuments`: liczą się pliki JPK_V7, JPK_PKPIR i JPK_EWP o statusie „Wysłany”, „Przetwarzany”
 albo „Przyjęty” (odrzucony i wysłany na środowisko TEST — nie). Wiersze pliku z VATowca zna tabela `tax.DeclarationEntries`. Plik dopisany z zewnątrz
@@ -790,3 +791,42 @@ Zwolniony numer i odpowiedź użytkownika zapisuje historia zmian (`DocumentCons
 - termin i forma płatności tylko z warunków zakupu na karcie kontrahenta. Bez warunków pola zostają puste.
 
 Wcześniejszych faktur dostawcy program do tego nie używa. Migracja bazy firmy: `NumberContinuityAdr092`.
+
+### 11.25 Usuwanie wpisów słowników, tylko aktywne, zbędne pytania i data wpływu (2026-12-26)
+
+Cztery uwagi właściciela po próbach §11.23–§11.24, wdrożone razem („wdrażaj, commituj, pushuj”).
+
+**Usuń wpis** („Jak usunąć serię?”). Operacja jest we wszystkich słownikach dokumentów oraz w kartotece towarów i usług.
+
+| Wpis | Co robi program |
+| --- | --- |
+| nieużywany | pyta raz, usuwa, a poprzednią treść zostawia w historii zmian |
+| używany | nie usuwa, mówi gdzie jest używany (np. „rodzaje dokumentów: FS”, „dokumenty (12)”) i proponuje wyłączenie |
+| seria, która nadała już numery ewidencyjne | jak używany |
+| wpis, na którym opiera się program (rodzaje i role z danych startowych, stawki, kategorie VAT, GTU, procedury, mapa pól, rejestry startowe) | odmowa `dictionary_item_system` |
+
+Miejsca użycia ustala wyłącznie `DictionaryUsage` z kluczy obcych modelu bazy firmy, więc nowa tabela wskazująca słownik sama wstrzymuje usuwanie.
+Wpis programu to taki, którego utworzenia nie ma w historii zmian. Nie dotyczy to serii, kategorii księgowych, grup i towarów ani rodzajów WB, LP, POL, PK,
+ZS i ZZ, z których program nie korzysta. Towar przeniesiony ze starego programu traci przy usunięciu powiązanie z importem, więc można go przenieść ponownie.
+
+**Tylko rekordy aktywne** („na wszystkich listach zrób domyślnie widoczne tylko rekordy aktywne”). Nieaktywne pokazuje ptaszek „Pokaż nieaktywne”:
+słowniki, towary i grupy, kontrahenci (zamiast listy „Wszyscy, Aktywni, Nieaktywni”), waluty firmy, adresy i rachunki na karcie, limity i sposoby
+płatności, pola własne („Pokaż ukryte”). Autofiltr kolumny „Status” ma pierwszeństwo: wybranie „Nieaktywny” pokazuje nieaktywne bez ptaszka. Regułę ma
+wyłącznie `ActiveRows.Hides`. Ptaszek działa do zamknięcia ekranu. Liczba na pasku stanu podaje widoczne z wszystkich. Mapa pól FA i JPK nie ma pola
+„Aktywny”, więc pokazuje wszystko. Usunięte konta użytkowników ukrywał już wcześniej osobny ptaszek.
+
+**Pytanie o wysłaną ewidencję tylko przy różnicy** („niech program sprawdza, czy rzeczywiście zmiana będzie miała wpływ na wysłaną ewidencję/JPK”).
+Przed pytaniem `vat_sent` serwer układa wiersze dowodu tak, jak trafiłyby do pliku, i porównuje je z ostatnim wysłanym plikiem miesiąca
+(`JpkVatFileService.MatchesSent`, `JpkV7Compare.Rows`). Gdy są takie same, zapisuje bez pytania — na przykład po przywróceniu rejestru dokumentu, który
+wcześniej z niego wycofano. Pytanie zostaje, gdy wiersze się różnią albo porównać się nie da: brak pliku w bazie plików, plik nieczytelny, okres bez
+wzoru w programie (przed lutym 2026), dokument bez numeru. Porównanie pomija Lp. i zapis kraju PL, a w pliku z innego programu także nazwę
+kontrahenta, gdy jest jego numer. Obejmuje tabelę dokumentów, zakładkę „Rejestr VAT”, Rejestry VAT i zapisy zbiorcze.
+
+**Filtr „Data wpływu”** („Nie podoba mi się, że faktura grudniowa bez daty wpływu wyświetla się we wrześniu”). Miesiąc dokumentu na liście i liczby przy
+zakładkach wynikają z jednej reguły (`DocumentTableQuery.PeriodDate`):
+
+- zakup z KSeF — dzień nadania numeru KSeF według czasu polskiego;
+- zakup bez KSeF — „Data otrzymania”, a gdy jest pusta, data wystawienia;
+- sprzedaż i dokumenty wewnętrzne — zawsze data wystawienia.
+
+To tylko sposób filtrowania. Program niczego nie wpisuje do dokumentu, a miesiąc ewidencji VAT podpowiada jak dotąd.

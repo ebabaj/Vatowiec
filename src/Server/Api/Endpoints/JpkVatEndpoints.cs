@@ -24,6 +24,9 @@ public static class JpkVatEndpoints
     private static async Task<JpkVatFileService> Service(AuthorizedCompanyDatabase access, SystemDbContext system, TimeProvider clock, CancellationToken ct) =>
         new(access.Context, new CompanyFileStorage(access.Context, system, access.Context.CurrentCompanyId!.Value, clock), clock, await JpkDefinitionStore.Book(system, ct));
 
+    // ADR-092 §11.25: wysłane pliki do porównania z ewidencją — czytane dopiero przy zmianie w wysłanym miesiącu.
+    internal static Func<CancellationToken, Task<JpkVatFileService>> Files(AuthorizedCompanyDatabase access, SystemDbContext system, TimeProvider clock) => ct => Service(access, system, clock, ct);
+
     // Wspólne z plikami JPK podatku dochodowego (JpkLedgerEndpoints).
     internal static async Task<IResult> Run(Func<Task<IResult>> action)
     {

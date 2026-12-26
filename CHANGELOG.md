@@ -21,6 +21,13 @@ danych i dostosowuje je do nowej wersji.
 - **Usuwanie dokumentu razem z ewidencją.** Program pyta raz, wymienia rejestr VAT, księgę albo ewidencję przychodów i po zgodzie usuwa wszystko naraz.
   Sprzedaży, która jest w KSeF albo w wysłanym JPK, nie usuniesz — taką fakturę koryguje się do zera. Zakup z wysłanego JPK usuniesz po wysłaniu
   korekty bez niego.
+- **Usuwanie wpisów słowników i towarów.** „Usuń wpis” kasuje wpis, którego nic nie używa, na przykład niepotrzebną serię numeracji. Gdy wpis jest
+  używany, program mówi gdzie i proponuje go wyłączyć.
+- **Listy pokazują tylko rekordy aktywne.** Nieaktywnych kontrahentów, towary, wpisy słowników, waluty, adresy i rachunki zobaczysz po zaznaczeniu
+  „Pokaż nieaktywne”.
+- **Mniej pytań o korektę JPK.** Program porównuje zmianę z wysłanym plikiem i pyta tylko wtedy, gdy ewidencja naprawdę się od niego różni.
+- **Data wpływu na liście dokumentów.** Zakup z KSeF jest w miesiącu nadania numeru KSeF, inny zakup według daty otrzymania (bez niej — wystawienia),
+  a sprzedaż zawsze według daty wystawienia.
 - **Kwoty liczą się też w pozycjach pod listą.** Wpisujesz ilość i cenę, a wartość netto, VAT, brutto, podsumowanie VAT i wartość dokumentu liczą się
   od razu. Kwoty poprawione ręcznie zostają, a program mówi, gdy nie zgadzają się z pozycjami. Faktur z KSeF nie zmienia.
 - Po zapisaniu komórki kursor zostaje w tym samym wierszu, a tekst pisany w trakcie zapisu nie ginie. Wcześniej Tab potrafił przejść do filtrów

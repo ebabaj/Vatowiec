@@ -132,11 +132,11 @@ public sealed partial class DesktopTests
         using var model = await Open(api);
         model.SearchText = "demo & test";
         model.FilterCountry = "PL";
-        model.FilterActivity = 2;
+        model.ShowInactiveContractors = true;
         await model.LoadContractors();
         Assert.Equal(100, model.Contractors.Count);
         Assert.True(model.HasMoreContractors);
-        Assert.Equal(("demo & test", null, false, 0, 101), api.LastQuery);
+        Assert.Equal(("demo & test", null, null, 0, 101), api.LastQuery);
         var selected = model.Contractors[3]; model.SelectedContractor = selected;
         api.Pending = Task.FromResult(Rows(100));
         await model.LoadMoreContractors();

@@ -14,13 +14,14 @@ public sealed partial class MainViewModel
     // kartami; zmiana firmy zaczyna od nowa.
     private ContractorCardMemory cardMemory = new();
     private bool hasNextPage;
-    private (string, string, int, string) loadedFilter;
+    private (string, string, bool, string) loadedFilter;
 
     private string searchText = "";
     public string SearchText { get => searchText; set { if (searchText == value) return; searchText = value; Changed(); if (CanBrowse && !busy) _ = LoadContractors(); } }
     public string FilterCountry { get; set; } = "";
-    private int filterActivity = 1;
-    public int FilterActivity { get => filterActivity; set { if (filterActivity == value || value is < 0 or > 2) return; filterActivity = value; Changed(); if (CanBrowse && !busy) _ = LoadContractors(); } }
+    // ADR-092 §11.25: lista pokazuje kontrahentów aktywnych, pozostałych — na życzenie albo z autofiltru kolumny „Status”.
+    private bool showInactiveContractors;
+    public bool ShowInactiveContractors { get => showInactiveContractors; set { if (showInactiveContractors == value) return; showInactiveContractors = value; Changed(); if (CanBrowse && !busy) _ = LoadContractors(); } }
     // ADR-058: kartoteka to kontrahenci z kodem; na żądanie także pozostali z bazy (np. z importu dokumentów).
     private bool showOutsideContractors;
     public bool ShowOutsideContractors { get => showOutsideContractors; set { if (showOutsideContractors == value) return; showOutsideContractors = value; Changed(); if (CanBrowse && !busy) _ = LoadContractors(); } }
@@ -145,7 +146,7 @@ public sealed partial class MainViewModel
         hasNextPage = false;
         searchText = "";
         FilterCountry = "";
-        filterActivity = 1;
+        showInactiveContractors = false;
         loadedFilter = default;
     }
 }

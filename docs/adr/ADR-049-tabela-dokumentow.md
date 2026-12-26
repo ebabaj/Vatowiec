@@ -1278,7 +1278,7 @@ Migracja bazy systemowej `DocumentPermissions`:
 - `GET /document-dictionaries` — definicje kolumn 14 słowników i kartoteki
   towarów.
 - `GET /document-dictionaries/{name}` oraz `POST` i `PUT` — edycja słowników.
-  - Bez usuwania wpisów; wpis wyłącza się kolumną „aktywny”.
+  - Wpis wyłącza się kolumną „aktywny”; od 2026-12-26 nieużywany można też usunąć (`DELETE`, ADR-092 §11.25).
 
 **Walidacja:**
 
@@ -1317,7 +1317,7 @@ Migracja bazy systemowej `DocumentPermissions`:
   - Pola formularza powstają z definicji kolumn API. Powiązania z innymi
     słownikami są listami wyboru.
   - Kody wewnętrzne (np. `Goods`, `Year`) mają polskie etykiety.
-  - Wpisów nie usuwa się — wyłącza się je polem „Aktywny”.
+  - Wpis wyłącza się polem „Aktywny”, a nieużywany można usunąć (ADR-092 §11.25).
 - **Testy:**
   - modele widoku na atrapie API;
   - natywne okno ze zrzutami (`VATOWIEC_REAL_UI=1`, katalog

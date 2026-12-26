@@ -276,6 +276,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Nowy wpis", "NewDictionaryEntry", s.New, () => s.CanEdit && s.Definition != null, gap: s.IsEditing,
             hint: s.CanEdit ? null : "Zmiany słowników wymagają prawa do edycji dokumentów."),
         DocumentOperation("Otwórz (Ctrl+O)", "OpenDictionaryEntry", s.Open, () => s.CanOpen, hint: s.CellHint),
+        DocumentOperation("Usuń wpis…", "DeleteDictionaryEntry", () => Fire(s.Delete), () => s.CanDelete,
+            hint: "Usuwa wpis, którego nic nie używa. Używany można tylko wyłączyć."),
         .. s.SeriesTarget is { } target ? new[] { DocumentOperation(target == "NumberingSeries" ? "Serie numeracji…" : "Rodzaje dokumentów…", "DictionarySeries", () => Fire(() => s.Show(target)), () => !s.IsEditing,
             gap: true, hint: DocumentDictionariesViewModel.SeriesHint) } : [],
         DocumentOperation("Odśwież", "SearchDictionary", () => Fire(s.Search), () => s.Definition != null, gap: true),

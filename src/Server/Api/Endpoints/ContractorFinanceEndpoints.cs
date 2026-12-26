@@ -37,7 +37,7 @@ public static class ContractorFinanceEndpoints
             await using var access = await Resolve(companyId, http, resolver, env, false);
             if (!TradeDirection.IsValid(direction) || offset < 0 || offset > 1000000 || limit is < 1 or > 100) return Error(400, "finance_invalid", "Nieprawidłowy kierunek lub strona limitów.");
             if (!await access.Context.Contractors.AnyAsync(x => x.Id == contractorId, http.RequestAborted)) return Missing();
-            var rows = await access.Context.ContractorCreditLimits.AsNoTracking().Where(x => x.ContractorId == contractorId && x.Direction == direction).OrderBy(x => x.CurrencyCode).ThenByDescending(x => x.IsActive).ThenBy(x => x.Id).Skip(offset).Take(limit).ToArrayAsync(http.RequestAborted);
+            var rows = await access.Context.ContractorCreditLimits.AsNoTracking().Where(x => x.ContractorId == contractorId && x.Direction == direction).OrderByDescending(x => x.IsActive).ThenBy(x => x.CurrencyCode).ThenBy(x => x.Id).Skip(offset).Take(limit).ToArrayAsync(http.RequestAborted);
             return Results.Ok(rows.Select(x => LimitResponse(x, companyId)));
         });
         root.MapPut("/contractors/{contractorId:int}/trade-terms/{direction}", (Guid companyId, int contractorId, string direction, TradeTermsRequest value, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>

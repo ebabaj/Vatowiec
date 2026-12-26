@@ -153,7 +153,7 @@ public sealed partial class MainViewModel
         var others = FiltersOf(tableId).Where(f => f.Column != columnId).ToArray();
         var result = tableId switch
         {
-            "Contractors" => await api.ContractorColumnValues(companyId, new(new(SearchText.Trim(), Active: FilterActivity == 0 ? null : FilterActivity == 1,
+            "Contractors" => await api.ContractorColumnValues(companyId, new(new(SearchText.Trim(), Active: ActiveRows.Hides(ShowInactiveContractors, others, columnId) ? true : null,
                 VisibleColumns: ContractorTable.VisibleColumns, Filters: others.Length == 0 ? null : others, IncludeOutside: ShowOutsideContractors), columnId, search)),
             "CurrencyRates" when currencies != null => await currencies.RateColumnValues(columnId, search, others),
             "Documents" when documents != null => await documents.ColumnValues(columnId, search, others),

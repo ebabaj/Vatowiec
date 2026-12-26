@@ -121,6 +121,7 @@ public sealed class CurrenciesViewModel(
     }
     private CurrencyResponse[]? filteredCurrencySource;
     private string? filteredCurrencySearch;
+    private bool filteredShowInactive;
     private CurrencyResponse[] visibleCurrencyRows = [];
     private TableSort[]? filteredCurrencySort;
     private string? filteredCurrencyFilters;
@@ -132,14 +133,14 @@ public sealed class CurrenciesViewModel(
         {
             var sort = currencyTable.Sort();
             var filterKey = currencyTable.FilterKey;
-            if (!ReferenceEquals(filteredCurrencySource, CurrencyRows) || filteredCurrencySearch != CurrencySearch || !ReferenceEquals(filteredCurrencySort, sort) ||
+            if (!ReferenceEquals(filteredCurrencySource, CurrencyRows) || filteredCurrencySearch != CurrencySearch || filteredShowInactive != showInactive || !ReferenceEquals(filteredCurrencySort, sort) ||
                 filteredCurrencyFilters != filterKey)
             {
                 filteredCurrencySource = CurrencyRows;
-                filteredCurrencySearch = CurrencySearch;
+                filteredCurrencySearch = CurrencySearch; filteredShowInactive = showInactive;
                 filteredCurrencySort = sort; filteredCurrencyFilters = filterKey;
                 visibleCurrencyRows = MainViewModel.SortLocally(
-                    LocalTable.Matching(CurrencyRows, TableCatalog.Currencies, currencyTable.Filters(), CurrencyValue).Where(x => string.IsNullOrWhiteSpace(CurrencySearch) ||
+                    LocalTable.Matching(ShownCurrencies(currencyTable.Filters()), TableCatalog.Currencies, currencyTable.Filters(), CurrencyValue).Where(x => string.IsNullOrWhiteSpace(CurrencySearch) ||
                     (x.Code + " " + x.Name).Contains(CurrencySearch.Trim(), StringComparison.CurrentCultureIgnoreCase)), sort, CurrencyValue);
             }
             return visibleCurrencyRows;
@@ -154,15 +155,35 @@ public sealed class CurrenciesViewModel(
     };
     // Lista wartości autofiltru słownika walut — w pamięci, jak lista wierszy.
     public TableColumnValuesResponse ColumnValues(string columnId, string? search, TableFilter[] others) =>
-        LocalTable.Values(CurrencyRows, TableCatalog.Currencies, columnId, others, search, CurrencyValue);
+        LocalTable.Values(ShownCurrencies(others, columnId), TableCatalog.Currencies, columnId, others, search, CurrencyValue);
     // Po zmianie sortowania lub autofiltru słownika — lista liczy się na nowo przy odczycie.
     public Task Arrange()
     {
         Changed(nameof(VisibleCurrencyRows)); Changed(nameof(VisibleCurrencySelections));
         return Task.CompletedTask;
     }
+    // ADR-092 §11.25: na liście waluty aktywne; walutę do włączenia pokaże ptaszek „Pokaż nieaktywne”.
+    private bool showInactive;
+    public bool ShowInactive
+    {
+        get => showInactive;
+        set
+        {
+            if (showInactive == value) return;
+            showInactive = value;
+            // Zaznaczenie do zmiany zbiorczej nie może zostać na walutach, których nie widać.
+            if (!value) foreach (var row in CurrencySelections.Where(x => x.IsChecked && !x.Currency.IsActive)) row.IsChecked = false;
+            host.ChangedAll();
+        }
+    }
+    // Szukana waluta jest w słowniku, tylko firma jej nie używa.
+    public string HiddenCurrencyNotice => ActiveRows.Hides(showInactive, currencyTable.Filters()) && !string.IsNullOrWhiteSpace(CurrencySearch) && VisibleCurrencyRows.Length == 0 &&
+        CurrencyRows.Any(x => !x.IsActive && (x.Code + " " + x.Name).Contains(CurrencySearch.Trim(), StringComparison.CurrentCultureIgnoreCase))
+        ? "Pasująca waluta jest nieaktywna — zaznacz „Pokaż nieaktywne”, żeby ją włączyć." : "";
+    private IEnumerable<CurrencyResponse> ShownCurrencies(TableFilter[] filters, string? valuesOf = null) =>
+        ActiveRows.Hides(showInactive, filters, valuesOf) ? CurrencyRows.Where(x => x.IsActive) : CurrencyRows;
     private string currencySearch = "";
-    public string CurrencySearch { get => currencySearch; set { currencySearch = value; Changed(nameof(VisibleCurrencyRows)); Changed(nameof(VisibleCurrencySelections)); } }
+    public string CurrencySearch { get => currencySearch; set { currencySearch = value; Changed(nameof(VisibleCurrencyRows)); Changed(nameof(VisibleCurrencySelections)); Changed(nameof(HiddenCurrencyNotice)); } }
     public CurrencyResponse? SelectedCurrency
     {
         get => selectedCurrency;

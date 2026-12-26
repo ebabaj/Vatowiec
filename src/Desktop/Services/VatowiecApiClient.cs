@@ -244,6 +244,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<TableCountResponse> CountDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> DocumentDictionaryColumnValues(Guid companyId, string name, DocumentDictionaryColumnValuesRequest value) => throw new NotSupportedException();
     Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value) => throw new NotSupportedException();
+    // ADR-092 §11.25: usunięcie nieużywanego wpisu — z pytaniem serwera (agreement).
+    Task<DocumentDictionaryRow> DeleteDocumentDictionaryRow(Guid companyId, string name, int id, string rowVersion, string? agreement = null) => throw new NotSupportedException();
     // ADR-051: import rejestru VAT z JPK.
     Task<VatImportItem[]> VatImports(Guid companyId) => throw new NotSupportedException();
     Task<VatImportPreview> PreviewVatImport(Guid companyId, VatImportRequest value) => throw new NotSupportedException();
@@ -573,6 +575,9 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             (string.IsNullOrWhiteSpace(text) ? "" : "&text=" + Uri.EscapeDataString(text.Trim())));
     public Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value) =>
         Write<DocumentDictionaryRow>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}" + (id is { } x ? $"/{x}" : ""), value, id.HasValue);
+    public Task<DocumentDictionaryRow> DeleteDocumentDictionaryRow(Guid companyId, string name, int id, string rowVersion, string? agreement = null) =>
+        Remove<DocumentDictionaryRow>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}" +
+            (agreement is null ? "" : $"&agreement={Uri.EscapeDataString(agreement)}"));
     public Task<VatImportItem[]> VatImports(Guid companyId) => Get<VatImportItem[]>($"api/v1/companies/{companyId}/vat-register/imports");
     public Task<VatImportPreview> PreviewVatImport(Guid companyId, VatImportRequest value) => Write<VatImportPreview>($"api/v1/companies/{companyId}/vat-register/imports/preview", value, false);
     public Task<VatImportItem> ImportVatRegister(Guid companyId, VatImportRequest value) => Write<VatImportItem>($"api/v1/companies/{companyId}/vat-register/imports", value, false);

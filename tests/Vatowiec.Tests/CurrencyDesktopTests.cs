@@ -54,6 +54,11 @@ public sealed partial class DesktopTests
     {
         var api = BulkApi(); using var model = await Open(api); await model.OpenCurrencies(true);
         var editor = model.Currencies!.SelectedCurrency;
+        // ADR-092 §11.25: domyślnie tylko aktywne; o ukrytej walucie, której użytkownik szuka, mówi napis.
+        Assert.DoesNotContain(model.Currencies!.VisibleCurrencyRows, x => x.Code == "JPY");
+        model.Currencies!.CurrencySearch = "JPY"; Assert.Contains("Pokaż nieaktywne", model.Currencies!.HiddenCurrencyNotice);
+        model.Currencies!.ShowInactive = true; Assert.Equal("", model.Currencies!.HiddenCurrencyNotice);
+        Assert.Equal("JPY", Assert.Single(model.Currencies!.VisibleCurrencyRows).Code);
         model.Currencies!.CurrencySearch = "USD"; model.Currencies!.SelectCurrencies(false);
         Assert.Equal("USD", Assert.Single(model.Currencies!.VisibleCurrencySelections, x => x.IsChecked).Code);
         Assert.Same(editor, model.Currencies!.SelectedCurrency);

@@ -193,6 +193,11 @@ z wysłanego JPK nie usuwa się nigdy (tylko korekta do zera), zakup z wysłaneg
 rozstrzyga wyłącznie `SentDocuments`. Ciągłość kontroluje tylko seria z ptaszkiem „Kontroluj ciągłość numerów”: o luce pyta serwer (`number_gap`, reguły w `DocumentSeries`), a klient wyłącznie przez
 `DocumentNumberQuestions` („Zostaw lukę”, „Przenumeruj następne”, „Anuluj”) — program sam nie numeruje od nowa. Przy zakupie stawkę podpowiada kartoteka towarów i usług, a bez niej ustawienie firmy;
 termin i formę zapłaty — tylko warunki na karcie kontrahenta, nigdy wcześniejsze faktury. Nowe klasy testów SQL oznaczaj `[Collection("LocalSql")]`, bo uruchomione równolegle blokują się nawzajem.
+**Słowniki, listy i pytanie o korektę (właściciel 2026-12-26: „wdrażaj, commituj, pushuj”, ADR-092 §11.25):** wpis słownika dokumentów, towar i grupę można usunąć, gdy nic ich nie używa —
+miejsca użycia i wpisy programu rozstrzyga wyłącznie `DictionaryUsage`; używany program proponuje wyłączyć. **Każda lista z polem „Aktywny” pokazuje domyślnie tylko aktywne**, reszta pod ptaszkiem
+„Pokaż nieaktywne” (`ActiveRows.Hides`) — nowa lista ma robić tak samo. O wysłaną ewidencję (`vat_sent`) program pyta tylko wtedy, gdy wiersze po zmianie różnią się od wysłanego pliku
+(`JpkVatFileService.MatchesSent`); nowa ścieżka zapisu ewidencji musi pytać przez `VatEntryService`. „Data wpływu” na liście dokumentów: zakup z KSeF — dzień numeru KSeF, bez KSeF — data otrzymania albo
+wystawienia, sprzedaż — zawsze wystawienia (`DocumentTableQuery.PeriodDate`); do dokumentu program tej daty nie wpisuje.
 **Pierwsze kroki (właściciel 2026-12-25, ADR-092 §11.20):** czego brakuje firmie, żeby działała, mówi na pulpicie wyłącznie `CompanyStartViewModel` — tylko czyta i prowadzi
 do ekranów, danych nieodczytanych nie zgłasza jako braku. Nowe ustawienie, bez którego firma nie ruszy, dopisz tam jako krok.
 **Kolejność prac po przeglądzie instrukcji starego programu (decyzje właściciela 2026-12-25):** najpierw **kursy walut** i **VAT-UE**; dokumentów cyklicznych

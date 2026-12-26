@@ -105,18 +105,18 @@ public static partial class DocumentTableQuery
         return (table.Rows.Where(x => incomplete.Contains(x.Document.Id)), table.Leading);
     }
 
+    private sealed class DatedDocument { public int Id { get; init; } public DateOnly? Date { get; init; } }
+
     // Liczby przy zakładkach miesięcy (§3.4) według daty podziału listy; dokumenty bez tej daty — Period null.
     public static async Task<DocumentMonthCount[]?> Months(CompanyDbContext db, DocumentMonthsRequest? request, CancellationToken ct)
     {
         if (request is null || !TablePeriods.Valid(new TablePeriod(request.DateKind, request.From, request.To))) return null;
         var (first, next) = (TablePeriods.First(request.From), TablePeriods.Next(request.To));
-        var documents = db.Documents.AsNoTracking();
-        var dated = request.DateKind switch
-        {
-            TablePeriods.Issue => documents.Select(x => new { x.Id, Date = x.IssueDate }),
-            TablePeriods.Received => documents.Select(x => new { x.Id, Date = x.ReceivedDate }),
-            _ => documents.Select(x => new { x.Id, Date = x.SaleDate ?? x.IssueDate })
-        };
+        var date = PeriodDate(request.DateKind);
+        var row = date.Parameters[0];
+        var dated = Rows(db).Select(Expression.Lambda<Func<DocumentTableRow, DatedDocument>>(Expression.MemberInit(Expression.New(typeof(DatedDocument)),
+            Expression.Bind(typeof(DatedDocument).GetProperty(nameof(DatedDocument.Id))!, Expression.Property(Expression.Property(row, nameof(DocumentTableRow.Document)), nameof(Document.Id))),
+            Expression.Bind(typeof(DatedDocument).GetProperty(nameof(DatedDocument.Date))!, date.Body)), row));
         var range = dated.Where(x => x.Date == null || x.Date >= first && x.Date < next);
         var incomplete = Incomplete(db, await GapSetup(db, ct));
         var all = await range.GroupBy(x => x.Date == null ? 0 : x.Date.Value.Year * 100 + x.Date.Value.Month).Select(x => new { x.Key, Count = x.Count() }).ToListAsync(ct);

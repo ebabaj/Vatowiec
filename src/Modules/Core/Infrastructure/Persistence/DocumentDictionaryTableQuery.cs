@@ -41,6 +41,7 @@ public static class DocumentDictionaryTableQuery
         var keys = definition.Columns.ToDictionary(c => c.Name, c => Key<T>(db, c), StringComparer.Ordinal);
         LambdaExpression Map(string column) => keys.TryGetValue(column, out var key) ? key : throw new ArgumentException("Nieznana kolumna słownika.");
         IQueryable<T> query = db.Set<T>().AsNoTracking();
+        if (value.OnlyActive && typeof(T).GetProperty("IsActive") is not null) query = query.Where(x => EF.Property<bool>(x, "IsActive"));
         if (!string.IsNullOrWhiteSpace(value.Text))
         {
             var text = value.Text.Trim();

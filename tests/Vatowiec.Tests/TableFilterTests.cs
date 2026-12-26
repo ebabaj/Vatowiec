@@ -124,7 +124,12 @@ public sealed class TableFilterTests
         Assert.Equal(new[] { "EUR", "PLN" }, model.Currencies!.VisibleCurrencyRows.Select(x => x.Code).Order());
         var codes = await model.ColumnValues("Currencies", "Code", "u");
         Assert.Equal(new[] { "EUR" }, codes.Values.Select(v => v.Value)); // liczone przy filtrze statusu
+        // Autofiltr stanu pokazuje nieaktywne mimo domyślnego ukrycia; bez filtra — tylko aktywne albo wszystkie z ptaszkiem.
+        await model.ApplyFilter("Currencies", "IsActive", new("IsActive", ["false"]));
+        Assert.Equal("USD", Assert.Single(model.Currencies!.VisibleCurrencyRows).Code);
         await model.ClearFilters("Currencies");
+        Assert.Equal(2, model.Currencies!.VisibleCurrencyRows.Length);
+        model.Currencies!.ShowInactive = true;
         Assert.Equal(3, model.Currencies!.VisibleCurrencyRows.Length);
     }
 

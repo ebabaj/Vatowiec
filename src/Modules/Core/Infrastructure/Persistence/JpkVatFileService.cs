@@ -55,9 +55,10 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
     }
 
     // Wiersze ewidencji miesięcy (ExportToJpk = 1) z numerem dokumentu i kontrahentem na dzień wystawienia (ADR-075 §5). Wspólne z VAT-UE (ADR-096).
-    internal static async Task<IReadOnlyList<JpkV7Entry>> Entries(CompanyDbContext db, int[] months, CancellationToken ct)
+    internal static async Task<IReadOnlyList<JpkV7Entry>> Entries(CompanyDbContext db, int[] months, CancellationToken ct, int[]? documents = null)
     {
         var selected = db.VatRegisterEntries.AsNoTracking().Where(e => months.Contains(e.Period) && e.ExportToJpk);
+        if (documents is not null) selected = selected.Where(e => documents.Contains(e.DocumentId));
         var rows = await (
             from e in selected
             join d in db.Documents.AsNoTracking() on e.DocumentId equals d.Id
@@ -246,6 +247,56 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
             [.. built.Errors.Distinct()], [.. warnings], Entry(context)?.Origin,
             Entry(context) is { } used ? OwnFieldValues.Used(used.Definition, _definitions.OwnFields, OwnFieldPlaces.File) : [],
             built.Errors.Count == 0 && built.Build.Document is { } ready ? JpkFileCompare.Fingerprint(ready) : null);
+    }
+
+    private readonly Dictionary<int, (string Form, ILookup<string, string> Rows, bool External)?> _sent = [];
+
+    // Ewidencja z ostatniego wysłanego pliku miesiąca (korekta samej deklaracji jej nie ma); null — któregoś z plików nie da się odczytać.
+    private async Task<(string Form, ILookup<string, string> Rows, bool External)?> SentRows(int period, CancellationToken ct)
+    {
+        if (_sent.TryGetValue(period, out var known)) return known;
+        (string, ILookup<string, string>, bool)? found = null;
+        foreach (var row in await db.Declarations.AsNoTracking().Where(x => x.Period == period && x.FormCode.StartsWith("JPK_V7") && Submitted.Contains(x.Status))
+            .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id).ToListAsync(ct))
+        {
+            XDocument? document;
+            try { document = await StoredFile(row, ct); }
+            catch (StoredFileCorruptException) { break; }
+            if (document is null) break;
+            if (JpkV7Compare.Rows(document, row.IsExternal) is not { } rows) continue;
+            found = (row.FormCode, rows, row.IsExternal);
+            break;
+        }
+        return _sent[period] = found;
+    }
+
+    /// <summary>
+    /// ADR-092 §11.25: czy wiersze ewidencji dowodów o tych numerach są takie same jak w ostatnim wysłanym pliku miesiąca — zmiana, po której tak jest,
+    /// nie wymaga korekty. False także wtedy, gdy nie da się tego ustalić (brak pliku, okres bez wzoru, braki w danych firmy).
+    /// </summary>
+    internal async Task<bool> MatchesSent(int period, IEnumerable<string?> numbers, CancellationToken ct)
+    {
+        var keys = numbers.Select(JpkV7Compare.DocumentKey).ToHashSet(StringComparer.Ordinal);
+        if (keys.Contains("") || await SentRows(period, ct) is not { } sent) return false;
+        var documents = await (from e in db.VatRegisterEntries.AsNoTracking()
+                               join d in db.Documents.AsNoTracking() on e.DocumentId equals d.Id
+                               where e.Period == period && e.ExportToJpk
+                               select new { d.Id, Number = d.Number ?? d.InternalNumber }).Distinct().ToListAsync(ct);
+        int[] same = [.. documents.Where(x => keys.Contains(JpkV7Compare.DocumentKey(x.Number))).Select(x => x.Id)];
+        List<string> now = [];
+        if (same.Length > 0)
+        {
+            var entries = await Entries(db, [period], ct, same);
+            var profile = await db.CompanyProfiles.AsNoTracking().Select(x => new { x.VatTaxOfficeCode, x.JpkMergeEntryParts }).SingleAsync(ct);
+            var sales = JpkV7Rows.Build(entries.Where(x => x.Register == VatRegisterKind.Sale), profile.JpkMergeEntryParts);
+            var purchases = JpkV7Rows.Build(entries.Where(x => x.Register == VatRegisterKind.Purchase), profile.JpkMergeEntryParts);
+            if (sales.Errors.Count + purchases.Errors.Count > 0 || _definitions.For(sent.Form, period) is not { } definition) return false;
+            var file = new JpkV7File(sent.Form, 1, profile.VatTaxOfficeCode, period / 100, period % 100, clock.GetUtcNow(), SystemName(),
+                await JpkSubjectReader.Read(db, TablePeriods.Next(period).AddDays(-1), ct), null, sales.Rows, purchases.Rows);
+            if ((await Build(definition, file, null, ct)).Document is not { } document || JpkV7Compare.Rows(document, sent.External) is not { } rows) return false;
+            now = [.. rows.SelectMany(x => x)];
+        }
+        return now.Order(StringComparer.Ordinal).SequenceEqual(keys.SelectMany(x => sent.Rows[x]).Order(StringComparer.Ordinal));
     }
 
     // Uwagi bez blokady (ADR-075 §8): dokumenty okresu jeszcze nieujęte w ewidencji, kontrahenci BRAK, miesiące kwartału

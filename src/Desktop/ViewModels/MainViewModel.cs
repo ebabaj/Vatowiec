@@ -199,14 +199,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         var generation = contractorLoadGeneration;
         var client = api; var companyId = profile.CompanyId; var identity = session?.UserId;
         contractorLoad = new(); var token = contractorLoad.Token;
-        var filter = (SearchText.Trim(), FilterCountry.Trim(), FilterActivity, (TableSorts.Format(ContractorSort) ?? "") + "|" + FilterKey("Contractors") + "|" + ShowOutsideContractors);
+        var filter = (SearchText.Trim(), FilterCountry.Trim(), ShowInactiveContractors, (TableSorts.Format(ContractorSort) ?? "") + "|" + FilterKey("Contractors") + "|" + ShowOutsideContractors);
         if (filter != loadedFilter || offset != contractors.Count) offset = 0;
         if (offset == 0) { contractors.Clear(); selectedContractor = null; contractorsLoaded = false; contractorCount = null; KeepFailedCellStates(); }
         IsContractorLoading = true;
         ChangedAll();
         try
         {
-            var request = new ContractorSearchRequest(filter.Item1, Active: FilterActivity == 0 ? null : FilterActivity == 1,
+            var request = new ContractorSearchRequest(filter.Item1, Active: ActiveRows.Hides(ShowInactiveContractors, ContractorFilters) ? true : null,
                 Offset: TableChunks.Offset(offset), Limit: TableChunk + 1, VisibleColumns: ContractorTable.VisibleColumns,
                 Sort: ContractorSort.Length == 0 ? null : ContractorSort, Filters: ContractorFilters.Length == 0 ? null : ContractorFilters,
                 IncludeOutside: ShowOutsideContractors);

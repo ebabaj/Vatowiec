@@ -240,12 +240,16 @@ public static partial class DocumentTableQuery
     };
     public static readonly LambdaExpression UniqueKey = Key(x => x.Document.Id);
 
-    // Data podziału: wystawienia, operacji (brak → wystawienia) albo wpływu.
+    // Data podziału: wystawienia, operacji (brak → wystawienia) albo wpływu. Wpływ (ADR-092 §11.25): sprzedaż — zawsze data wystawienia, zakup z KSeF — data nadania
+    // numeru KSeF, zakup bez niej — data otrzymania, a bez niej data wystawienia. To tylko podział listy; dokumentu nie zmienia.
     public static Expression<Func<DocumentTableRow, DateOnly?>> PeriodDate(string kind) => kind switch
     {
         TablePeriods.Issue => x => x.Document.IssueDate,
         TablePeriods.Operation => x => x.Document.SaleDate ?? x.Document.IssueDate,
-        TablePeriods.Received => x => x.Document.ReceivedDate,
+        TablePeriods.Received => x => x.Direction != DocumentDirection.Purchase ? x.Document.IssueDate
+            : x.Document.KsefNumber != null && x.Document.KsefNumber != "" && x.Document.KsefAssignedAt != null
+                ? DateOnly.FromDateTime(EF.Functions.AtTimeZone(x.Document.KsefAssignedAt.Value, PolishTime.WindowsId).Date)
+            : x.Document.ReceivedDate ?? x.Document.IssueDate,
         _ => throw new ArgumentException("Nieznany rodzaj daty.")
     };
 

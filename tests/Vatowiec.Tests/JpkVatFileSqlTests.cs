@@ -129,6 +129,7 @@ public sealed class JpkVatFileSqlTests
             var corrected = await Generated(client, root, new JpkVatFileRequest(202610, true, false, null, false, Guid.NewGuid()), HttpStatusCode.Created);
             Assert.Equal(((byte?)2, (decimal?)null), (corrected.Declaration.Purpose, corrected.Declaration.TaxDue));
             Assert.Equal(replaced.Declaration.Id, await Scalar(company, $"SELECT CorrectsDeclarationId FROM tax.Declarations WHERE Id = {corrected.Declaration.Id}"));
+            await AsksOnlyAboutDifferences(client, root, company, data);
         }
         finally
         {
@@ -136,6 +137,64 @@ public sealed class JpkVatFileSqlTests
             await DropOwned(provision);
         }
     }
+
+    // ADR-092 §11.25: pytanie o korektę wysłanego JPK tylko wtedy, gdy ewidencja po zmianie różni się od wysłanego pliku.
+    private static async Task AsksOnlyAboutDifferences(HttpClient client, string root, string company, DocumentData data)
+    {
+        async Task<(DocumentFieldsResponse? Saved, DocumentConfirmation? Question)> Patch(int id, string field, string? value, string? seen, string? agreement = null)
+        {
+            using var response = await client.PatchAsJsonAsync(root + $"/documents/{id}/fields", new DocumentFieldsRequest(Guid.NewGuid(), [new(field, value, seen)], agreement));
+            var text = await response.Content.ReadAsStringAsync();
+            if (response.IsSuccessStatusCode) return (System.Text.Json.JsonSerializer.Deserialize<DocumentFieldsResponse>(text, Web), null);
+            Assert.Contains(DocumentConfirmation.Code, text);
+            return (null, Confirmation(text));
+        }
+        async Task Silent(int id, string field, string? value, string? seen)
+        {
+            var (saved, question) = await Patch(id, field, value, seen);
+            Assert.True(saved is not null, string.Join(" | ", question?.Questions.Select(x => x.Message) ?? []));
+        }
+        async Task Asked(int id, string field, string? value, string? seen)
+        {
+            var question = (await Patch(id, field, value, seen)).Question;
+            Assert.Equal("vat_sent", Assert.Single(question!.Questions).Code);
+            Assert.NotNull((await Patch(id, field, value, seen, question.Token)).Saved);
+        }
+        var sent = await Scalar(company, "SELECT Id FROM doc.Documents WHERE Number = 'FIX-JPK/1'");
+        // Dokument z pliku: wycofanie i inny miesiąc pytają, powrót do treści z pliku — nie, choć wiersz ewidencji powstał od nowa.
+        await Asked(sent, DocumentFields.VatRegister, null, "1");
+        await Silent(sent, DocumentFields.VatRegister, "1", null);
+        await Asked(sent, DocumentFields.VatPeriod, "202611", "202610");
+        await Silent(sent, DocumentFields.VatPeriod, "202610", "202611");
+        // Ta sama zmiana na zakładce „Rejestr VAT”.
+        var register = root + $"/documents/{sent}/vat-register";
+        var row = Assert.Single((await client.GetFromJsonAsync<VatRegisterEntryItem[]>(register))!);
+        using (var refused = await client.DeleteAsync(root + $"/vat-register/entries/{row.Id}?rowVersion={Uri.EscapeDataString(row.RowVersion)}"))
+        {
+            var text = await refused.Content.ReadAsStringAsync();
+            Assert.Contains("vat_sent", text);
+            var token = Confirmation(text).Token;
+            using var withdrawn = await client.DeleteAsync(root + $"/vat-register/entries/{row.Id}?rowVersion={Uri.EscapeDataString(row.RowVersion)}&agreement={token}");
+            Assert.True(withdrawn.IsSuccessStatusCode, await withdrawn.Content.ReadAsStringAsync());
+        }
+        var proposal = (await (await client.PostAsJsonAsync(register + "/proposal", new VatEntryProposalRequest())).Content.ReadFromJsonAsync<VatEntryProposal>())!;
+        using (var restored = await client.PostAsJsonAsync(register, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries, RegisterState: proposal.RegisterState)))
+            Assert.True(restored.StatusCode == HttpStatusCode.Created, await restored.Content.ReadAsStringAsync());
+
+        // Dokument, którego w pliku nie było: wejście do wysłanego miesiąca pyta, wyjście z niego — nie.
+        using var created = await client.PostAsJsonAsync(root + "/documents", new DocumentWriteRequest(data with { Header = data.Header with { Number = "FIX-JPK/2", KsefNumber = null } }, OperationId: Guid.NewGuid()));
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        var other = (await created.Content.ReadFromJsonAsync<DocumentResponse>())!.Id;
+        await Asked(other, DocumentFields.VatRegister, "1", null);
+        await Silent(other, DocumentFields.VatPeriod, "202611", "202610");
+        // Numer dokumentu jest w pliku: inny pyta, poprzedni już nie.
+        await Asked(other, DocumentFields.VatPeriod, "202610", "202611");
+        await Silent(other, DocumentFields.VatRegister, null, "1");
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions Web = new(System.Text.Json.JsonSerializerDefaults.Web);
+    private static DocumentConfirmation Confirmation(string text) =>
+        System.Text.Json.JsonSerializer.Deserialize<DocumentConfirmation>(System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("confirmation").GetRawText(), Web)!;
 
     private static async Task<JpkVatPreviewResponse> Preview(HttpClient client, string root, JpkVatFileRequest request)
     {

@@ -23,6 +23,27 @@ public static class JpkV7Compare
     public static string? Records(XDocument document) => Canonical(Find(document, "Ewidencja"));
     public static string? Declaration(XDocument document) => Canonical(Find(document, "PozycjeSzczegolowe"));
 
+    // ADR-092 §11.25: wiersze obu stron ewidencji z numerem dowodu — do porównania ewidencji jednego dokumentu z wysłanym plikiem. Bez Lp. (zależy od innych
+    // dokumentów), kraju PL i daty sprzedaży albo wpływu równej dacie wystawienia, które programy zapisują albo pomijają. anyName — plik z innego programu:
+    // nazwa kontrahenta może mieć inną pisownię niż w kartotece, więc przy podanym numerze NIP nie jest porównywana.
+    public static ILookup<string, string>? Rows(XDocument document, bool anyName) => Find(document, "Ewidencja") is not { } part ? null
+        : part.Descendants().Where(x => x.Name.LocalName is "SprzedazWiersz" or "ZakupWiersz").ToLookup(x => DocumentKey(Text(x, Sale(x) ? "DowodSprzedazy" : "DowodZakupu")), x =>
+        {
+            var row = new XElement(x);
+            var (issued, second) = Sale(x) ? ("DataWystawienia", "DataSprzedazy") : ("DataZakupu", "DataWplywu");
+            var same = Text(x, issued) == Text(x, second);
+            var named = anyName && Text(x, Sale(x) ? "NrKontrahenta" : "NrDostawcy") is { Length: > 0 } number && number != "BRAK";
+            row.Elements().Where(e => e.Name.LocalName is "LpSprzedazy" or "LpZakupu" || e.Name.LocalName == "KodKrajuNadaniaTIN" && e.Value.Trim() == "PL" ||
+                same && e.Name.LocalName == second || named && e.Name.LocalName is "NazwaKontrahenta" or "NazwaDostawcy").Remove();
+            return x.Name.LocalName + "\n" + Canonical(row);
+        });
+
+    // Numer dowodu bez odstępów i znaków przestankowych — programy zapisują go różnie, a pominięty wiersz pliku znaczyłby „dokumentu w nim nie było”.
+    public static string DocumentKey(string? number) => new((number ?? "").Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+
+    private static bool Sale(XElement row) => row.Name.LocalName == "SprzedazWiersz";
+    private static string Text(XElement row, string name) => row.Elements().FirstOrDefault(x => x.Name.LocalName == name)?.Value.Trim() ?? "";
+
     private static XElement? Find(XDocument document, string name) => document.Descendants().FirstOrDefault(x => x.Name.LocalName == name);
 
     private static string? Canonical(XElement? part)

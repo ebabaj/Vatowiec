@@ -27,14 +27,14 @@ public sealed class DocumentConfirmationException(DocumentConfirmation confirmat
 
 // ADR-092 §5: jedyny zapis dokumentu przez użytkownika — cały formularz (Save) i pojedyncze pola z tabeli (Patch). Dokument, ewidencja VAT
 // i księga zmieniają się w jednej transakcji. Blokady zawsze w kolejności: DocumentCreate, VatRegister, Kpir (tak samo importy).
-public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProvider clock, TaxRuleBook rules, IExchangeRateReader tables)
+public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProvider clock, TaxRuleBook rules, IExchangeRateReader tables, Func<CancellationToken, Task<JpkVatFileService>>? files = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string OperationKind = "Document", FieldOperationKind = "DocumentField", ConsentRecord = VatEntryService.ConsentRecord;
     public const int MaxChanges = 500;
     private const string InAssets = "To zestawienie odpisów amortyzacyjnych — zmienia się je i wycofuje na ekranie „Środki trwałe”.";
 
-    private readonly VatEntryService _vat = new(db, clock);
+    private readonly VatEntryService _vat = new(db, clock, files);
     private readonly DocumentLedger _ledger = new(db, clock, rules);
     private readonly DocumentRates _rates = new(db, tables);
     private readonly DocumentDefaults _defaults = new(db, clock);
@@ -441,7 +441,7 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         // Numer, numer KSeF i kontrahenta plik JPK bierze z dokumentu — ich zmiana dotyczy miesiąca także bez zmiany wierszy.
         static string Identity(DocumentData x) => JsonSerializer.Serialize(new { x.Header.Number, x.Header.KsefNumber, x.Parties }, Json);
         if (Identity(old) != Identity(data)) months.UnionWith(VatEntryService.Exported(before.Vat));
-        var sent = await _vat.SentMonths(months, ct);
+        var sent = await _vat.CorrectionMonths(months, [.. new[] { old.Header, data.Header }.Select(x => Blank(x.Number) ?? Blank(x.InternalNumber))], ct);
         questions.AddRange(sent.Select(VatEntryService.SentQuestion));
         var numbers = await NumberQuestions(documentId, created ? null : old.Header, data.Header, ct);
         questions.AddRange(numbers);

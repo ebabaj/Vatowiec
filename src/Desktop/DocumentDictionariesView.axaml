@@ -12,11 +12,13 @@
     <desktop:WorkScreen.Toolbar>
       <WrapPanel>
         <ComboBox ItemsSource="{Binding Definitions}" SelectedItem="{Binding Definition, Mode=TwoWay}" Width="260" Margin="0,0,8,4" AutomationProperties.AutomationId="DictionaryChoice"
-                  ToolTip.Tip="Słowniki edytuje użytkownik. Wpisów nie usuwamy — nieużywany wpis wyłącz polem „Aktywny”. Zmiana działa od razu, także na dokumenty jeszcze niewysłane.">
+                  ToolTip.Tip="Słowniki edytuje użytkownik. Niepotrzebny wpis można usunąć, a używany — wyłączyć polem „Aktywny”. Zmiana działa od razu, także na dokumenty jeszcze niewysłane.">
           <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:DocumentDictionaryDefinition"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
         </ComboBox>
         <TextBox Text="{Binding Filter, Mode=TwoWay}" PlaceholderText="Szukaj: kod lub nazwa" Width="220" Margin="0,0,8,4" MaxLength="256" KeyDown="FilterKeyDown"
                  ToolTip.Tip="Kod lub nazwa — Enter szuka" AutomationProperties.AutomationId="DictionaryFilter"/>
+        <CheckBox Content="Pokaż nieaktywne" IsChecked="{Binding ShowInactive, Mode=TwoWay}" IsVisible="{Binding HasInactive}" Margin="0,0,8,4" VerticalAlignment="Center"
+                  AutomationProperties.AutomationId="ShowInactiveEntries"/>
       </WrapPanel>
     </desktop:WorkScreen.Toolbar>
     <desktop:WorkScreen.Footer>

@@ -16,8 +16,8 @@ using static Vatowiec.Api.Endpoints.EndpointResults;
 namespace Vatowiec.Api.Endpoints;
 
 // ADR-049 zasada 2: słowniki dokumentów i kartotekę towarów edytuje użytkownik. Jedno ogólne
-// API według definicji kolumn z DocumentDictionaries. Bez usuwania — wpis wyłącza się
-// kolumną IsActive (wpis użyty w dokumentach i tak blokuje FK). Audyt w audit.DocumentChanges.
+// API według definicji kolumn z DocumentDictionaries. Usunąć można tylko wpis nieużywany
+// (ADR-092 §11.25); używany wyłącza się kolumną IsActive. Audyt w audit.DocumentChanges.
 public static class DocumentDictionaryEndpoints
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -57,6 +57,9 @@ public static class DocumentDictionaryEndpoints
         root.MapPut("/document-dictionaries/{name}/{id:int}", (Guid companyId, string name, int id, DocumentDictionaryWriteRequest value, HttpContext http,
             CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>
             Dispatch(name, new WriteCall(companyId, id, value, http, resolver, env, csrf, system, clock)));
+        root.MapDelete("/document-dictionaries/{name}/{id:int}", (Guid companyId, string name, int id, string? rowVersion, string? agreement, HttpContext http,
+            CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>
+            Dispatch(name, new DeleteCall(companyId, id, rowVersion, agreement, http, resolver, env, csrf, system, clock)));
     }
 
     private sealed record ListCall(Guid CompanyId, HttpContext Http, CompanyDatabaseResolver Resolver, IWebHostEnvironment Env, string? Text, int Offset, int Limit);
@@ -66,12 +69,14 @@ public static class DocumentDictionaryEndpoints
         IWebHostEnvironment Env, IAntiforgery Csrf);
     private sealed record WriteCall(Guid CompanyId, int? Id, DocumentDictionaryWriteRequest Value, HttpContext Http, CompanyDatabaseResolver Resolver,
         IWebHostEnvironment Env, IAntiforgery Csrf, SystemDbContext System, TimeProvider Clock);
+    private sealed record DeleteCall(Guid CompanyId, int Id, string? RowVersion, string? Agreement, HttpContext Http, CompanyDatabaseResolver Resolver,
+        IWebHostEnvironment Env, IAntiforgery Csrf, SystemDbContext System, TimeProvider Clock);
 
     private static Task<IResult> Dispatch(string name, object call)
     {
         if (DocumentDictionaries.Find(name) is not { } definition || !Types.TryGetValue(name, out var type))
             return Task.FromResult(Error(404, "dictionary_not_found", "Nie ma takiego słownika dokumentów."));
-        var method = typeof(DocumentDictionaryEndpoints).GetMethod(call switch { ListCall => nameof(List), SearchCall => nameof(Search), CountCall => nameof(Count), _ => nameof(Write) }, BindingFlags.NonPublic | BindingFlags.Static)!
+        var method = typeof(DocumentDictionaryEndpoints).GetMethod(call switch { ListCall => nameof(List), SearchCall => nameof(Search), CountCall => nameof(Count), DeleteCall => nameof(Delete), _ => nameof(Write) }, BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(type);
         return (Task<IResult>)method.Invoke(null, [definition, call])!;
     }
@@ -175,6 +180,64 @@ public static class DocumentDictionaryEndpoints
         }
         return null;
     }
+
+    // ADR-092 §11.25: usunięcie wpisu, którego nic nie wskazuje — po jednym pytaniu, ze śladem w historii zmian.
+    private static async Task<IResult> Delete<T>(DocumentDictionaryDefinition definition, DeleteCall call) where T : class
+    {
+        var http = call.Http;
+        await using var access = await DocumentEndpoints.Resolve(call.CompanyId, http, call.Resolver, call.Env, true);
+        if (!await call.Csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        var version = EndpointResults.RowVersion(call.RowVersion);
+        if (version.Length != 8) return Error(400, "dictionary_invalid", "Usunięcie wymaga bieżącej wersji wpisu. Odśwież słownik.");
+        var db = access.Context; var ct = http.RequestAborted;
+        var issuer = await call.System.InstallationIssuer(ct);
+        var actorName = http.User.Identity?.Name;
+        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
+            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await CompanyWriteLock.Acquire(db, "DocumentDictionaries", ct);
+            if (await db.Set<T>().SingleOrDefaultAsync(x => EF.Property<int>(x, "Id") == call.Id, ct) is not { } entity)
+                return Error(404, "dictionary_item_not_found", "Nie znaleziono wpisu słownika.");
+            var current = Row(definition, entity);
+            if (!Convert.FromBase64String(current.RowVersion).SequenceEqual(version))
+                return Results.Json(new { code = "dictionary_conflict", message = "Inna osoba zmieniła wpis. Sprawdź go przed usunięciem.", current }, statusCode: 409);
+            var label = Label(definition, current);
+            if (await DictionaryUsage.IsProgramEntry(db, definition.Name, call.Id, current.Values.GetValueOrDefault("Symbol"), ct))
+                return Error(409, "dictionary_item_system", $"Wpisu {label} nie można usunąć — program korzysta z niego przy dokumentach, ewidencji VAT i plikach JPK.");
+            if (await DictionaryUsage.Of(db, typeof(T), call.Id, ct) is { Length: > 0 } places)
+                return Error(409, "dictionary_item_used", $"Wpisu {label} nie można usunąć, bo jest używany — {string.Join("; ", places)}.");
+            var token = IdentifierChecks.Hash($"delete|{definition.Name}|{call.Id}|{current.RowVersion}");
+            if (call.Agreement != token)
+                return DocumentEndpoints.Question(new DocumentConfirmation(token, [new DocumentQuestion("dictionary_delete",
+                    $"Usunąć wpis {label} ze słownika „{definition.Label}”? Ślad zostanie w historii zmian.")]));
+            // Towar przeniesiony ze starego programu: bez powiązania można go kiedyś przenieść ponownie.
+            if (typeof(T) == typeof(Product))
+                await db.LegacyRecordLinks.Where(x => x.TargetType == "Product" && x.TargetId == call.Id).ExecuteDeleteAsync(ct);
+            db.Remove(entity);
+            db.DocumentChanges.Add(new DocumentChange(definition.Name, call.Id, http.UserId(), issuer, actorName, call.Clock.GetUtcNow(), http.TraceIdentifier,
+                JsonSerializer.Serialize(current.Values, Json), null));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.Ok(current);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            return Error(409, "dictionary_conflict", "Inna osoba zmieniła wpis. Odśwież słownik.");
+        }
+        // Ktoś użył wpisu między sprawdzeniem a usunięciem — zatrzymuje to klucz obcy.
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 })
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            return Error(409, "dictionary_item_used", "Wpisu nie można usunąć, bo właśnie został użyty. Odśwież słownik.");
+        }
+    }
+
+    private static string Label(DocumentDictionaryDefinition definition, DocumentDictionaryRow row) =>
+        DocumentDictionaries.ReferenceLabel(DocumentDictionaries.CodeColumn(definition) is { } code ? row.Values.GetValueOrDefault(code) : null, row.Values.GetValueOrDefault("Name"))
+            is { Length: > 0 } label ? $"„{label}”" : $"nr {row.Id}";
 
     private static async Task<IResult> Write<T>(DocumentDictionaryDefinition definition, WriteCall call) where T : class, new()
     {

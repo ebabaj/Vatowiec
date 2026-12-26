@@ -151,7 +151,7 @@ public sealed partial class MainViewModel
     // ADR-079 §10: liczba kontrahentów na pasku stanu.
     private TableCountResponse? contractorCount;
     private CountView ContractorCount => new(TableCounts.Text("Kontrahenci", contractorCount, contractors.Count, hasNextPage),
-        TableCounts.Hint("Kontrahenci", ShowOutsideContractors ? "w bazie firmy" : "w kartotece", "szukanie, status, autofiltr", contractorCount, hasNextPage));
+        TableCounts.Hint("Kontrahenci", ShowOutsideContractors ? "w bazie firmy" : "w kartotece", ShowInactiveContractors ? "szukanie, autofiltr" : "tylko aktywni, szukanie, autofiltr", contractorCount, hasNextPage));
     private WorkspaceOperation CloseOperation(string automationId, Action close, string label = "Zamknij") =>
         new(label, new WorkspaceCommand(close, () => CanInteract), automationId, Gap: true, IsClose: true);
 

@@ -21,6 +21,7 @@
           </TabStrip.Styles>
         </TabStrip>
         <CheckBox Content="Pokaż tylko pola nowe, zmienione i do uzupełnienia" IsChecked="{Binding OnlyOpen, Mode=TwoWay}" IsVisible="{Binding IsFieldSection}" AutomationProperties.AutomationId="JpkDefinitionsOnlyOpen"/>
+        <CheckBox Content="Pokaż ukryte" IsChecked="{Binding ShowHiddenFields, Mode=TwoWay}" IsVisible="{Binding IsOwnFieldList}" AutomationProperties.AutomationId="ShowHiddenOwnFields"/>
         <StackPanel IsVisible="{Binding IsTrial}" Spacing="2">
           <WrapPanel>
             <StackPanel Classes="jpkField"><TextBlock Text="Firma"/>

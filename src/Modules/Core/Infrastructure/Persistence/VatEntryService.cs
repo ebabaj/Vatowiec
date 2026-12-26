@@ -21,7 +21,7 @@ public sealed class VatEntryException(int status, string code, string message, D
 // ADR-069 §7.1: „Do ewidencji”, zmiana miesiąca/rejestru/kwot, wycofanie i decyzja „rozpatrzono w całości”.
 // Każdy zapis: blokada ewidencji firmy (sp_getapplock), wersja wiersza, audyt audit.DocumentChanges (RecordType
 // VatRegisterEntry / VatRegisterCoverage) i — przy wpisie — trwały wynik operacji (OperationKind VatEntry), atomowo.
-public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider clock)
+public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider clock, Func<CancellationToken, Task<JpkVatFileService>>? files = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string OperationKind = "VatEntry";
@@ -127,13 +127,30 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
             .Select(x => x.Period!.Value).Distinct().ToListAsync(ct)).Order()];
     }
 
+    private JpkVatFileService? _files;
+
+    // ADR-092 §11.25: z wysłanych miesięcy tylko te, w których ewidencja dokumentu po zmianie różni się od wysłanego pliku. Zmiany są już w bazie (transakcja
+    // wywołującego), numbers — numery dokumentu przed zmianą i po niej. Bez dostępu do plików pytanie dotyczy każdego wysłanego miesiąca.
+    internal async Task<int[]> CorrectionMonths(IReadOnlyCollection<int> months, IReadOnlyCollection<string?> numbers, CancellationToken ct)
+    {
+        var sent = await SentMonths(months, ct);
+        if (sent.Length == 0 || files is null) return sent;
+        _files ??= await files(ct);
+        var result = new List<int>();
+        foreach (var month in sent)
+            if (!await _files.MatchesSent(month, numbers, ct)) result.Add(month);
+        return [.. result];
+    }
+
     internal static DocumentQuestion SentQuestion(int month) =>
         new("vat_sent", $"Ewidencja za {ClosedPeriodAreas.Month(month)} została wysłana. Zmiana będzie wymagała korekty JPK. Zmienić?");
 
     // Zmiana wierszy trafiających do JPK w miesiącu z wysłanym plikiem pyta o zgodę, nigdy nie blokuje; zgoda dotyczy dokładnie tej zmiany.
+    // Wywoływana po zapisie wierszy w transakcji — porównuje ewidencję po zmianie z wysłanym plikiem.
     private async Task Consent(int documentId, IEnumerable<int> months, object change, string? agreement, VatEntryActor actor, CancellationToken ct)
     {
-        var sent = await SentMonths([.. months.Distinct()], ct);
+        var number = await db.Documents.AsNoTracking().Where(x => x.Id == documentId).Select(x => x.Number ?? x.InternalNumber).SingleAsync(ct);
+        var sent = await CorrectionMonths([.. months.Distinct()], [number], ct);
         if (sent.Length == 0) return;
         DocumentQuestion[] questions = [.. sent.Select(SentQuestion)];
         var token = Hash(new { documentId, sent, change });
@@ -380,8 +397,8 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
                     throw Error(409, "document_changed", "Pozycje dokumentu zmieniły się po przygotowaniu propozycji — przygotuj ją ponownie.");
             }
         }
-        await Consent(documentId, request.Entries.Where(x => x.ExportToJpk).Select(x => x.Period), new { hash, State = State(storedEntries) }, request.Agreement, actor, ct);
         var created = await Insert(source, request.Entries, ct);
+        await Consent(documentId, request.Entries.Where(x => x.ExportToJpk).Select(x => x.Period), new { hash, State = State(storedEntries) }, request.Agreement, actor, ct);
         var result = await Read(source, ct);
         AuditCreated(created, result, actor);
         db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(result, Json), OperationKind));
@@ -541,8 +558,9 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
             throw Error(409, "vat_entry_related", "Z tym wierszem są powiązane późniejsze wiersze (np. zwiększenie po zapłacie) — najpierw wycofaj je.");
         await EnsureOpen([entry.Period], ct);
         await EnsureBadDebtBasis(entryId, null, source, ct);
-        await Consent(entry.DocumentId, entry.ExportToJpk ? [entry.Period] : [], new { Withdrawn = entryId, rowVersion }, agreement, actor, ct);
         await Remove(entry, before, actor, ct);
+        await Consent(entry.DocumentId, entry.ExportToJpk ? [entry.Period] : [], new { Withdrawn = entryId, rowVersion }, agreement, actor, ct);
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return await Read(source, ct);
     }
