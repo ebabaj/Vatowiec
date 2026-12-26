@@ -662,7 +662,7 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | ORG-010 | Niezależny backup, samodzielne odtworzenie i przeniesienie jednej firmy przez uprawnionego użytkownika aplikacji | P0 |
 | ORG-011 | Trwała identyfikacja aktora w historii księgowej mimo usunięcia jego konta z bazy systemowej | P0 |
 | ORG-012 | Indywidualne warunki finansowe Sale/Purchase, sposoby płatności i wielowalutowe limity kontrahenta | P1 |
-| ORG-013 | Dokumenty kontrahenta na jego karcie, historia kontaktów (data, rodzaj, notatka) i przypomnienia o terminie — propozycja: [ADR-097](docs/adr/ADR-097-dokumenty-i-historia-kontaktow-kontrahenta.md) | P1 |
+| ORG-013 | Dokumenty kontrahenta na jego karcie, historia kontaktów (data, rodzaj, notatka) i przypomnienia o terminie — odłożone, projekt: [ADR-097](docs/adr/ADR-097-dokumenty-i-historia-kontaktow-kontrahenta.md) | P1 |
 
 ### 6.2. Dokumenty i fakturowanie
 

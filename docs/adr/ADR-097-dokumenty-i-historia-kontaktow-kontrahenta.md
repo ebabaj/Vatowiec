@@ -1,6 +1,6 @@
 # ADR-097 — dokumenty i historia kontaktów na karcie kontrahenta
 
-Status: **PROPOZYCJA** 2026-12-26, czeka na akceptację właściciela. Podstawa: decyzje właściciela 2026-12-25 („historia kontaktów — na pewno
+Status: **PROPOZYCJA, ODŁOŻONA** 2026-12-26 (właściciel: „zostawiamy na później”), nic nie wdrożono. Podstawa: decyzje właściciela 2026-12-25 („historia kontaktów — na pewno
 w kartotece kontrahentów”) i 2026-12-26 („notatki z datą, rodzaj kontaktu i przypomnienie o terminie. Przede wszystkim chcę mieć wszystkie dokumenty
 kontrahenta”).
 Powiązane: ADR-059, ADR-060 i ADR-062 (karta kontrahenta), ADR-067 (słowniki kartoteki), ADR-092 §11.9 i §11.21 (układ karty, „Dokumenty kontrahenta”).
