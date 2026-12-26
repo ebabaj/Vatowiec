@@ -140,6 +140,37 @@
             </ItemsControl>
           </StackPanel>
         </Border>
+        <!-- ADR-100 §5: najbliższe terminy podatkowe; znika, gdy nie ma czego przypominać. -->
+        <Border Classes="surfaceCard" Padding="20,16" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding DashboardDeadlines}" x:DataType="vm:DashboardDeadlinesViewModel"
+                IsVisible="{Binding IsVisible, FallbackValue=False, TargetNullValue=False}" AutomationProperties.AutomationId="DashboardDeadlines">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Najbliższe terminy" FontSize="17" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{Binding Items}" AutomationProperties.AutomationId="DashboardDeadlineItems">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DashboardDeadline">
+                  <Border BorderBrush="{DynamicResource AppLineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                    <Grid ColumnDefinitions="150,*,Auto" ColumnSpacing="12">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Day}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Days}" Foreground="{DynamicResource AppMutedTextBrush}" IsVisible="{Binding !IsLate}"/>
+                        <TextBlock Text="{Binding Days}" Foreground="{DynamicResource AppWarningTextBrush}" IsVisible="{Binding IsLate}"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedTextBrush}"/>
+                      </StackPanel>
+                      <Button Grid.Column="2" Content="Przejdź" Click="DashboardDeadlineClick" VerticalAlignment="Center" AutomationProperties.Name="Przejdź do ekranu tego terminu"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button Content="Wszystkie terminy" Click="TaxCalendarClick" AutomationProperties.AutomationId="DashboardAllDeadlines"/>
+              <TextBlock Text="{Binding More}" IsVisible="{Binding HasMore}" VerticalAlignment="Center" Foreground="{DynamicResource AppMutedTextBrush}"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
         <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="DashboardBackupReminder">
           <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
             <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}"/>
@@ -384,6 +415,7 @@
     <desktop:JpkVatFileView x:Name="JpkVatScreen" IsVisible="{Binding IsJpkVatScreen}"/>
     <desktop:JpkLedgerView x:Name="JpkLedgerScreen" IsVisible="{Binding IsJpkLedgerScreen}"/>
     <desktop:EuSummaryView x:Name="EuSummaryScreen" IsVisible="{Binding IsEuSummaryScreen}"/>
+    <desktop:TaxCalendarView x:Name="TaxCalendarScreen" IsVisible="{Binding IsTaxCalendarScreen}"/>
     <desktop:LegacyImportView x:Name="LegacyImportScreen" IsVisible="{Binding IsLegacyImportScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">
@@ -1206,6 +1238,7 @@
         <Button Content="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions" desktop:SideMenu.Screen="SocialContributions" desktop:SideMenu.Icon="Shield"/>
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
+        <Button Content="Terminy podatkowe" Click="TaxCalendarClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuTaxCalendar" desktop:SideMenu.Screen="TaxCalendar" desktop:SideMenu.Icon="Calendar"/>
         <Button Content="Deklaracje" Click="DeclarationsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDeclarations" desktop:SideMenu.Screen="Declarations" desktop:SideMenu.Icon="Send"/>
         <Button Content="Plik JPK__VAT" Click="JpkVatClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkV7" desktop:SideMenu.Screen="JpkVat" desktop:SideMenu.Icon="Document"/>
         <Button Content="VAT-UE" Click="EuSummaryClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuEuSummary" desktop:SideMenu.Screen="EuSummary" desktop:SideMenu.Icon="Globe"/>

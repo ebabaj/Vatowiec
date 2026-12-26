@@ -165,7 +165,25 @@ public sealed class JpkVatFileSqlTests
         await Asked(sent, DocumentFields.VatRegister, null, "1");
         await Silent(sent, DocumentFields.VatRegister, "1", null);
         await Asked(sent, DocumentFields.VatPeriod, "202611", "202610");
+        // ADR-100: kalendarz terminów widzi wysłany plik i różnicę po zmianie ewidencji.
+        async Task<TaxDeadline> Deadline(string kind)
+        {
+            using var response = await client.GetAsync(root + "/tax-calendar?from=2026-11-01&to=2026-12-31");
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return Assert.Single((await response.Content.ReadFromJsonAsync<TaxCalendarResponse>())!.Deadlines, x => x.Kind == kind && x.Period == 202610);
+        }
+        Assert.Equal(TaxDeadlineStates.Correction, (await Deadline(TaxDeadlineKinds.JpkVat)).State);
         await Silent(sent, DocumentFields.VatPeriod, "202610", "202611");
+        Assert.Equal(TaxDeadlineStates.Done, (await Deadline(TaxDeadlineKinds.JpkVat)).State);
+        Assert.Equal((23m, true), ((await Deadline(TaxDeadlineKinds.VatPayment)).Amount, (await Deadline(TaxDeadlineKinds.VatPayment)).IsPending));
+        for (var i = 0; i < 2; i++) // ponowienie niczego nie zmienia
+            using (var marked = await client.PostAsJsonAsync(root + "/tax-calendar/marks", new TaxDeadlineMarkRequest(TaxDeadlineKinds.VatPayment, 202610, null, true))) Assert.Equal(HttpStatusCode.NoContent, marked.StatusCode);
+        Assert.Equal(TaxDeadlineStates.Marked, (await Deadline(TaxDeadlineKinds.VatPayment)).State);
+        using (var unmarked = await client.PostAsJsonAsync(root + "/tax-calendar/marks", new TaxDeadlineMarkRequest(TaxDeadlineKinds.VatPayment, 202610, null, false))) Assert.Equal(HttpStatusCode.NoContent, unmarked.StatusCode);
+        Assert.True((await Deadline(TaxDeadlineKinds.VatPayment)).IsPending);
+        Assert.Equal(2, await Scalar(company, "SELECT COUNT(*) FROM audit.DocumentChanges WHERE RecordType = 'DeadlineMark'"));
+        foreach (var wrong in new[] { "?from=2022-01-01&to=2022-12-31", "?from=2026-12-31&to=2026-01-01", "?from=2024-01-01&to=2027-01-01" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(root + "/tax-calendar" + wrong)).StatusCode);
         // Ta sama zmiana na zakładce „Rejestr VAT”.
         var register = root + $"/documents/{sent}/vat-register";
         var row = Assert.Single((await client.GetFromJsonAsync<VatRegisterEntryItem[]>(register))!);

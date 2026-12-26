@@ -2374,6 +2374,53 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.DeadlineMark", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int?>("ContactId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset>("MarkedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Period", "Kind", "ContactId")
+                        .IsUnique();
+
+                    b.ToTable("DeadlineMarks", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeadlineMarks_Kind", "LEN(LTRIM(RTRIM([Kind]))) > 0");
+
+                            t.HasCheckConstraint("CK_DeadlineMarks_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.Declaration", b =>
                 {
                     b.Property<int>("Id")

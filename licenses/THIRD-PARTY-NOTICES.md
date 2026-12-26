@@ -230,5 +230,6 @@ Część rozwiązań VATowca powstała na podstawie otwartego programu **eLiczyd
 Copyright (c) 2026 autorzy eLiczydła: [eLiczydlo/LICENSE.txt](eLiczydlo/LICENSE.txt).
 
 - Źródło: https://github.com/maciejdrazkowski/eliczydlo, commit `786310fa741796488ea1c00355f3c77f9773e8c2`
-- Przejęto: listę źródeł i sposób odczytu stron MF w czujce przepisów (`tools/watch`, ADR-098).
+- Przejęto: listę źródeł i sposób odczytu stron MF w czujce przepisów (`tools/watch`, ADR-098); zestawienie
+  terminów i świąt oraz zasady pliku ICS w kalendarzu terminów podatkowych (ADR-100).
   Kod napisano od nowa; tekst licencji dołączamy zgodnie z jej warunkami.

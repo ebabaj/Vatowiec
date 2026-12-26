@@ -214,6 +214,17 @@ public static class TableCatalog
         new("Reason", "Powód niewykazania", "Text", 4, true, Width: 300, Hint: "Wpisany powód wyłącza dokument z informacji, wyczyszczony — przywraca go."),
         new("Problem", "Uwaga", "Text", 5, true, Width: 420)]);
 
+    // ADR-100: RAPORTY → Terminy podatkowe (lista w pamięci).
+    public static readonly TableDefinition TaxCalendar = new("TaxCalendar", "ViewDocuments", [
+        new("Date", "Termin", "Date", 0, true, CanHide: false, Format: "dd.MM.yyyy", Width: 110, Hint: "Ostatni dzień terminu. Sobota, niedziela i święto przesuwają termin na najbliższy dzień roboczy."),
+        new("Title", "Obowiązek", "Text", 1, true, CanHide: false, Width: 290),
+        new("PeriodName", "Za okres", "Text", 2, true, Width: 140),
+        new("Person", "Podatnik", "Text", 3, true, Width: 140),
+        new("Amount", "Kwota", "Decimal", 4, true, Format: "N2", Width: 110, Hint: "Kwota do zapłaty z obliczenia zaliczki, ryczałtu albo deklaracji VAT, a przy ZUS — suma wpisanych składek. Pusta — kwoty jeszcze nie wiadomo."),
+        new("State", "Stan", "Text", 5, true, Width: 180),
+        new("Note", "Uwaga", "Text", 6, true, Width: 420),
+        new("Source", "Podstawa prawna", "Text", 7, false, Width: 420)]);
+
     // ADR-080: IMPORTY → Import ze starego VATowca: uwagi, lata i pliki rozpoznanej paczki (listy w pamięci).
     public static readonly TableDefinition LegacyFindings = new("LegacyFindings", "ViewDocuments", [
         new("Kind", "Rodzaj", "Text", 0, true, Width: 120, Hint: "Uwaga „wstrzymuje” nie pozwala przyjąć danych, „do sprawdzenia” — nie wstrzymuje."),
@@ -990,6 +1001,7 @@ public static class TableCatalog
         "JpkLedgerRemarks" => JpkLedgerRemarks,
         "JpkLedgerChanges" => JpkLedgerChanges,
         "EuSummary" => EuSummary,
+        "TaxCalendar" => TaxCalendar,
         "EuSummaryDocuments" => EuSummaryDocuments,
         "LegacyFindings" => LegacyFindings,
         "LegacyYears" => LegacyYears,

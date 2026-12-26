@@ -323,6 +323,9 @@ public interface IVatowiecApiClient : IDisposable
     Task<EuSummaryPreviewResponse> EuSummaryPreview(Guid companyId, EuSummaryRequest value) => throw new NotSupportedException();
     Task<EuSummaryGenerateResponse> GenerateEuSummary(Guid companyId, EuSummaryRequest value) => throw new NotSupportedException();
     Task DecideEuSummary(Guid companyId, EuSummaryDecisionRequest value) => throw new NotSupportedException();
+    // ADR-100: kalendarz terminów podatkowych.
+    Task<TaxCalendarResponse> TaxCalendar(Guid companyId, DateOnly from, DateOnly to) => throw new NotSupportedException();
+    Task MarkTaxDeadline(Guid companyId, TaxDeadlineMarkRequest value) => throw new NotSupportedException();
     Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
@@ -693,6 +696,16 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<string> JpkLedgerPrint(Guid companyId, JpkLedgerRequest value) => PostText(JpkLedgerPath(companyId) + "/print", value);
     public Task<EuSummaryPreviewResponse> EuSummaryPreview(Guid companyId, EuSummaryRequest value) => Post<EuSummaryPreviewResponse>($"api/v1/companies/{companyId}/eu-summary/preview", value);
     public Task<EuSummaryGenerateResponse> GenerateEuSummary(Guid companyId, EuSummaryRequest value) => Post<EuSummaryGenerateResponse>($"api/v1/companies/{companyId}/eu-summary", value);
+    public Task<TaxCalendarResponse> TaxCalendar(Guid companyId, DateOnly from, DateOnly to) =>
+        Get<TaxCalendarResponse>($"api/v1/companies/{companyId}/tax-calendar?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
+    public async Task MarkTaxDeadline(Guid companyId, TaxDeadlineMarkRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/companies/{companyId}/tax-calendar/marks") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        using var response = await http.SendAsync(request);
+        await EnsureSuccess(response, false, request.RequestUri);
+    }
     public async Task DecideEuSummary(Guid companyId, EuSummaryDecisionRequest value)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");

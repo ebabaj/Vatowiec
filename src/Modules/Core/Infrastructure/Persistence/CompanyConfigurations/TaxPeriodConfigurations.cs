@@ -57,6 +57,24 @@ internal sealed class ClosedPeriodConfiguration : IEntityTypeConfiguration<Close
     }
 }
 
+internal sealed class DeadlineMarkConfiguration : IEntityTypeConfiguration<DeadlineMark>
+{
+    public void Configure(EntityTypeBuilder<DeadlineMark> b)
+    {
+        b.ToTable("DeadlineMarks", "tax", t =>
+        {
+            t.HasCheckConstraint("CK_DeadlineMarks_Kind", DocumentModel.NotBlank("Kind"));
+            t.HasCheckConstraint("CK_DeadlineMarks_Period", TaxPeriodModel.Period);
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Kind).HasMaxLength(32).IsUnicode(false);
+        b.Property(x => x.ActorName).HasMaxLength(256);
+        b.Property(x => x.MarkedAtUtc).HasColumnType("datetimeoffset(7)");
+        // Bez filtra: termin całej firmy (bez podatnika) też ma najwyżej jedno oznaczenie.
+        b.HasIndex(x => new { x.Period, x.Kind, x.ContactId }).IsUnique().HasFilter(null);
+    }
+}
+
 internal sealed class SocialContributionConfiguration : IEntityTypeConfiguration<SocialContribution>
 {
     public void Configure(EntityTypeBuilder<SocialContribution> b)

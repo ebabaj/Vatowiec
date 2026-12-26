@@ -73,6 +73,7 @@ public sealed class CompanyDbContext(
     public DbSet<VatDeductionProportion> VatDeductionProportions => Set<VatDeductionProportion>();
     public DbSet<TaxYearSetting> TaxYearSettings => Set<TaxYearSetting>();
     public DbSet<ClosedPeriod> ClosedPeriods => Set<ClosedPeriod>();
+    public DbSet<DeadlineMark> DeadlineMarks => Set<DeadlineMark>();
     public DbSet<SocialContribution> SocialContributions => Set<SocialContribution>();
     public DbSet<KpirEntry> KpirEntries => Set<KpirEntry>();
     public DbSet<KpirInventory> KpirInventories => Set<KpirInventory>();
@@ -268,8 +269,9 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new TaxYearSettingConfiguration());
         modelBuilder.ApplyConfiguration(new ClosedPeriodConfiguration());
         modelBuilder.ApplyConfiguration(new SocialContributionConfiguration());
+        modelBuilder.ApplyConfiguration(new DeadlineMarkConfiguration());
         modelBuilder.ApplyConfiguration(new KpirEntryConfiguration());
-        Filter<TaxYearSetting>(modelBuilder); Filter<ClosedPeriod>(modelBuilder); Filter<SocialContribution>(modelBuilder); Filter<KpirEntry>(modelBuilder);
+        Filter<TaxYearSetting>(modelBuilder); Filter<ClosedPeriod>(modelBuilder); Filter<SocialContribution>(modelBuilder); Filter<DeadlineMark>(modelBuilder); Filter<KpirEntry>(modelBuilder);
         // ADR-080: import historii ze starego VATowca.
         modelBuilder.ApplyConfiguration(new LegacyImportBatchConfiguration());
         Filter<LegacyImportBatch>(modelBuilder);

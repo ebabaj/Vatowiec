@@ -224,8 +224,8 @@ wskazania należy do niego; przy kilku wstrzymuje zapis. `PersonName` zostaje (n
 - operacje: „Zapisz rozliczenie”, „Historia wersji”, „Korekty i odliczenia”, „Straty z lat ubiegłych”, „Pokaż księgę”,
   „Drukuj (HTML)”, „Kolumny”, „Zamknij”.
 
-Podatnicy i udziały — karta własnej firmy → Kontakty (§5.1). Termin przypadający w sobotę lub niedzielę przesuwa się na
-poniedziałek (Ordynacja art. 12 § 5); świąt program nie zna, więc może pokazać termin wcześniejszy, nigdy późniejszy.
+Podatnicy i udziały — karta własnej firmy → Kontakty (§5.1). Termin przypadający w sobotę, niedzielę albo święto
+przesuwa się na najbliższy dzień roboczy (Ordynacja art. 12 § 5; święta — od ADR-100).
 
 Wydruk: rodzaj `income-tax` w `PrintKinds` — rozliczenie roku z obliczeniem okresów, szablon edytowany jak inne (ADR-083).
 

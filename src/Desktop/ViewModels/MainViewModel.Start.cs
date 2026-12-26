@@ -13,12 +13,16 @@ public sealed partial class MainViewModel
     private void FollowDashboard()
     {
         if (profile is null || companyStart is { } old && old.CompanyId != profile.CompanyId) companyStart = null;
+        if (profile is null || dashboardDeadlines is { } shownDeadlines && shownDeadlines.CompanyId != profile.CompanyId) dashboardDeadlines = null;
         var shown = IsDashboard && !busy && !disposed;
         if (shown == dashboardShown && (!shown || companyStart != null)) return;
         dashboardShown = shown;
         if (!shown || api is not { } client || profile is not { } company) return;
         companyStart ??= new(client, company.CompanyId, CanViewDocuments, StartNavigation(), () => PolishTime.Today(clock));
         _ = companyStart.Load();
+        if (!CanViewDocuments) return;
+        dashboardDeadlines ??= new(client, company.CompanyId, () => PolishTime.Today(clock));
+        _ = dashboardDeadlines.Load();
     }
 
     private CompanyStartNavigation StartNavigation() => new()

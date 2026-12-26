@@ -32,6 +32,20 @@ public sealed class ClosedPeriod
     public DateTimeOffset ClosedAtUtc { get; set; }
 }
 
+// ADR-100: termin, który użytkownik oznaczył jako zrobiony. Cofnięcie = usunięcie wiersza (z audytem). ContactId bez FK: usunięcie
+// kontaktu właściciela nie może zależeć od starego oznaczenia.
+public sealed class DeadlineMark
+{
+    public int Id { get; private set; }
+    public string Kind { get; set; } = "";
+    public int Period { get; set; }
+    public int? ContactId { get; set; }
+    public Guid ActorId { get; set; }
+    public Guid ActorIssuerId { get; set; }
+    public string ActorName { get; set; } = "";
+    public DateTimeOffset MarkedAtUtc { get; set; }
+}
+
 // ADR-081 §2.3: zapłacona składka ZUS właściciela (społeczna albo zdrowotna).
 public sealed class SocialContribution : ITrackedEntity
 {

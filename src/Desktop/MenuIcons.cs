@@ -8,7 +8,7 @@ namespace Vatowiec.Desktop;
 public enum MenuIcon
 {
     None, Down, Up, Person, Box, Document, Documents, Inbox, List, Book, Chart, Car, Coin, Percent, Shield, Send, Folder, Import, Cloud, Archive,
-    Trend, Gear, Disk, Swap, Alert, Info, Scale, Key, Eraser, Sliders, Exit, Window, Globe
+    Trend, Gear, Disk, Swap, Alert, Info, Scale, Key, Eraser, Sliders, Exit, Window, Globe, Calendar
 }
 
 // ADR-092 §11.9 (uwaga właściciela 2026-12-23: „ładne ikonki do menu”): własne konturowe ikony menu w polu 16 × 16, jedna grubość linii.
@@ -48,7 +48,8 @@ public static class MenuIcons
         [MenuIcon.Sliders] = "M2,4.6 H8.6 M12,4.6 H14 M2,11.4 H4 M7.4,11.4 H14 M8.6,4.6 A1.7,1.7 0 1 0 12,4.6 A1.7,1.7 0 1 0 8.6,4.6 M4,11.4 A1.7,1.7 0 1 0 7.4,11.4 A1.7,1.7 0 1 0 4,11.4",
         [MenuIcon.Exit] = "M9,2.4 H2.8 V13.6 H9 M6.4,8 H14 M11.2,5.2 L14,8 L11.2,10.8",
         [MenuIcon.Window] = "M7,3.4 H2.8 V13.2 H12.6 V9 M9.4,2.6 H13.4 V6.6 M13.4,2.6 L7.6,8.4",
-        [MenuIcon.Globe] = "M2,8 A6,6 0 1 0 14,8 A6,6 0 1 0 2,8 M2,8 H14 M8,2 C5,5 5,11 8,14 M8,2 C11,5 11,11 8,14"
+        [MenuIcon.Globe] = "M2,8 A6,6 0 1 0 14,8 A6,6 0 1 0 2,8 M2,8 H14 M8,2 C5,5 5,11 8,14 M8,2 C11,5 11,11 8,14",
+        [MenuIcon.Calendar] = "M2.4,3.4 H13.6 V13.8 H2.4 Z M2.4,6.6 H13.6 M5.4,1.8 V4.6 M10.6,1.8 V4.6 M5.2,9.2 H6 M8,9.2 H8.8 M10.6,9.2 H11 M5.2,11.6 H6 M8,11.6 H8.8"
     };
     private static readonly Dictionary<MenuIcon, Geometry> Parsed = [];
 

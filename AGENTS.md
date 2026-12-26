@@ -551,6 +551,11 @@ i ich stan zmienia tylko `KsefSubmissions`, wysyła `KsefSubmissionService` (Ope
 (`KsefSubmissions.Locked`, kod `document_sending`) — nowa ścieżka zapisu dokumentu też musi to sprawdzić. Numer dostaje dokument tylko z produkcji. Panel klienta: `KsefSendViewModel`.
 **Data i skrót faktury z KSeF (ADR-055 §13):** datę wystawienia faktury w skrzynce podaje sama faktura (`P_1`), nie metadane paczki; zgodność skrótu pliku liczy wyłącznie `KsefSync.HashMatches`.
 
+**Terminy podatkowe ([ADR-100](docs/adr/ADR-100-kalendarz-terminow-podatkowych.md)):** terminy firmy oblicza wyłącznie `TaxCalendar` (Core.Application), dane składa `TaxCalendarService`; dzień wpłaty
+zaliczek i ryczałtu podają zestawy reguł, pozostałe terminy z podstawą prawną są tylko w `TaxCalendar`. Dni wolne zna wyłącznie `PolishHolidays` (`NextWorkingDay`) — nie licz weekendów i świąt osobno.
+Nowy obowiązek z terminem (deklaracja, plik) dopisz tam razem z przejściem w `MainViewModel.OpenTaxDeadline`. Stan „zrobione” wynika z danych programu, a gdy ich nie ma — z oznaczenia użytkownika
+(`tax.DeadlineMarks`); ewidencja VAT inna niż w wysłanym pliku to „Sprawdź korektę” (`JpkVatFileService.ChangedSinceSent`), a gdy porównać się nie da, program niczego nie twierdzi.
+
 **Poprawki interfejsu (2026-12-05):** właściciel podyktował zmiany w
 [docs/ui-poprawki-2026-12.md](docs/ui-poprawki-2026-12.md) (tytuł, menu, pulpit, tabele) i
 [docs/ui-kontrahenci-2026-12.md](docs/ui-kontrahenci-2026-12.md) (osobny etap) i zlecił wdrożenie

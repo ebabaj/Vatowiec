@@ -32,6 +32,7 @@ public static class ReportPlaces
         ["JpkVat"] = "RAPORTY → Plik JPK_VAT",
         ["JpkLedger"] = "RAPORTY → Pliki JPK: księga, ryczałt, środki trwałe",
         ["EuSummary"] = "RAPORTY → VAT-UE",
+        ["TaxCalendar"] = "RAPORTY → Terminy podatkowe",
         ["VatImport"] = "IMPORTY → Import z JPK",
         ["FakturaXl"] = "IMPORTY → FakturaXL — pobieranie dokumentów",
         ["LegacyImport"] = "IMPORTY → Import ze starego VATowca",

@@ -79,6 +79,7 @@ public partial class MainWindow : Window, IProgramWindow
         WireTable(JpkDefinitionsScreen.JpkDefinitionTable); // ADR-089
         WireTable(AssetsScreen.AssetTable); // ADR-087
         WireTable(JpkLedgerScreen.JpkLedgerTable); // ADR-088
+        WireTable(TaxCalendarScreen.TaxCalendarTable); // ADR-100
         WireTable(EuSummaryScreen.EuSummaryTable); WireTable(EuSummaryScreen.EuSummaryDocumentTable); // ADR-096
         WireTable(LegacyImportScreen.LegacyImportTable); // ADR-080
         WireTable(KpirScreen.KpirTable); WireTable(KpirScreen.KpirPendingTable); // ADR-082
@@ -392,6 +393,8 @@ public partial class MainWindow : Window, IProgramWindow
     private void KpirClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKpir()); // ADR-082
     private void JpkVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkVat()); // ADR-075
     private void JpkLedgerClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkLedger()); // ADR-088
+    private void TaxCalendarClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenTaxCalendar()); // ADR-100
+    private void DashboardDeadlineClick(object? sender, RoutedEventArgs e) => Run(() => (sender as Control)?.DataContext is DashboardDeadline item ? model.OpenTaxDeadline(item.Item) : Task.CompletedTask);
     private void EuSummaryClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenEuSummary()); // ADR-096
     private void LegacyImportClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLegacyImport()); // ADR-080
     private void LegacyContractorsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLegacyContractors()); // ADR-080 §10.12

@@ -15,6 +15,7 @@ public static class ReportFolders
     public const string JpkFolderName = "JPK";
     public const string EuSummaryFolderName = "VAT-UE";
     public const string KsefFolderName = "KSeF";
+    public const string DeadlinesFolderName = "Terminy";
     public const string JpkPreviewsFolderName = "Podglądy";
 
     public static string DocumentsRoot => DocumentsRootForTests.Value
@@ -38,6 +39,9 @@ public static class ReportFolders
 
     /// <summary>UPO faktur wysłanych do KSeF (ADR-099 §4).</summary>
     public static string Ksef(string companyName) => Path.Combine(Reports(companyName), KsefFolderName);
+
+    /// <summary>Pliki ICS z terminami podatkowymi (ADR-100).</summary>
+    public static string Deadlines(string companyName) => Path.Combine(Reports(companyName), DeadlinesFolderName);
 
     /// <summary>Katalog plików deklaracji o podanym formularzu: VAT-UE i VAT-UEK osobno, pozostałe w JPK.</summary>
     public static string For(string companyName, string? formCode) => EuSummaryForms.IsKnown(formCode) ? EuSummary(companyName) : Jpk(companyName);

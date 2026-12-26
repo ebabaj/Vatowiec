@@ -278,6 +278,35 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
     {
         var keys = numbers.Select(JpkV7Compare.DocumentKey).ToHashSet(StringComparer.Ordinal);
         if (keys.Contains("") || await SentRows(period, ct) is not { } sent) return false;
+        return await Matches(period, sent, keys, ct) == true;
+    }
+
+    // ADR-100: miesiące, których ewidencja różni się od ostatniego wysłanego pliku. Pełne porównanie tylko tam, gdzie po wytworzeniu pliku coś się
+    // zmieniło; gdy pliku nie da się odczytać albo porównać, program niczego nie twierdzi.
+    internal async Task<int[]> ChangedSinceSent(int from, int to, CancellationToken ct)
+    {
+        var sent = (await db.Declarations.AsNoTracking().Where(x => x.Period >= from && x.Period <= to && x.FormCode.StartsWith("JPK_V7") && Submitted.Contains(x.Status))
+            .Select(x => new { x.Id, Period = x.Period!.Value, x.CreatedAtUtc }).ToListAsync(ct)).GroupBy(x => x.Period).Select(g => g.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id).Last());
+        List<int> result = [];
+        foreach (var file in sent)
+        {
+            if (!await db.VatRegisterEntries.AnyAsync(x => x.Period == file.Period && x.UpdatedAtUtc > file.CreatedAtUtc, ct)
+                && !await db.VatRegisterEntries.AnyAsync(x => x.Period == file.Period && db.Documents.Any(d => d.Id == x.DocumentId && d.UpdatedAtUtc > file.CreatedAtUtc), ct)
+                && !await db.DeclarationEntries.AnyAsync(x => x.DeclarationId == file.Id && !db.VatRegisterEntries.Any(e => e.Id == x.EntryId && e.Period == file.Period), ct)) continue;
+            if (await SentRows(file.Period, ct) is not { } rows) continue;
+            var numbers = await (from e in db.VatRegisterEntries.AsNoTracking()
+                                 join d in db.Documents.AsNoTracking() on e.DocumentId equals d.Id
+                                 where e.Period == file.Period && e.ExportToJpk
+                                 select d.Number ?? d.InternalNumber).Distinct().ToListAsync(ct);
+            var keys = numbers.Select(JpkV7Compare.DocumentKey).Concat(rows.Rows.Select(x => x.Key)).Where(x => x.Length > 0).ToHashSet(StringComparer.Ordinal);
+            if (await Matches(file.Period, rows, keys, ct) == false) result.Add(file.Period);
+        }
+        return [.. result];
+    }
+
+    // null — nie da się porównać, bo program nie ma definicji pliku tego miesiąca.
+    private async Task<bool?> Matches(int period, (string Form, ILookup<string, string> Rows, bool External) sent, HashSet<string> keys, CancellationToken ct)
+    {
         var documents = await (from e in db.VatRegisterEntries.AsNoTracking()
                                join d in db.Documents.AsNoTracking() on e.DocumentId equals d.Id
                                where e.Period == period && e.ExportToJpk
@@ -290,7 +319,8 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
             var profile = await db.CompanyProfiles.AsNoTracking().Select(x => new { x.VatTaxOfficeCode, x.JpkMergeEntryParts }).SingleAsync(ct);
             var sales = JpkV7Rows.Build(entries.Where(x => x.Register == VatRegisterKind.Sale), profile.JpkMergeEntryParts);
             var purchases = JpkV7Rows.Build(entries.Where(x => x.Register == VatRegisterKind.Purchase), profile.JpkMergeEntryParts);
-            if (sales.Errors.Count + purchases.Errors.Count > 0 || _definitions.For(sent.Form, period) is not { } definition) return false;
+            if (_definitions.For(sent.Form, period) is not { } definition) return null;
+            if (sales.Errors.Count + purchases.Errors.Count > 0) return false;
             var file = new JpkV7File(sent.Form, 1, profile.VatTaxOfficeCode, period / 100, period % 100, clock.GetUtcNow(), SystemName(),
                 await JpkSubjectReader.Read(db, TablePeriods.Next(period).AddDays(-1), ct), null, sales.Rows, purchases.Rows);
             if ((await Build(definition, file, null, ct)).Document is not { } document || JpkV7Compare.Rows(document, sent.External) is not { } rows) return false;

@@ -57,6 +57,7 @@ public static class CompanyEndpoints
         group.MapJpkVat();
         group.MapJpkLedgers();
         group.MapEuSummary();
+        group.MapTaxCalendar();
         group.MapOwnFields();
         group.MapLegacyImport();
         group.MapFakturaXl();

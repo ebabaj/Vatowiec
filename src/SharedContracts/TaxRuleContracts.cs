@@ -70,14 +70,14 @@ public sealed record TaxRuleSet(string Form, int FromPeriod, int ToPeriod, strin
 
     public string Periods => FromPeriod == ToPeriod ? ClosedPeriodAreas.Month(FromPeriod) : $"{ClosedPeriodAreas.Month(FromPeriod)}–{ClosedPeriodAreas.Month(ToPeriod)}";
 
-    // Termin wpłaty za okres; sobota i niedziela — najbliższy poniedziałek (Ordynacja art. 12 § 5). Świąt program nie zna, więc może
-    // podać termin wcześniejszy, nigdy późniejszy.
-    public DateOnly DueDate(int period)
+    // Termin wpłaty za okres, przesunięty z soboty i dnia wolnego na najbliższy dzień roboczy (Ordynacja art. 12 § 5, ADR-100 §2).
+    public DateOnly DueDate(int period) => PolishHolidays.NextWorkingDay(StatutoryDate(period));
+
+    public DateOnly StatutoryDate(int period)
     {
         var next = new DateOnly(period / 100, period % 100, 1).AddMonths(1);
         DateOnly Day(DateOnly month, int day) => new(month.Year, month.Month, Math.Min(day, DateTime.DaysInMonth(month.Year, month.Month)));
-        var date = period % 100 == 12 && LastDay(LastPaymentDate) is { } last ? Day(new DateOnly(next.Year, last.Month, 1), last.Day) : Day(next, PaymentDay);
-        return date.DayOfWeek switch { DayOfWeek.Saturday => date.AddDays(2), DayOfWeek.Sunday => date.AddDays(1), _ => date };
+        return period % 100 == 12 && LastDay(LastPaymentDate) is { } last ? Day(new DateOnly(next.Year, last.Month, 1), last.Day) : Day(next, PaymentDay);
     }
 
     public static (int Day, int Month)? LastDay(string? text) =>

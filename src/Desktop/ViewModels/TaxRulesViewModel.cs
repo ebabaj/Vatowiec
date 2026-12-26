@@ -45,7 +45,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
         new("ToPeriod", "Ostatni okres", "Miesiąc, np. 12.2028. Każdy okres liczy się regułami swojego zestawu od początku roku."),
         new("Name", "Nazwa", "Nazwa na liście i w rozliczeniu."),
         new("Source", "Źródło prawne", "Ustawa i pozycja Dziennika Ustaw, z której są stawki i progi."),
-        new("PaymentDay", "Dzień wpłaty", "Dzień następnego miesiąca, np. 20. Sobota i niedziela przesuwa się na poniedziałek."),
+        new("PaymentDay", "Dzień wpłaty", "Dzień następnego miesiąca, np. 20. Sobota, niedziela i święto przesuwają termin na najbliższy dzień roboczy."),
         new("LastPaymentDate", "Termin za ostatni okres roku", "Dzień i miesiąc następnego roku, np. 20.01 albo 28.02."),
         new("Notes", "Uwagi", "Dowolny opis — nie wpływa na obliczenie.")
     ];

@@ -1,0 +1,93 @@
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+// ADR-100: nawigacja i operacje ekranu RAPORTY → „Terminy podatkowe” oraz najbliższe terminy na pulpicie. Odczyt ViewDocuments, oznaczenie EditDocuments.
+public sealed partial class MainViewModel
+{
+    private TaxCalendarViewModel? taxCalendar;
+    private (Guid Company, int Year)? taxCalendarChoice; // rok z ostatniego otwarcia — powrót z innego ekranu wraca do niego
+    private DashboardDeadlinesViewModel? dashboardDeadlines;
+    public TaxCalendarViewModel? TaxCalendar => taxCalendar;
+    public DashboardDeadlinesViewModel? DashboardDeadlines => dashboardDeadlines;
+    public bool IsTaxCalendarScreen => IsWorkspace && taxCalendar != null;
+    public int TaxCalendarDetailsShare { get => ShareOf("TaxCalendar"); set => KeepShare("TaxCalendar", value); }
+    public TableViewResponse TaxCalendarTable => View(TaxCalendarViewModel.TableId);
+    public TableColumn[] TaxCalendarColumns => Visible(TaxCalendarTable);
+    public TableSort[] TaxCalendarSort => SortOf(TaxCalendarViewModel.TableId);
+    public TableFilter[] TaxCalendarFilters => FiltersOf(TaxCalendarViewModel.TableId);
+
+    public async Task OpenTaxCalendar()
+    {
+        if (!CanViewDocuments || busy || api == null || selectedCompany == null) return;
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenTaxCalendar(); }); return; }
+        CancelContractorLoading(); ClearNavigationDrafts();
+        Show(ActiveScreen.DocumentArea);
+        var opened = taxCalendar = new TaxCalendarViewModel(api, selectedCompany.CompanyId, CurrentCompany, CanEditDocuments, Run, Report, () => TaxCalendarSort, () => TaxCalendarFilters,
+            () => PolishTime.Local(clock.GetUtcNow()), taxCalendarChoice is { } last && last.Company == selectedCompany.CompanyId ? last.Year : null)
+        { Abandoned = ListAbandoned() };
+        WatchScreen(opened, () => taxCalendar == opened, nameof(TaxCalendarOperations));
+        ChangedAll();
+        await ReadTableView(TaxCalendarViewModel.TableId);
+        ChangedAll();
+        if (taxCalendar == opened) await opened.Load();
+    }
+
+    private void CloseTaxCalendar()
+    {
+        if (taxCalendar is { } t && selectedCompany is { } company) taxCalendarChoice = (company.CompanyId, t.Year);
+        taxCalendar = null;
+    }
+
+    public WorkspaceOperation[] TaxCalendarOperations => taxCalendar is not { } t ? [] : [
+        DocumentOperation("Przejdź do (Ctrl+O)", "TaxCalendarOpen", OpenTaxDeadline, () => t.HasCurrent, hint: "Otwiera ekran, na którym załatwia się zaznaczony termin."),
+        DocumentOperation("Oznacz jako zrobione", "TaxCalendarMark", () => Fire(t.Mark), () => t.CanMark, gap: true,
+            hint: "Gdy obowiązek załatwiono poza programem, np. zeznanie złożone w e-Urzędzie albo składki zapłacone przez biuro."),
+        DocumentOperation("Cofnij oznaczenie", "TaxCalendarUnmark", () => Fire(t.Unmark), () => t.CanUnmark),
+        DocumentOperation("Zapisz do kalendarza", "TaxCalendarIcs", () => Fire(t.SaveCalendar), () => true, gap: true,
+            hint: "Plik ICS z niezrobionymi terminami od dziś na 12 miesięcy — do Outlooka, Kalendarza Google albo telefonu, z przypomnieniem dzień wcześniej."),
+        DocumentOperation("Otwórz folder", "TaxCalendarFolder", t.OpenFolder, () => true),
+        SheetOperation("TaxCalendarSheet", TaxCalendarViewModel.TableId, () => TaxCalendarColumns, () => t.Rows),
+        DocumentOperation("Odśwież", "TaxCalendarRefresh", () => Fire(t.Load), () => true, gap: true),
+        CloseOperation("TaxCalendarClose", CloseDocumentArea)
+    ];
+
+    public void OpenTaxDeadline() { if (taxCalendar?.Current?.Item is { } item) Fire(() => OpenTaxDeadline(item)); }
+
+    // Ekran, na którym załatwia się termin; okres i podatnik są od razu wybrane. „Zamknij” wraca do kalendarza (historia ekranów).
+    public Task OpenTaxDeadline(TaxDeadline item)
+    {
+        if (busy || selectedCompany is not { } company) return Task.CompletedTask;
+        var year = item.Period / 100;
+        switch (item.Kind)
+        {
+            case TaxDeadlineKinds.Social or TaxDeadlineKinds.SocialAnnual:
+                return OpenSocialContributions();
+            case TaxDeadlineKinds.IncomeTax or TaxDeadlineKinds.ReturnScale or TaxDeadlineKinds.ReturnLinear:
+                incomeTaxChoice = (company.CompanyId, year, item.ContactId);
+                return OpenIncomeTax();
+            case TaxDeadlineKinds.LumpSum or TaxDeadlineKinds.ReturnLumpSum:
+                lumpSumChoice = (company.CompanyId, year, item.ContactId);
+                return OpenLumpSum();
+            case TaxDeadlineKinds.JpkVat:
+                return OpenJpkVat(item.Period);
+            case TaxDeadlineKinds.VatPayment:
+                return OpenDeclarations();
+            case TaxDeadlineKinds.EuSummary:
+                workingPeriod = (item.Period, item.Period);
+                return OpenEuSummary();
+            case TaxDeadlineKinds.JpkKpir or TaxDeadlineKinds.JpkRevenue or TaxDeadlineKinds.JpkAssets:
+                return OpenJpkLedger();
+            case TaxDeadlineKinds.Inventory:
+                return OpenKpirInventories();
+            default:
+                return Task.CompletedTask;
+        }
+    }
+
+    private async Task OpenKpirInventories()
+    {
+        await OpenKpir();
+        if (kpir is { } open) open.View = KpirViewModel.Views[2];
+    }
+}

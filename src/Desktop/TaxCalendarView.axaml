@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.TaxCalendarView" x:DataType="vm:MainViewModel">
+  <!-- ADR-100, ADR-092: RAPORTY → „Terminy podatkowe” — terminy roku, pod nimi szczegóły zaznaczonego terminu, operacje w kolumnie po prawej. -->
+  <desktop:WorkScreen DataContext="{Binding TaxCalendar}" x:DataType="vm:TaxCalendarViewModel" Title="Terminy podatkowe" AutomationProperties.AutomationId="TaxCalendarScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxCalendarOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <WrapPanel>
+        <TextBlock Text="Rok" Classes="cardLabel" VerticalAlignment="Center" Margin="0,0,6,4"/>
+        <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding Year, Mode=TwoWay}" Width="90" Margin="0,0,16,4" AutomationProperties.AutomationId="TaxCalendarYear" AutomationProperties.Name="Rok"/>
+        <CheckBox Content="Pokaż także zrobione" IsChecked="{Binding ShowsDone, Mode=TwoWay}" Margin="0,0,16,4" AutomationProperties.AutomationId="TaxCalendarShowDone"/>
+      </WrapPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <TextBlock Classes="screenFooter" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   AutomationProperties.AutomationId="TaxCalendarStatus"/>
+        <ItemsControl ItemsSource="{Binding Remarks}" IsVisible="{Binding HasRemarks}" AutomationProperties.AutomationId="TaxCalendarRemarks">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{x:Static vm:MessageTones.WarningBrush}"/></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxCalendarDetailsShare, Mode=TwoWay}" ShowsDetails="{Binding HasCurrent}">
+      <desktop:ConfigurableTable Name="TaxCalendarTable" TableId="TaxCalendar"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxCalendarColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxCalendarTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxCalendarSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxCalendarFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="TaxCalendarColumns" SettingsLabel="Konfiguracja kolumn terminów podatkowych">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="TaxCalendarRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:TaxDeadlineRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxCalendarColumns}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <Border Grid.Row="2" Classes="surfaceCard" AutomationProperties.AutomationId="TaxCalendarDetails">
+        <ScrollViewer>
+          <StackPanel Margin="16,12" Spacing="8">
+            <SelectableTextBlock Text="{Binding CurrentTitle}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap" AutomationProperties.AutomationId="TaxCalendarCurrentTitle"/>
+            <WrapPanel>
+              <StackPanel Margin="0,0,28,4"><TextBlock Text="Za okres" Classes="previewLabel"/><SelectableTextBlock Text="{Binding CurrentPeriod}" Classes="previewValue"/></StackPanel>
+              <StackPanel Margin="0,0,28,4"><TextBlock Text="Ostatni dzień" Classes="previewLabel"/><SelectableTextBlock Text="{Binding CurrentDate}" Classes="previewValue" AutomationProperties.AutomationId="TaxCalendarCurrentDate"/></StackPanel>
+              <StackPanel Margin="0,0,28,4" IsVisible="{Binding CurrentAmount, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><TextBlock Text="Kwota" Classes="previewLabel"/><SelectableTextBlock Text="{Binding CurrentAmount}" Classes="previewValue"/></StackPanel>
+              <StackPanel Margin="0,0,28,4"><TextBlock Text="Stan" Classes="previewLabel"/><SelectableTextBlock Text="{Binding CurrentState}" Classes="previewValue" AutomationProperties.AutomationId="TaxCalendarCurrentState"/></StackPanel>
+            </WrapPanel>
+            <SelectableTextBlock Text="{Binding CurrentNote}" TextWrapping="Wrap" IsVisible="{Binding CurrentNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <SelectableTextBlock Text="{Binding CurrentStatutory}" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedTextBrush}" IsVisible="{Binding CurrentStatutory, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <SelectableTextBlock Text="{Binding CurrentSource, StringFormat='Podstawa: {0}'}" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedTextBrush}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </desktop:ListDetailsGrid>
+  </desktop:WorkScreen>
+</UserControl>

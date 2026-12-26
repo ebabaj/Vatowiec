@@ -10,13 +10,17 @@ public sealed partial class MainViewModel
     public JpkVatFileViewModel? JpkVat => jpkVat;
     public bool IsJpkVatScreen => IsWorkspace && jpkVat != null;
 
-    public Task OpenJpkVat()
+    public Task OpenJpkVat() => OpenJpkVat(null);
+
+    // period — miesiąc wybrany na innym ekranie (terminy podatkowe).
+    private Task OpenJpkVat(int? period)
     {
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
-        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenJpkVat(); }); return Task.CompletedTask; }
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenJpkVat(period); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         jpkVat = new JpkVatFileViewModel(api, selectedCompany.CompanyId, CurrentCompany, CanEditDocuments, Run, Report);
+        if (period is { } p) jpkVat.Month = $"{p / 100:0000}-{p % 100:00}";
         jpkVat.Suppliers.UseTable(() => VatSupplierSort, () => VatSupplierFilters);
         ChangedAll();
         return jpkVat.Load();
