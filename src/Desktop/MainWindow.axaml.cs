@@ -119,6 +119,9 @@ public partial class MainWindow : Window, IProgramWindow
         model.PropertyChanged += (_, _) => ScheduleContentFocus(false);
         model.SettingsPlaceRequested += ShowSettingsPlace;
         ApplicationMenu.Closed += (_, _) => ScheduleContentFocus(true);
+        AddHandler(GotFocusEvent, (_, e) => focusedRows = (e.Source as Avalonia.Visual)?.FindAncestorOfType<ListBoxItem>(true) is { } row
+            && row.FindAncestorOfType<ConfigurableTable>() is not null ? row.FindAncestorOfType<ListBox>() : null, RoutingStrategies.Bubble, true);
+        model.PropertyChanged += (_, _) => ReturnToRow();
         expiryTimer.Tick += (_, _) => model.CheckExpiry();
         expiryTimer.Start();
         lighthouseTimer.Tick += (_, _) => Run(async () => { await model.KsefLighthouseTick(); await model.KsefPendingTick(); });
@@ -190,6 +193,19 @@ public partial class MainWindow : Window, IProgramWindow
         if (model.IsNewContractorStart) { NewContractorNumberInput.Focus(); return; }
         if (lists.FirstOrDefault() is not { } list) return;
         FocusRow(list);
+    }
+    // Na czas zapisu ekran jest nieczynny i traci kursor — po zapisie komórki wraca on na wiersz tabeli, w którym był (ADR-092 §3.5).
+    private ListBox? focusedRows;
+    private bool returnPending;
+    private void ReturnToRow()
+    {
+        if (returnPending || focusedRows is null || !model.CanUseForm || FocusManager?.GetFocusedElement() is not null) return;
+        returnPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            returnPending = false;
+            if (model.CanUseForm && FocusManager?.GetFocusedElement() is null && focusedRows is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, SelectedIndex: >= 0 } list) FocusRow(list);
+        }, DispatcherPriority.Loaded);
     }
     private static void FocusRow(ListBox list)
     {

@@ -111,12 +111,10 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
 
     private IncomeTaxTableRow PeriodRow(IncomeTaxRow item)
     {
-        var payments = PaymentsOf(item.Values.Period);
+        var payment = PaymentCells(item.Values.Period, PaymentsOf(item.Values.Period));
         return new(Periods, item, column => column switch
         {
-            "Paid" => payments.Length == 0 ? null : payments.Sum(x => x.Value.Amount),
-            "PaidOn" => payments.Select(x => x.Value.PaidOn).Max(),
-            "PaymentNotes" => payments.Length == 1 ? payments[0].Value.Notes : null,
+            "Paid" or "PaidOn" or "PaymentNotes" => payment(column),
             "Remaining" => item.Values.Remaining,
             "State" => State(item),
             "IsClosed" => item.IsClosed,
@@ -547,9 +545,8 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
                 ArrangeRows();
                 return;
             case IncomeTaxRow period:
-                var payment = OnlyPayment(PaymentsOf(period.Values.Period));
-                await Update(IncomeTaxItems.Payments, payment.Id, payment.RowVersion, Changed(payment.Value, column switch { "Paid" => "Amount", "PaymentNotes" => "Notes", _ => column }, value));
-                break;
+                await WritePayment(period.Values.Period, data?.Mode, PaymentsOf(period.Values.Period), column, value, (id, request) => api.SaveIncomeTaxItem(companyId, IncomeTaxItems.Payments, id, request));
+                return;
             case TaxAdjustmentItem x: await Update(IncomeTaxItems.Adjustments, x.Id, x.RowVersion, Changed(x.Value, column, value)); break;
             case IncomeTaxPaymentItem x: await Update(IncomeTaxItems.Payments, x.Id, x.RowVersion, Changed(x.Value, column, value)); break;
             case TaxSimplifiedBaseItem x: await Update(IncomeTaxItems.SimplifiedBases, x.Id, x.RowVersion, Changed(x.Value, column, value)); break;

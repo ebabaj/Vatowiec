@@ -227,6 +227,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
         // Po odczycie okresów — ostatnio wskazany, a bez niego pierwszy do zapisania.
         current = all.FirstOrDefault(x => x.Key == key) ?? (IsPeriods ? all.FirstOrDefault(x => !IsSaved(x)) ?? all.LastOrDefault() : null);
         ChangedAll();
+        TableRows.Select(rows, current);
     }
 
     protected abstract bool IsSaved(IncomeTaxTableRow period);
@@ -240,11 +241,84 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     protected static IncomeTaxPaymentItem[] PaymentsOf(IEnumerable<IncomeTaxPaymentItem> payments, int period, string? mode) =>
         [.. payments.Where(x => x.Value.Period <= period && x.Value.Period > period - (mode == AdvancePaymentModes.Quarterly ? 3 : 1))];
 
+    // --- Wpłata wpisywana w tabeli okresów (ADR-084 §11.4): kwota i data w dowolnej kolejności; zapis, gdy znane są obie ---
+
+    private readonly Dictionary<(int Contact, int Period), IncomeTaxPaymentDraft> started = [];
+    private readonly Dictionary<IncomeTaxPaymentDraft, Guid> paymentKeys = []; // ponowienie po utraconej odpowiedzi nie doda drugiej wpłaty
+    public bool HasStartedPayments => started.Count > 0;
+
+    private IncomeTaxPaymentDraft? Started(int period) => contactId is { } contact ? started.GetValueOrDefault((contact, period)) : null;
+
+    protected Func<string, object?> PaymentCells(int period, IncomeTaxPaymentItem[] payments)
+    {
+        if (payments.Length > 0 && contactId is { } contact) started.Remove((contact, period));
+        return column => column switch
+        {
+            "Paid" => payments.Length == 0 ? Started(period)?.Amount : payments.Sum(x => x.Value.Amount),
+            "PaidOn" => payments.Length == 0 ? Started(period)?.PaidOn : payments.Max(x => x.Value.PaidOn),
+            "PaymentNotes" => payments switch { [] => Started(period)?.Notes, [var one] => one.Value.Notes, _ => null },
+            _ => null
+        };
+    }
+
+    protected async Task WritePayment(int period, string? mode, IncomeTaxPaymentItem[] payments, string column, string? value, Func<int?, IncomeTaxWriteRequest<IncomeTaxPaymentDraft>, Task> save)
+    {
+        var field = column switch { "Paid" => "Amount", "PaymentNotes" => "Notes", _ => column };
+        if (payments.Length > 0)
+        {
+            var saved = OnlyPayment(payments);
+            await save(saved.Id, new(Changed(saved.Value, field, value), saved.RowVersion));
+            await Read();
+            report("Zapisano zmianę.");
+            return;
+        }
+        if (contactId is not { } contact) return;
+        var draft = Started(period) ?? new(contact, period, null, null);
+        draft = (field, value) switch
+        {
+            ("Amount", null) => draft with { Amount = null },
+            ("PaidOn", null) => draft with { PaidOn = null },
+            _ => Changed(draft, field, value)
+        };
+        if (value is not null && draft.Validate().TryGetValue(field, out var errors)) throw new ArgumentException(errors[0]);
+        if (draft is { Amount: { } amount, PaidOn: { } date })
+        {
+            if (!paymentKeys.TryGetValue(draft, out var key)) paymentKeys[draft] = key = Guid.NewGuid();
+            await save(null, new(draft, OperationId: key));
+            paymentKeys.Remove(draft);
+            started.Remove((contact, period));
+            await Read();
+            report($"Zapisano wpłatę za {PeriodName(period, mode)}: {Zloty(amount)}, {date:dd.MM.yyyy}.");
+            return;
+        }
+        if (draft is { Amount: null, PaidOn: null, Notes: null }) started.Remove((contact, period)); else started[(contact, period)] = draft;
+        Changed(nameof(CellStates)); // te same wiersze: kursor zostaje w tabeli
+        report(draft switch
+        {
+            { Amount: null, PaidOn: null, Notes: null } => "Usunięto niezapisaną wpłatę.",
+            { Amount: null, PaidOn: null } => "Wpisz jeszcze kwotę i datę wpłaty — wtedy wpłata się zapisze.",
+            { Amount: null } => "Wpisz jeszcze kwotę — wtedy wpłata się zapisze.",
+            _ => "Wpisz jeszcze datę wpłaty — wtedy wpłata się zapisze."
+        });
+    }
+
+    // Brakujące pole rozpoczętej wpłaty ma znacznik w tabeli.
+    private Dictionary<string, TableCellState> WithStartedPayments()
+    {
+        var states = new Dictionary<string, TableCellState>(edits.States);
+        foreach (var row in IsPeriods ? all : [])
+            if (((row.Item as IncomeTaxRow)?.Values.Period ?? (row.Item as LumpSumPeriodRow)?.Values.Period) is { } period && Started(period) is { } draft)
+            {
+                if (draft.Amount is null) states.TryAdd(MainViewModel.CellKey(row, "Paid"), new("Warning", null, "Wpisz kwotę — bez niej wpłata nie jest zapisana."));
+                if (draft.PaidOn is null) states.TryAdd(MainViewModel.CellKey(row, "PaidOn"), new("Warning", null, "Wpisz datę wpłaty — bez niej wpłata nie jest zapisana."));
+            }
+        return states;
+    }
+
     // Jedyna wpłata okresu, którą można poprawić w komórce okresu.
-    protected static IncomeTaxPaymentItem OnlyPayment(IncomeTaxPaymentItem[] payments) => payments switch
+    private static IncomeTaxPaymentItem OnlyPayment(IncomeTaxPaymentItem[] payments) => payments switch
     {
         [var one] => one,
-        [] => throw new ArgumentException("Nie ma jeszcze wpłaty za ten okres — użyj „Dodaj wpłatę” (data i kwota)."),
         _ => throw new ArgumentException("Za ten okres jest kilka wpłat — popraw je w widoku „Wpłaty”.")
     };
 
@@ -306,7 +380,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     // --- Edycja w komórkach i zamiana tekstu na wartości ---
 
-    public IReadOnlyDictionary<string, TableCellState> CellStates => edits.States;
+    public IReadOnlyDictionary<string, TableCellState> CellStates => started.Count == 0 ? edits.States : WithStartedPayments();
 
     protected Task EditCell(IncomeTaxTableRow row, string column, string? text, Func<string?, Task> write) =>
         row.View != view || !EditableColumns.Contains(column) ? Task.CompletedTask : edits.Write(row, column, text, () => Changed(nameof(CellStates)), async () =>

@@ -345,8 +345,10 @@ dostanie osobny ADR (etap 4) zaraz po tym, przed importem danych. Ma użyć tych
   zmienia układ zależnie od widoku: okresy, korekty, wpłaty, podstawa uproszczona, straty, wersje. Każdy układ ma własną konfigurację
   kolumn. Widoki otwiera się operacjami po prawej, a „Wróć do rozliczenia” wraca do wskazanego okresu.
 - Domyślny rok to rok poprzedniego miesiąca: w styczniu rozlicza się jeszcze grudzień.
-- Wpłatę zmienia się w tabeli okresów tylko wtedy, gdy za okres jest dokładnie jedna. Bez wpłaty służy „Dodaj wpłatę”
-  (podpowiada brakującą kwotę), a przy kilku — widok „Wpłaty”.
+- Wpłatę wpisuje się wprost w tabeli okresów (polecenie właściciela 2026-12-26, dotyczy też ryczałtu): kwotę i datę w dowolnej
+  kolejności, a zapis następuje, gdy znane są obie. Program daty ani kwoty nie zgaduje — brakujące pole ma znacznik, a wyjście
+  z ekranu z niepełną wpłatą wymaga potwierdzenia. Kilka wpłat za jeden okres poprawia się w widoku „Wpłaty”. „Dodaj wpłatę”
+  zostaje jako dodatek.
 - Spis na 31 grudnia: pod tabelą widać obie kwoty, a wariant zmienia operacja „Licz ze spisem / bez spisu na 31 grudnia”.
 - Odliczenie straty w wybranym roku wpisuje się w komórce. Domyślny sposób to „Do 50% straty”, limit pokazuje kolumna obok.
 - „Pokaż księgę” otwiera księgę od stycznia do wskazanego okresu, a „Zamknij” wraca do zaliczek.

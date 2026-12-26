@@ -132,12 +132,10 @@ public sealed class LumpSumViewModel : TaxYearViewModel
 
     private IncomeTaxTableRow PeriodRow(LumpSumPeriodRow item)
     {
-        var payments = PaymentsOf(item.Values.Period);
+        var payment = PaymentCells(item.Values.Period, PaymentsOf(item.Values.Period));
         return new(Periods, item, column => column switch
         {
-            "Paid" => payments.Length == 0 ? null : payments.Sum(x => x.Value.Amount),
-            "PaidOn" => payments.Select(x => x.Value.PaidOn).Max(),
-            "PaymentNotes" => payments.Length == 1 ? payments[0].Value.Notes : null,
+            "Paid" or "PaidOn" or "PaymentNotes" => payment(column),
             "Remaining" => item.Values.Remaining,
             "State" => StateText(item.Saved is not null, item.ChangedAfterSave, item.Values.Blocking.Length > 0),
             "IsClosed" => item.IsClosed,
@@ -438,9 +436,8 @@ public sealed class LumpSumViewModel : TaxYearViewModel
         switch (row.Item)
         {
             case LumpSumPeriodRow period:
-                var payment = OnlyPayment(PaymentsOf(period.Values.Period));
-                await Update(LumpSumItems.Payments, payment.Id, payment.RowVersion, Changed(payment.Value, column switch { "Paid" => "Amount", "PaymentNotes" => "Notes", _ => column }, value));
-                break;
+                await WritePayment(period.Values.Period, data?.Mode, PaymentsOf(period.Values.Period), column, value, (id, request) => api.SaveLumpSumItem(companyId, LumpSumItems.Payments, id, request));
+                return;
             case TaxOwnCell cell:
                 await WriteOwn(cell, column, value, (id, request) => api.SaveLumpSumItem(companyId, LumpSumItems.Own, id, request), (id, version) => api.DeleteLumpSumItem(companyId, LumpSumItems.Own, id, version));
                 break;

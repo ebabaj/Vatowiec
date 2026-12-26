@@ -364,12 +364,38 @@ public sealed partial class DesktopTests
             Assert.Equal(model.LumpSum!.Steps.Length, Find<ItemsControl>(window, "LumpSumSteps").ItemCount);
             Assert.Contains(rows.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == ClosedPeriodAreas.Month(model.LumpSum.Year * 100 + 1));
             Snapshot(window, "ryczalt-okresy");
+
+            // Wpłaty wprost w tabeli, samą klawiaturą i bez „Dodaj wpłatę”: kwota, Tab, data, Enter — i od razu następny miesiąc.
+            var table = rows.FindAncestorOfType<ConfigurableTable>()!;
+            Avalonia.Input.InputElement Focused() => (Avalonia.Input.InputElement)window.FocusManager!.GetFocusedElement()!;
+            void Key(Avalonia.Input.Key key) => Focused().RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = key });
+            Task At(int row, string column) => Until(() => !model.IsBusy && rows.SelectedIndex == row && table.CurrentColumn == column && Focused() is ListBoxItem x && rows.IndexFromContainer(x) == row);
+            async Task Type(string text)
+            {
+                Focused().RaiseEvent(new Avalonia.Input.TextInputEventArgs { RoutedEvent = Avalonia.Input.InputElement.TextInputEvent, Text = text });
+                await Until(() => Focused() is TextBox box && box.Text == text);
+            }
+            api.LumpSum.Delay = 30;
+            rows.SelectedIndex = 0; table.CurrentColumn = "Paid"; rows.ContainerFromIndex(0)!.Focus();
+            await At(0, "Paid");
+            await Type("126"); Key(Avalonia.Input.Key.Tab);
+            await At(0, "PaidOn");
+            Assert.True(model.LumpSum.HasStartedPayments);
+            Snapshot(window, "ryczalt-wplata-w-tabeli");
+            await Type($"20.02.{model.LumpSum.Year}"); Key(Avalonia.Input.Key.Enter);
+            await At(1, "Paid");
+            await Until(() => api.LumpSum.Items.Count == 1 && !model.LumpSum.HasStartedPayments && Equals(model.LumpSum.Rows[0].Cell("Paid"), 126m));
+            await At(1, "Paid");
+            await Type("50"); Key(Avalonia.Input.Key.Escape);
+            await At(1, "Paid");
+            api.LumpSum.Delay = 0;
+            Snapshot(window, "ryczalt-wplata-zapisana");
             Click(window, "LumpSumSave");
             await Until(() => api.LumpSum.Saved != null && model.LumpSum.SavedText.StartsWith("Zapisano wersję 1", StringComparison.Ordinal));
             Click(window, "LumpSumPay");
             Assert.NotEqual("", (await Shown<TextBox>(window, "LumpSumNewAmount")).Text);
             Click(window, "LumpSumAddSave");
-            await Until(() => api.LumpSum.Items.Count == 1 && rows.ItemCount == 1);
+            await Until(() => api.LumpSum.Items.Count == 2 && rows.ItemCount == 2);
             Click(window, "LumpSumBack");
             await Until(() => model.LumpSum.IsPeriods && rows.ItemCount == 2);
             Click(window, "LumpSumYearSummary");

@@ -555,6 +555,10 @@ i ich stan zmienia tylko `KsefSubmissions`, wysyła `KsefSubmissionService` (Ope
 z ogłoszonych wielkości; rok bez ogłoszenia nie ma podpowiedzi. Kwoty społeczne są zawsze bez Funduszu Pracy, bo się go nie odlicza. „Powiel” i dodawanie kilku miesięcy pomijają miesiące z wpisem i nie dodają
 składek z przyszłą datą zapłaty. Kwotę i datę zatwierdza użytkownik.
 
+**Wpłaty zaliczek i ryczałtu (właściciel 2026-12-26: „Nie […] z ekstra przyciskiem. Edytuję tabelkę”, ADR-084 §11.4):** wpłatę wpisuje się w komórkach okresu, bez „Dodaj wpłatę”; zapisuje ją wyłącznie
+`TaxYearViewModel.WritePayment`, gdy znane są kwota i data. Komórka edytowalna nigdy nie odsyła do przycisku — ma zapisać to, co wpisano, albo powiedzieć, którego pola jeszcze brakuje. Kursor po zapisie zostaje w tabeli
+(`MainWindow.ReturnToRow`), a zaznaczenie po ponownym odczycie całej listy oddaje `TableRows.Select`.
+
 **Terminy podatkowe ([ADR-100](docs/adr/ADR-100-kalendarz-terminow-podatkowych.md)):** terminy firmy oblicza wyłącznie `TaxCalendar` (Core.Application), dane składa `TaxCalendarService`; dzień wpłaty
 zaliczek i ryczałtu podają zestawy reguł, pozostałe terminy z podstawą prawną są tylko w `TaxCalendar`. Dni wolne zna wyłącznie `PolishHolidays` (`NextWorkingDay`) — nie licz weekendów i świąt osobno.
 Nowy obowiązek z terminem (deklaracja, plik) dopisz tam razem z przejściem w `MainViewModel.OpenTaxDeadline`. Stan „zrobione” wynika z danych programu, a gdy ich nie ma — z oznaczenia użytkownika

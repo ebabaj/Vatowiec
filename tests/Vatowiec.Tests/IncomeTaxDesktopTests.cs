@@ -61,7 +61,6 @@ public sealed class IncomeTaxDesktopTests
     {
         var (model, api, _) = Create();
         await model.Load();
-        await Assert.ThrowsAsync<ArgumentException>(() => model.WriteCell(model.Rows[0], "Paid", "5")); // wpłata wymaga też daty
         await model.PayCurrent();
         Assert.Equal((IncomeTaxViewModel.Payments, true, "01.2027", "3 600,00"), (model.View, model.IsAdding, model.NewPeriod, Plain(model.NewAmount)));
         model.NewDate = "22.02.2027";
@@ -77,6 +76,28 @@ public sealed class IncomeTaxDesktopTests
         await model.WriteCell(model.Rows[0], "Paid", "3500.00");
         var update = Assert.IsType<IncomeTaxWriteRequest<IncomeTaxPaymentDraft>>(api.Items[^1].Request);
         Assert.Equal((3_500m, "v1", (Guid?)null), (update.Value!.Amount!.Value, update.RowVersion, update.OperationId));
+    }
+
+    // Wpłata powstaje w tabeli okresów, bez „Dodaj wpłatę”; po utraconej odpowiedzi ponowienie ma ten sam klucz.
+    [Fact]
+    public async Task NewPayment_IsTypedInPeriodRow_AndRepeatedWithTheSameKey()
+    {
+        var (model, api, messages) = Create();
+        await model.Load();
+        await model.WriteCell(model.Rows[0], "PaidOn", "22.02.2027");
+        Assert.Contains("Wpisz jeszcze kwotę", messages[^1]);
+        Assert.Empty(api.Items);
+        api.Broken = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => model.WriteCell(model.Rows[0], "Paid", "3600"));
+        Assert.Equal((null, new DateOnly(2027, 2, 22)), (model.Rows[0].Cell("Paid"), model.Rows[0].Cell("PaidOn")));
+        api.Broken = false;
+        await model.WriteCell(model.Rows[0], "Paid", "3600");
+        var sent = api.Items.Select(x => Assert.IsType<IncomeTaxWriteRequest<IncomeTaxPaymentDraft>>(x.Request)).ToArray();
+        Assert.Equal(new IncomeTaxPaymentDraft(7, 202701, new DateOnly(2027, 2, 22), 3_600m), sent[1].Value);
+        Assert.Equal((2, sent[0].OperationId), (sent.Length, sent[1].OperationId));
+        Assert.NotNull(sent[0].OperationId);
+        Assert.Equal((3_600m, 0m), (model.Rows[0].Cell("Paid"), model.Rows[0].Cell("Remaining")));
+        Assert.False(model.HasStartedPayments);
     }
 
     [Fact]

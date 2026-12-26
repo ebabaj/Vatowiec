@@ -171,6 +171,34 @@ public sealed class LumpSumDesktopTests
     }
 
     [Fact]
+    public async Task NewPayment_WaitsForDate_AndIsSavedFromCells()
+    {
+        var (model, api, messages) = Create();
+        await model.Load();
+        await Assert.ThrowsAsync<ArgumentException>(() => model.WriteCell(model.Rows[0], "Paid", "-5"));
+        Assert.False(model.HasStartedPayments);
+        await model.WriteCell(model.Rows[0], "Paid", "126");
+        Assert.Empty(api.Items);
+        Assert.Equal((126m, null, true), (model.Rows[0].Cell("Paid"), model.Rows[0].Cell("PaidOn"), model.HasStartedPayments));
+        Assert.Contains("Wpisz jeszcze datę wpłaty", messages[^1]);
+        Assert.Contains(model.CellStates, x => x.Key.EndsWith("|PaidOn", StringComparison.Ordinal) && x.Value.Kind == "Warning");
+        await model.Refresh(); // odczyt nie gubi wpisanej kwoty
+        Assert.Equal(126m, model.Rows[0].Cell("Paid"));
+
+        await model.WriteCell(model.Rows[0], "PaidOn", "20.02.2026");
+        var (path, id, request) = Assert.Single(api.Items);
+        var sent = Assert.IsType<IncomeTaxWriteRequest<IncomeTaxPaymentDraft>>(request);
+        Assert.Equal((LumpSumItems.Payments, null, new IncomeTaxPaymentDraft(7, 202601, new DateOnly(2026, 2, 20), 126m)), (path, id, sent.Value));
+        Assert.Equal((126m, 724m, false), (model.Rows[0].Cell("Paid"), model.Rows[0].Cell("Remaining"), model.HasStartedPayments));
+        Assert.Empty(model.CellStates);
+        Assert.Contains("Zapisano wpłatę za 01.2026: 126,00 zł, 20.02.2026.", Plain(messages[^1]));
+
+        await model.WriteCell(model.Rows[1], "Paid", "10");
+        await model.WriteCell(model.Rows[1], "Paid", ""); // wyczyszczenie rozpoczętej wpłaty niczego nie wysyła
+        Assert.Equal((1, false), (api.Items.Count, model.HasStartedPayments));
+    }
+
+    [Fact]
     public async Task WithoutPermission_NothingIsSent_AndProblemIsShown()
     {
         var (model, api, _) = Create(canEdit: false);
@@ -208,7 +236,7 @@ internal sealed class LumpSumFakeApi : IVatowiecApiClient
     public LumpSumSaveRequest? Saved;
     public bool Stale;
     public string? Problem;
-    public int Reads;
+    public int Reads, Delay; // Delay — odpowiedź serwera po chwili, jak naprawdę
     private readonly List<IncomeTaxPaymentItem> payments = [];
     private readonly List<PrivateRentItem> rents = [];
     private readonly Dictionary<int, LumpSumSaved> versions = [];
@@ -216,8 +244,9 @@ internal sealed class LumpSumFakeApi : IVatowiecApiClient
     public TaxRuleSet[]? Rules;
     private readonly List<TaxOwnValueItem> own = [];
 
-    public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId)
+    public async Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId)
     {
+        if (Delay > 0) await Task.Delay(Delay);
         Reads++;
         var mode = choice?.Value.Mode ?? AdvancePaymentModes.Monthly;
         var input = new LumpSumInput(year, mode, year * 100 + 1, year * 100 + (mode == AdvancePaymentModes.Quarterly ? 3 : 2),
@@ -225,9 +254,9 @@ internal sealed class LumpSumFakeApi : IVatowiecApiClient
             [.. rents.Select(x => new LumpSumRent(x.Value.ReceivedOn!.Value, x.Value.Amount!.Value, x.Value.RelatedParty))], choice?.Value.JointRent == true,
             [], [], [.. payments.Select(x => new IncomeTaxPaymentAmount(x.Value.Period, x.Value.Amount!.Value))]);
         var rows = Problem is null ? LumpSumCalculator.Calculate(TaxRuleBook.BuiltIn, input).Select(x => new LumpSumPeriodRow(x, "T" + x.Period, versions.GetValueOrDefault(x.Period), false, false)).ToArray() : [];
-        return Task.FromResult(new LumpSumYearResponse(year, [new(7, "Jan Fikcyjny", [])], 7, Problem is null ? mode : null, "RYCZALT-2026-1", "źródło",
+        return new LumpSumYearResponse(year, [new(7, "Jan Fikcyjny", [])], 7, Problem is null ? mode : null, "RYCZALT-2026-1", "źródło",
             rows, Problem, choice, [], [.. payments], [.. rents])
-        { Rules = Rules ?? [TaxRuleBook.BuiltIn.For(IncomeTaxForms.LumpSum, year * 100 + 1)!], Years = [2025, 2026, 2027], Own = [.. own], Method = choice?.Value.Method });
+        { Rules = Rules ?? [TaxRuleBook.BuiltIn.For(IncomeTaxForms.LumpSum, year * 100 + 1)!], Years = [2025, 2026, 2027], Own = [.. own], Method = choice?.Value.Method };
     }
 
     public Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value)

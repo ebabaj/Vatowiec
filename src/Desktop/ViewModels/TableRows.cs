@@ -15,4 +15,9 @@ public static class TableRows
         replacing?.Invoke(rows, index);
         rows[index] = fresh;
     }
+
+    // Cała lista z nowego odczytu gubi zaznaczenie — po pokazaniu nowych wierszy ekran podaje, który ma być zaznaczony.
+    [ThreadStatic] private static Action<object, object>? refreshed;
+    public static event Action<object, object> Refreshed { add => refreshed += value; remove => refreshed -= value; }
+    public static void Select(object rows, object? current) { if (current is not null) refreshed?.Invoke(rows, current); }
 }

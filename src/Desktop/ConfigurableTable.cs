@@ -447,8 +447,12 @@ public sealed class ConfigurableTable : Grid
 
     // §11.22: zapis komórki podmienia wiersz (TableRows.Replace) — kursor i otwarta komórka przechodzą do nowego wiersza, zanim program
     // obsłuży następny klawisz.
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); TableRows.Replacing += RowReplacing; }
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); TableRows.Replacing -= RowReplacing; }
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); TableRows.Replacing += RowReplacing; TableRows.Refreshed += RowsRefreshed; }
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); TableRows.Replacing -= RowReplacing; TableRows.Refreshed -= RowsRefreshed; }
+    private void RowsRefreshed(object rows, object current)
+    {
+        if (body.Content is ListBox list && ReferenceEquals(list.ItemsSource, rows) && list.SelectedItem != current && list.Items.Contains(current)) list.SelectedItem = current;
+    }
     private void RowReplacing(object rows, int index)
     {
         if (body.Content is not ListBox list || !ReferenceEquals(list.ItemsSource, rows) || list.ContainerFromIndex(index) is not { IsKeyboardFocusWithin: true } old) return;
