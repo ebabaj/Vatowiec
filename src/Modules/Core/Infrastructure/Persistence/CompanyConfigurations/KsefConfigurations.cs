@@ -75,3 +75,33 @@ internal sealed class KsefInvoiceConfiguration : IEntityTypeConfiguration<KsefIn
         b.HasIndex(x => new { x.Role, x.AcquisitionAtUtc });
     }
 }
+
+internal sealed class KsefSubmissionConfiguration : IEntityTypeConfiguration<KsefSubmission>
+{
+    public void Configure(EntityTypeBuilder<KsefSubmission> b)
+    {
+        b.ToTable("Submissions", "ksef", t =>
+        {
+            t.HasCheckConstraint("CK_KsefSubmissions_Environment", "[Environment] IN ('Production','Demo','Test')");
+            t.HasCheckConstraint("CK_KsefSubmissions_Status", "[Status] IN ('Ready','Sending','Sent','Accepted','Rejected','Failed','Cancelled')");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Environment).HasColumnType("varchar(10)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Status).HasColumnType("varchar(10)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.InvoiceNumber).HasMaxLength(256);
+        b.Property(x => x.Content).HasColumnType("varbinary(max)");
+        b.Property(x => x.ContentHash).HasColumnType("char(44)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.SessionReference).HasColumnType("varchar(50)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.InvoiceReference).HasColumnType("varchar(50)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.StatusText).HasMaxLength(1000);
+        b.Property(x => x.KsefNumber).HasColumnType("varchar(36)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.UpoSha256).HasColumnType("binary(32)");
+        b.Property(x => x.ActorName).HasMaxLength(256);
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.NoAction);
+        // Jeden dokument nie może mieć dwóch trwających wysyłek.
+        b.HasIndex(x => x.DocumentId).IsUnique().HasDatabaseName("UX_KsefSubmissions_Active").HasFilter("[DocumentId] IS NOT NULL AND [Status] IN ('Ready','Sending','Sent')");
+        b.HasIndex(x => new { x.DocumentId, x.Id });
+        b.HasIndex(x => new { x.Status, x.NextAttemptAtUtc });
+    }
+}

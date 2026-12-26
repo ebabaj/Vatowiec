@@ -48,6 +48,7 @@ public sealed partial class DocumentWriter
         var shown = gap.Field == DocumentFields.Number ? gap.Later : [.. gap.Later.Where(x => string.IsNullOrWhiteSpace(x.DocumentNumber))];
         if (gap.Field == DocumentFields.Number && shown.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.KsefNumber)) is { } ksef) return $"{ksef.Number} ma numer KSeF.";
         int[] ids = [.. shown.Select(x => x.Id)];
+        if (gap.Field == DocumentFields.Number && await KsefSubmissions.Locked(db, ids, ct) is { Count: > 0 } sending) return $"{shown.First(x => sending.Contains(x.Id)).Number} jest właśnie wysyłana do KSeF.";
         var sent = await _sent.Find(ids, ct);
         if (shown.FirstOrDefault(x => sent.ContainsKey(x.Id)) is { } reported) return $"{reported.Number} jest w wysłanym pliku {sent[reported.Id]}.";
         var statements = await db.AssetStatements.AsNoTracking().Where(x => x.DocumentId != null && ids.Contains(x.DocumentId.Value)).Select(x => x.DocumentId).FirstOrDefaultAsync(ct);

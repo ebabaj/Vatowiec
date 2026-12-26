@@ -128,8 +128,8 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     };
     // §4.7 B: „Uzupełnij z kartoteki” dla jednego albo wielu zaznaczonych; panel zajmuje miejsce szczegółów do zmiany zaznaczenia.
     private DocumentCatalogViewModel? catalog;
-    // Panel otwarty w miejscu szczegółów poleceniem z kolumny operacji (kartoteka albo kursy).
-    private DocumentBatchViewModel? panel;
+    // Panel otwarty w miejscu szczegółów poleceniem z kolumny operacji (kartoteka, kursy albo wysyłka do KSeF).
+    private INotifyPropertyChanged? panel;
     public DocumentCatalogViewModel Catalog => catalog ??= new(api, companyId, CanEdit, run, report, text => Confirm?.Invoke(text) ?? Task.FromResult(false), () => cells?.HasSaving == true)
     {
         Saved = Saved,
@@ -152,12 +152,31 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             CountMonths();
         }
     };
+    // ADR-099 §4: „Wyślij do KSeF…” w tym samym miejscu; tylko w firmie z włączoną wysyłką.
+    private KsefSendViewModel? ksefSend;
+    public KsefSendViewModel KsefSend => ksefSend ??= new(api, companyId, CanEdit, run, report, text => Confirm?.Invoke(text) ?? Task.FromResult(false))
+    {
+        Closed = () => IsClosed(),
+        SessionLost = SessionLost,
+        Refreshed = async ids =>
+        {
+            await RefreshRows(ids);
+            if (selected is { } shown && ids.Contains(shown.Id)) await Details.Refresh(shown.Id);
+        }
+    };
+    public Func<bool> IsClosed { get; set; } = () => false;
+    public Action? SessionLost { get; init; }
+    public bool HasKsefSending => CanEdit && choices?.Lookups.KsefSending == true;
+    public bool CanSendToKsef => HasKsefSending && marked.OfType<DocumentListItem>().Any(x => x.Direction == VatRegisterSides.Sale);
+    public string KsefSendHint => CanSendToKsef ? "Sprawdza zaznaczone faktury sprzedaży i — po potwierdzeniu — wysyła je do KSeF. Pokazuje też stan wysyłki i UPO."
+        : "Zaznacz co najmniej jedną fakturę sprzedaży.";
     public Task CatalogRefreshing { get; private set; } = Task.CompletedTask;
     public bool IsCatalog => panel is DocumentCatalogViewModel;
     public bool IsRates => panel is DocumentRatesViewModel;
+    public bool IsKsefSend => panel is KsefSendViewModel;
     public bool ShowsDetails => IsOne && panel is null;
     public bool ShowsAssignment => IsMany && panel is null;
-    public string PanelLabel => IsCatalog ? DocumentCatalogViewModel.TabLabel : IsRates ? DocumentRatesViewModel.TabLabel : IsMany ? DocumentAssignmentViewModel.TabLabel : Details.TabLabel;
+    public string PanelLabel => IsCatalog ? DocumentCatalogViewModel.TabLabel : IsRates ? DocumentRatesViewModel.TabLabel : IsKsefSend ? KsefSendViewModel.TabLabel : IsMany ? DocumentAssignmentViewModel.TabLabel : Details.TabLabel;
     public bool CanFillFromCatalog => CanEdit && marked.Count > 0;
     public Task FillFromCatalog()
     {
@@ -175,21 +194,30 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         ShowPanel(Rates);
         return Rates.Load();
     }
+    public Task SendToKsef()
+    {
+        if (!CanSendToKsef) return Task.CompletedTask;
+        if (HasDetailsDraft) { Discard?.Invoke(() => { DropDetailsDraft(); _ = SendToKsef(); }); return Task.CompletedTask; }
+        KsefSend.Show(marked.OfType<DocumentListItem>());
+        ShowPanel(KsefSend);
+        return KsefSend.Load();
+    }
     public void ClosePanel() => ShowPanel(null);
-    private void ShowPanel(DocumentBatchViewModel? open)
+    private void ShowPanel(INotifyPropertyChanged? open)
     {
         if (panel == open) return;
         panel = open;
         ChangedPanel();
     }
-    private void ChangedPanel() { foreach (var name in new[] { nameof(IsCatalog), nameof(IsRates), nameof(ShowsDetails), nameof(ShowsAssignment), nameof(CanFillFromCatalog) }) Changed(name); }
+    private void ChangedPanel() { foreach (var name in new[] { nameof(IsCatalog), nameof(IsRates), nameof(IsKsefSend), nameof(ShowsDetails), nameof(ShowsAssignment), nameof(CanFillFromCatalog), nameof(CanSendToKsef) }) Changed(name); }
     // Otwarty panel dotyczy konkretnych dokumentów: te same tylko się odświeżają, inne go zamykają.
     private void KeepPanel()
     {
         if (panel is not { } open) return;
         var rows = marked.OfType<DocumentListItem>().ToArray();
-        if (rows.Select(x => x.Id).ToHashSet().SetEquals(open.Rows.Select(x => x.Id))) { if (IsRates) Rates.Show(rows); else Catalog.Show(rows); }
-        else panel = null;
+        var shown = open is KsefSendViewModel send ? send.Rows : ((DocumentBatchViewModel)open).Rows;
+        if (!rows.Select(x => x.Id).ToHashSet().SetEquals(shown.Select(x => x.Id))) { panel = null; return; }
+        if (IsKsefSend) KsefSend.Show(rows); else if (IsRates) Rates.Show(rows); else Catalog.Show(rows);
     }
 
     public bool CanAssign => CanEdit && IsMany;

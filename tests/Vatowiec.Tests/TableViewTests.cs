@@ -419,7 +419,8 @@ internal class WorkspaceTestApi : IVatowiecApiClient
         [new(1, "FS", "Faktura sprzedaży", "Sale", DocumentInvoiceKind, null, null, true), .. HasPurchaseKind ? new DocumentKindItem[] { new(2, "FZ", "Faktura zakupu", "Purchase", "VAT", null, null, true) } : []],
         [new(1, "Seller", "Sprzedawca", true), new(2, "Buyer", "Nabywca", true)], [new(1, "COR", "Korekta", true)],
         [new(1, "DESC", "Dodatkowy opis", true)], [new(4, "LINE", "Kurs dla pozycji", true)], [new(1, "23", 23m, "23%", true)],
-        [new(1, "KR", "Transakcja krajowa", true)], [], [], AccountingCategoryList, [], [new("TRANSFER", "Przelew", 6, true)], ["PLN", "EUR"]));
+        [new(1, "KR", "Transakcja krajowa", true)], [], [], AccountingCategoryList, [], [new("TRANSFER", "Przelew", 6, true)], ["PLN", "EUR"])
+    { KsefSending = KsefSending });
     public string? DocumentInvoiceKind = "VAT";
     public bool HasPurchaseKind;
     public DocumentLookupItem[] AccountingCategoryList = [];
@@ -642,6 +643,22 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     public KsefLinkRow[] KsefLinkRows = [];
     public List<KsefLinkItem> KsefLinked = [];
     public Task<KsefPending> KsefPending(Guid companyId) => Task.FromResult(PendingKsef);
+    // ADR-099 §4: wysyłka do KSeF.
+    public bool KsefSending;
+    public Func<int[], KsefSendPreview>? KsefPreview;
+    public Func<KsefSendRequest, KsefSendPreview>? KsefCreate;
+    public Func<int[], KsefSubmissionItem[]>? KsefStates;
+    public List<KsefSendRequest> KsefSendRequests { get; } = [];
+    public List<(int Id, string? Reason)> KsefClosed { get; } = [];
+    public Task<KsefSendPreview> PreviewKsefSubmissions(Guid companyId, int[] documentIds) => Task.FromResult(KsefPreview!(documentIds));
+    public Task<KsefSendPreview> CreateKsefSubmissions(Guid companyId, KsefSendRequest value) { var answer = KsefCreate!(value); KsefSendRequests.Add(value); return Task.FromResult(answer); }
+    public Task<KsefSubmissionItem[]> KsefSubmissionStates(Guid companyId, int[] documentIds) => Task.FromResult(KsefStates!(documentIds));
+    public Task<KsefSubmissionItem> CloseKsefSubmission(Guid companyId, int submissionId, KsefCloseSubmissionRequest value)
+    {
+        KsefClosed.Add((submissionId, value.Reason));
+        return Task.FromResult(new KsefSubmissionItem(submissionId, submissionId - 100, "Production", "Cancelled", null, null, value.Reason, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, false, false));
+    }
+    public Task<byte[]> KsefSubmissionUpo(Guid companyId, int submissionId) => Task.FromResult("<UPO/>"u8.ToArray());
     public Task<KsefLinkResult> PreviewKsefLinks(Guid companyId) => Task.FromResult(new KsefLinkResult(0, KsefLinkRows));
     public Task<KsefLinkResult> LinkKsefDocuments(Guid companyId, KsefLinkRequest value)
     {

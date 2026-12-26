@@ -101,7 +101,7 @@ public static class KsefSync
         return (next, to is { } end && next >= end);
     }
 
-    public static KsefInvoice ToInvoice(KsefMetadata m, string role, byte[] content, int downloadId) => new()
+    public static KsefInvoice ToInvoice(KsefMetadata m, string role, byte[] content, int? downloadId) => new()
     {
         KsefNumber = m.KsefNumber.Trim(),
         Role = role,

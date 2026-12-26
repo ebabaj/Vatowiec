@@ -81,7 +81,7 @@ public sealed class Stabilization2Tests
         await using var provider = new ServiceCollection().BuildServiceProvider();
         var worker = new OperationsWorker(provider.GetRequiredService<IServiceScopeFactory>(), configuration, TimeProvider.System, log);
         string[] workers = ["Backup schedule", "Company operations queue", "NBP exchange rate sync", "KSeF synchronization",
-            "KSeF lighthouse synchronization", "JPK gateway status", "JPK submission"];
+            "KSeF lighthouse synchronization", "JPK gateway status", "JPK submission", "KSeF submissions"];
         if (OperatingSystem.IsWindows()) workers = [.. workers, "Server TLS reconciliation"];
 
         await worker.StartAsync(default);
@@ -95,7 +95,7 @@ public sealed class Stabilization2Tests
         await worker.StopAsync(default);
         await worker.ExecuteTask.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(TaskStatus.RanToCompletion, worker.ExecuteTask.Status);
-        Assert.Equal(5, log.Entries.Count(x => x.Text.StartsWith("Operations loop ", StringComparison.Ordinal) && x.Text.EndsWith(" stopped", StringComparison.Ordinal)));
+        Assert.Equal(6, log.Entries.Count(x => x.Text.StartsWith("Operations loop ", StringComparison.Ordinal) && x.Text.EndsWith(" stopped", StringComparison.Ordinal)));
         Assert.DoesNotContain(log.Entries, x => x.Level == LogLevel.Critical);
         // Przerwa po błędzie (30 s) — w czasie testu żaden krok nie był ponawiany w kółko.
         Assert.Equal(workers.Length, failures);

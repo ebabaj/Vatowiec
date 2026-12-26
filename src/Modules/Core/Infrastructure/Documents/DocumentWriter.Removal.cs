@@ -62,6 +62,8 @@ public sealed partial class DocumentWriter
         await db.FakturaXlDocumentLinks.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
         // ADR-055: faktura zostaje w skrzynce KSeF, traci tylko powiązanie z dokumentem.
         await db.KsefInvoices.Where(x => x.DocumentId == documentId).ExecuteUpdateAsync(u => u.SetProperty(x => x.DocumentId, (int?)null), ct);
+        // ADR-099 §4: historia nieudanych i próbnych wysyłek zostaje, bez wskazania usuniętego dokumentu.
+        await db.KsefSubmissions.Where(x => x.DocumentId == documentId).ExecuteUpdateAsync(u => u.SetProperty(x => x.DocumentId, (int?)null), ct);
         db.Documents.Remove(document);
         db.DocumentChanges.Add(Change("Document", documentId, actor, JsonSerializer.Serialize(data, Json), null));
         await db.SaveChangesAsync(ct);
@@ -83,6 +85,8 @@ public sealed partial class DocumentWriter
             throw Error(409, "document_in_assets", "Dokument jest kosztem odpisu na karcie środka trwałego. Najpierw usuń ten miesiąc z dotychczasowych odpisów karty.");
         if (await db.VatRegisterEntryMarginSources.AnyAsync(x => x.DocumentId == id && !db.VatRegisterEntries.Any(e => e.Id == x.EntryId && e.DocumentId == id), ct))
             throw Error(409, "document_in_vat_register", "Dokument jest wskazany jako źródło wartości nabycia marży w ewidencji VAT. Najpierw usuń to wskazanie.");
+        if (await KsefSubmissions.IsLocked(db, id, ct))
+            throw Error(409, "document_sending", "Tej faktury nie da się usunąć — jest w KSeF albo jest właśnie wysyłana. Poczekaj na wynik wysyłki.");
         var sale = await Direction(document.DocumentKindId, ct) == DocumentDirection.Sale;
         if (sale && !string.IsNullOrWhiteSpace(document.KsefNumber))
             throw Error(409, "document_in_ksef", "Tej faktury nie da się usunąć — ma numer KSeF. Wystaw do niej fakturę korygującą do zera.");

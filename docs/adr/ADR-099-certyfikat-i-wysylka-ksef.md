@@ -39,3 +39,63 @@ Ustawienia firmy → Integracje zewnętrzne → KSeF → „Wczytaj certyfikat�
 
 Sprawdzone 2026-12-26 na środowisku TEST MF (losowy NIP, certyfikat samopodpisany): KSeF
 przyjął podpis kluczem EC i RSA. Próbę na produkcji robi właściciel.
+
+## 4. Wysyłka faktur
+
+### 4.1. Włączenie
+
+1. Wysyłka jest **domyślnie wyłączona w każdej firmie**. Włącza ją ptaszek „Wysyłaj faktury sprzedaży do KSeF z tego
+   programu” w Ustawieniach firmy → Integracje zewnętrzne → KSeF (prawo do integracji firmy, wpis w audycie).
+2. Bez włączenia nie ma polecenia na liście dokumentów, a serwer odrzuca zlecenie. Zlecenia, które nie zdążyły wyjść
+   przed wyłączeniem albo przed zmianą środowiska, usługa kończy jako niewysłane.
+3. Program niczego nie wysyła sam. Zleca użytkownik z prawem edycji dokumentów, po sprawdzeniu i potwierdzeniu.
+   Osobnego prawa do wysyłki nie ma.
+
+### 4.2. Przebieg
+
+1. Dokumenty → „Wyślij do KSeF…” (jeden albo wiele zaznaczonych, najwyżej 50). „Sprawdź” podaje przy każdej fakturze
+   powód, dla którego nie można jej wysłać, albo ostrzeżenie.
+2. Plik buduje z tabel dokumentu `KsefFaWriter` i sprawdza oficjalny schemat FA(3) (ADR-065). API zapisuje gotowy plik
+   w `ksef.Submissions`; z KSeF łączy się wyłącznie usługa Operations (`KsefSubmissionService`, osobna pętla,
+   `Ksef:SubmissionSeconds`, domyślnie 15 s).
+3. Usługa otwiera jedną sesję interaktywną dla czekających faktur firmy, szyfruje je kluczem sesji i pyta o wynik.
+4. Przyjęta faktura na produkcji trafia do skrzynki KSeF, a dokument dostaje numer (`DocumentWriter.AssignKsef`). Gdy
+   wpisanie numeru wymaga zgody (np. miesiąc z wysłanym JPK), zostaje ona po stronie użytkownika: „Powiąż z dokumentami”.
+5. UPO trafia do bazy plików roku. „Zapisz UPO” zapisuje je w `Raporty\KSeF`.
+6. Na środowiskach TEST i DEMO dokument się nie zmienia. Panel ostrzega, że dane z faktury mogą tam zobaczyć inni.
+
+### 4.3. Bez podwójnej wysyłki
+
+1. Najwyżej jedna czynna wysyłka dokumentu — pilnuje tego indeks w bazie.
+2. Numer sesji zapisuje się przed wysłaniem pliku. Gdy odpowiedź zginie, usługa szuka faktury w sesji, a potem w KSeF
+   po numerze i skrócie pliku. Ten sam skrót oznacza przyjęcie.
+3. Dopiero gdy po 10 minutach KSeF nie zna faktury, wysyłka kończy się jako nieudana i można ją zlecić ponownie.
+   Program sam nigdy nie wysyła faktury drugi raz.
+4. Odpowiedź „duplikat” (440) rozstrzyga skrót: ten sam plik — przyjęta; inny — odrzucona z numerem pierwotnej faktury.
+5. Po godzinie bez rozstrzygnięcia użytkownik może „Zakończyć jako niewysłaną”, z opisem, jak to ustalił.
+
+### 4.4. Dokument w trakcie wysyłki
+
+Treści dokumentu nie można zmienić ani usunąć od zlecenia do wyniku (`document_sending`), także importem z FakturaXL
+i JPK. Kategorie, rejestr VAT i księga działają normalnie, bo faktury nie zmieniają. Po odrzuceniu dokument można
+poprawić i wysłać ponownie.
+
+### 4.5. Czego nie ma
+
+- Tryb offline, kod QR certyfikatu „Offline” i wysyłka wsadowa. Faktura z wcześniejszą datą wystawienia jest wysyłana,
+  a KSeF sam oznacza ją jako offline — panel przed tym ostrzega.
+- Załączniki do faktury i samofakturowanie w imieniu dostawcy.
+- Automatyczna wysyłka po zapisaniu dokumentu.
+
+## 5. Dane
+
+`security.KsefConfiguration.SendingEnabled`; `ksef.Submissions` — dokument, środowisko, stan, plik i jego skrót, numery
+sesji i faktury, numer KSeF, wskazanie UPO, autor. Historia zmian w `audit.DocumentChanges` (`KsefSubmission`).
+`ksef.Invoices.DownloadId` może być puste: faktura wysłana z programu nie pochodzi z pobrania. Migracja
+`KsefSubmissionsAdr099` jest addytywna.
+
+## 6. Sprawdzone
+
+Środowisko TEST MF, 2026-12-26 (losowy NIP, certyfikat samopodpisany, fikcyjna faktura): przyjęcie ze zgodnym skrótem,
+UPO, wyszukanie po numerze, duplikat (440 z numerem pierwotnej faktury), odmowa przy cudzym NIP sprzedawcy (410).
+Wysyłki na produkcji nie próbowano — pierwszą robi właściciel.

@@ -13,7 +13,7 @@ using Vatowiec.Core.Domain;
 
 namespace Vatowiec.Core.Infrastructure.Integrations;
 
-// ADR-055: klient API KSeF 2.0 — wyłącznie odczyt (logowanie tokenem i eksport paczek faktur).
+// ADR-055: klient API KSeF 2.0 — logowanie i eksport paczek faktur; wysyłka faktur (ADR-099) w KsefClient.Sending.cs.
 // Źródła: dokumentacja MF CIRFMF/ksef-docs (uwierzytelnianie.md, pobieranie-faktur/*, limity/limity-api.md)
 // i OpenAPI środowisk TEST/DEMO/PROD. Stałe adresy, bez adresu podawanego przez klienta.
 public sealed class KsefException(string code, string message, bool retryable = false) : Exception(message)
@@ -33,7 +33,7 @@ public interface IKsefClient
     Task<KsefPackageResult?> Export(KsefSession session, string role, DateTimeOffset from, DateTimeOffset? to, CancellationToken ct);
 }
 
-public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) : IKsefClient
+public sealed partial class KsefClient(IHttpClientFactory factory, TimeProvider clock) : IKsefClient
 {
     public const string HttpClientName = "ksef";
     public static readonly TimeSpan AuthTimeout = TimeSpan.FromMinutes(2), ExportTimeout = TimeSpan.FromMinutes(15);
@@ -230,10 +230,17 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
     // Wywołanie z obsługą limitu (429 + Retry-After, do 3 prób) i czytelnym błędem bez sekretów.
     private async Task<T> Send<T>(HttpClient http, HttpMethod method, string path, object? body, string? bearer, CancellationToken ct) where T : JsonNode
     {
+        var content = await SendRaw(http, method, path, body, bearer, ct);
+        try { return JsonNode.Parse(content) as T ?? throw new JsonException(); }
+        catch (JsonException) { throw new KsefException("ksef_response", "KSeF zwrócił nieprawidłową odpowiedź.", true); }
+    }
+
+    private async Task<byte[]> SendRaw(HttpClient http, HttpMethod method, string path, object? body, string? bearer, CancellationToken ct)
+    {
         for (var attempt = 1; ; attempt++)
         {
             using var request = new HttpRequestMessage(method, path);
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(path.EndsWith("/upo", StringComparison.Ordinal) ? "application/xml" : "application/json"));
             if (bearer != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
             if (body is byte[] xml) request.Content = new ByteArrayContent(xml) { Headers = { ContentType = new("application/xml") } };
             else if (body != null) request.Content = JsonContent.Create(body, body.GetType(), options: KsefSync.Json);
@@ -245,10 +252,8 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
                 await Task.Delay(wait, clock, ct);
                 continue;
             }
-            var text = await response.Content.ReadAsStringAsync(ct);
-            if (!response.IsSuccessStatusCode) throw Failure(response.StatusCode, text);
-            try { return JsonNode.Parse(text) as T ?? throw new JsonException(); }
-            catch (JsonException) { throw new KsefException("ksef_response", "KSeF zwrócił nieprawidłową odpowiedź.", true); }
+            var content = await response.Content.ReadAsByteArrayAsync(ct);
+            return response.IsSuccessStatusCode ? content : throw Failure(response.StatusCode, Encoding.UTF8.GetString(content));
         }
     }
 
@@ -316,6 +321,7 @@ public static class KsefRegistration
     public static IServiceCollection AddKsef(this IServiceCollection services)
     {
         services.AddScoped<IKsefClient, KsefClient>();
+        services.AddScoped<IKsefSendingClient, KsefClient>();
         services.AddHttpClient(KsefClient.HttpClientName, http =>
         {
             http.Timeout = TimeSpan.FromSeconds(120);

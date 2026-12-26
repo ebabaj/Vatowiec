@@ -133,6 +133,60 @@ public sealed class KsefTests
         Assert.Null(mf.PartAuthorization); // część paczki bez biletu dostępu
     }
 
+    // ADR-099 §4: faktura idzie zaszyfrowana kluczem sesji, ze skrótem pliku jawnego i zaszyfrowanego; stan i UPO czytane po numerach referencyjnych.
+    [Fact]
+    public async Task Client_SendsEncryptedInvoiceInSessionAndReadsStateAndUpo()
+    {
+        List<(string Method, string Path, string Body)> calls = [];
+        var state = """{"referenceNumber":"INV-1","invoiceHash":"HASH","status":{"code":440,"description":"Duplikat faktury","details":["Numer fikcyjny"],"extensions":{"originalKsefNumber":"KSEF-0"}}}""";
+        var mf = new FakeKsef();
+        mf.Override = path => path switch
+        {
+            "/v2/sessions/online" => Answer("""{"referenceNumber":"SES-1","validUntil":"2099-01-01T12:00:00Z"}"""),
+            "/v2/sessions/online/SES-1/invoices" => Answer("""{"referenceNumber":"INV-1"}"""),
+            "/v2/sessions/online/SES-1/close" => new HttpResponseMessage(HttpStatusCode.NoContent),
+            "/v2/sessions/SES-1/invoices/INV-1" => Answer(state),
+            "/v2/sessions/SES-1/invoices" => Answer($$"""{"invoices":[{{state}}]}"""),
+            "/v2/sessions/SES-1/invoices/INV-1/upo" => Answer("<UPO/>"),
+            "/v2/invoices/query/metadata" => Answer("""{"invoices":[{"ksefNumber":"KSEF-7","invoiceHash":"HASH","acquisitionDate":"2099-01-01T10:00:00+01:00"}],"hasMore":false}"""),
+            _ => null
+        };
+        mf.Seen = (method, path, body) => calls.Add((method, path, body));
+        await using var provider = Services(mf);
+        var client = provider.GetRequiredService<IKsefSendingClient>();
+        var session = new KsefSession(KsefEnvironments.Test, "access-jwt");
+        var sending = await client.OpenSession(session, default);
+        var invoice = "<Faktura>ą fikcyjna</Faktura>"u8.ToArray();
+        Assert.Equal("INV-1", await client.SendInvoice(session, sending, invoice, default));
+        var opened = JsonNode.Parse(calls.Single(x => x.Path.EndsWith("/online")).Body)!;
+        Assert.Equal(("FA (3)", "1-0E", "FA"), ((string)opened["formCode"]!["systemCode"]!, (string)opened["formCode"]!["schemaVersion"]!, (string)opened["formCode"]!["value"]!));
+        var body = JsonNode.Parse(calls.Single(x => x.Path.EndsWith("/online/SES-1/invoices")).Body)!;
+        var encrypted = Convert.FromBase64String((string)body["encryptedInvoiceContent"]!);
+        using var aes = Aes.Create();
+        aes.Key = mf.Decrypt((string)opened["encryption"]!["encryptedSymmetricKey"]!);
+        Assert.Equal(invoice, aes.DecryptCbc(encrypted, Convert.FromBase64String((string)opened["encryption"]!["initializationVector"]!), PaddingMode.PKCS7));
+        Assert.Equal((KsefSending.Hash(invoice), invoice.Length, KsefSending.Hash(encrypted), encrypted.Length, false), ((string)body["invoiceHash"]!, (int)body["invoiceSize"]!,
+            (string)body["encryptedInvoiceHash"]!, (int)body["encryptedInvoiceSize"]!, (bool)body["offlineMode"]!));
+        await client.CloseSession(session, "SES-1", default);
+        Assert.Equal("POST", calls[^1].Method);
+
+        var read = await client.InvoiceState(session, "SES-1", "INV-1", default);
+        Assert.Equal((440, "KSEF-0", null), (read.Code, read.OriginalKsefNumber, read.KsefNumber));
+        Assert.Contains("Duplikat faktury", read.Text);
+        Assert.Equal("INV-1", (await client.FindInSession(session, "SES-1", "HASH", default))!.Reference);
+        Assert.Null(await client.FindInSession(session, "SES-1", "INNY", default));
+        var found = Assert.Single(await client.FindSales(session, "FV 1/2099", Now, default));
+        Assert.Equal(("KSEF-7", "HASH"), (found.KsefNumber, found.Hash));
+        Assert.Contains("\"Subject1\"", calls[^1].Body); Assert.Contains("FV 1/2099", calls[^1].Body);
+        Assert.Equal("<UPO/>", Encoding.UTF8.GetString(await client.Upo(session, "SES-1", "INV-1", default)));
+
+        // Odmowa przed przyjęciem pliku i awaria KSeF to różne wyniki: po awarii nie wiadomo, czy plik dotarł.
+        mf.Override = path => path.EndsWith("/invoices") ? new HttpResponseMessage(HttpStatusCode.InternalServerError) : null;
+        Assert.True((await Assert.ThrowsAsync<KsefException>(() => client.SendInvoice(session, sending, invoice, default))).Retryable);
+
+        static HttpResponseMessage Answer(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
+    }
+
     [Fact]
     public async Task Client_ReportsNoDataAboveHighWaterMarkAndReadableErrors()
     {
@@ -241,6 +295,8 @@ public sealed class KsefTests
         public string? PartAuthorization { get; private set; } = "not-called";
         // Stabilizacja 2: wstrzykiwanie błędów — podmiana odpowiedzi dla ścieżki i treść „ZIP” przed zaszyfrowaniem.
         public Func<string, HttpResponseMessage?>? Override { get; set; }
+        public Action<string, string, string>? Seen { get; set; }
+        public byte[] Decrypt(string value) => rsa.Decrypt(Convert.FromBase64String(value), RSAEncryptionPadding.OaepSHA256);
         public byte[]? PlainOverride { get; set; }
         public byte[]? PartOverride { get; set; }
         private byte[] parts1 = [], parts2 = [];
@@ -257,6 +313,7 @@ public sealed class KsefTests
             Requests.Add(uri);
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
             var path = uri.AbsolutePath;
+            Seen?.Invoke(request.Method.Method, path, body);
             if (Override?.Invoke(path) is { } replaced) return replaced;
             if (uri.Host == "parts.ksef.test")
             {

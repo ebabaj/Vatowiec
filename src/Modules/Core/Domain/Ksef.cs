@@ -26,6 +26,8 @@ public sealed class KsefConfiguration
     public bool CanLogIn => ProtectedToken is not null || ProtectedCertificate is not null;
     public int IntervalMinutes { get; set; } = DefaultInterval;
     public bool IsEnabled { get; set; }
+    // ADR-099 §4: wysyłka faktur do KSeF — w każdej firmie wyłączona, dopóki użytkownik jej nie włączy.
+    public bool SendingEnabled { get; set; }
     public DateOnly? DownloadFrom { get; set; } = DefaultDownloadFrom;
     public DateTimeOffset? SalesCheckpointUtc { get; set; }
     public DateTimeOffset? CostsCheckpointUtc { get; set; }
@@ -110,6 +112,45 @@ public sealed class KsefInvoice
     public string? Currency { get; set; }
     public bool? IsSelfInvoicing { get; set; }
     public bool? HasAttachment { get; set; }
-    public int DownloadId { get; set; }
+    // Pobranie, które przyniosło fakturę; null — faktura wysłana z VATowca (ADR-099).
+    public int? DownloadId { get; set; }
     public int? DocumentId { get; set; }
+}
+
+// ADR-099 §4: jedna wysyłka faktury do KSeF. Ready — czeka na usługę Operations; Sending — sesja otwarta, nie wiadomo jeszcze, czy KSeF przyjął plik;
+// Sent — KSeF ma plik i go sprawdza; dalej stany końcowe. Failed — faktura na pewno nie dotarła; Rejected — KSeF ją odrzucił.
+public static class KsefSubmissionStatus
+{
+    public const string Ready = "Ready", Sending = "Sending", Sent = "Sent", Accepted = "Accepted", Rejected = "Rejected", Failed = "Failed", Cancelled = "Cancelled";
+    public static readonly string[] Active = [Ready, Sending, Sent];
+}
+
+public sealed class KsefSubmission
+{
+    public int Id { get; private set; }
+    // null — dokument usunięto po nieudanej wysyłce; historia wysyłki zostaje.
+    public int? DocumentId { get; set; }
+    public string Environment { get; set; } = KsefEnvironments.Test;
+    public string Status { get; set; } = KsefSubmissionStatus.Ready;
+    public string? InvoiceNumber { get; set; }
+    // Dokładnie ten plik wysyła usługa; skrót (SHA-256, Base64) rozpoznaje fakturę po stronie KSeF.
+    public byte[] Content { get; set; } = [];
+    public string ContentHash { get; set; } = "";
+    public string? SessionReference { get; set; }
+    public string? InvoiceReference { get; set; }
+    public DateTimeOffset? StartedAtUtc { get; set; }
+    public int? StatusCode { get; set; }
+    public string? StatusText { get; set; }
+    public string? KsefNumber { get; set; }
+    public DateTimeOffset? AcquiredAtUtc { get; set; }
+    // UPO w bazie plików firmy (ADR-073).
+    public short? UpoYear { get; set; }
+    public byte[]? UpoSha256 { get; set; }
+    public DateTimeOffset? NextAttemptAtUtc { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset? FinishedAtUtc { get; set; }
+    public Guid ActorId { get; set; }
+    public Guid ActorIssuerId { get; set; }
+    public string ActorName { get; set; } = "";
+    public byte[] RowVersion { get; private set; } = [];
 }

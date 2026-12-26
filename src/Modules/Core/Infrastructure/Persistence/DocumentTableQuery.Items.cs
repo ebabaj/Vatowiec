@@ -168,6 +168,7 @@ public static partial class DocumentTableQuery
                 RateVat = x.RateVat,
                 RateIncome = x.RateIncome,
                 GrossPln = x.GrossPln,
+                KsefSubmission = x.KsefSubmission,
                 InVatRegister = x.InVatRegister,
                 InLedger = x.InLedger,
                 CounterpartyCode = x.CounterpartyCode,

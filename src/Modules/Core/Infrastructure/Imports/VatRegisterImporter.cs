@@ -499,6 +499,8 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
         if (ids.Count == 0) return null;
         if (ids.Distinct().Count() != ids.Count)
             return "Konflikt importu — kilka faktur wskazuje ten sam dokument.";
+        if (!fromKsef && (await Documents.KsefSubmissions.Locked(db, ids, ct)).Order().FirstOrDefault() is > 0 and var sending)
+            return $"Konflikt importu — dokument {sending} jest właśnie wysyłany do KSeF.";
         var registered = await db.VatRegisterEntries.Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.DocumentId)
             .Select(x => new { x.DocumentId, x.Period }).FirstOrDefaultAsync(ct);
         if (registered is not null)

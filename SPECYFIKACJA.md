@@ -753,7 +753,7 @@ brak daty właściwej dla korekty podstawy opodatkowania blokują wygenerowanie 
 | KSEF-001 | Adapter do aktualnego API KSeF 2.0, osobne środowiska integracyjne / demo / produkcyjne | P1 |
 | KSEF-002 | Mapowanie dokumentu do aktualnej struktury FA i walidacja przed wysyłką | P1 |
 | KSEF-003 | Podpis/uwierzytelnienie i uprawnienia według obsługiwanych mechanizmów KSeF | P1 |
-| KSEF-004 | Obsługa statusów wysyłki, błędów, powtórzeń, numeru KSeF, UPO i identyfikatorów | P1 |
+| KSEF-004 | Obsługa statusów wysyłki, błędów, powtórzeń, numeru KSeF, UPO i identyfikatorów — wysyłka domyślnie wyłączona w każdej firmie, bez ponownego wysłania przy nieznanym wyniku (ADR-099 §4) | P1 |
 | KSEF-005 | Pobieranie faktur zakupu, deduplikacja i wprowadzanie do ewidencji; błędna faktura nie zatrzymuje pozostałych i trafia do dokumentów z oznaczeniem „Wymaga uwagi” (ADR-055 §10); dokument i jego faktura w skrzynce są powiązane numerem KSeF (ADR-055 §11) | P1 |
 | KSEF-006 | Archiwum surowego XML, znaczniki integralności i powiązania dokumentów | P1 |
 | KSEF-007 | Obsługa scenariuszy offline/awaryjnych, o ile wynikają z przepisów i aktualnego API | P1 |

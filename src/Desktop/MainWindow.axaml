@@ -720,6 +720,8 @@
               <TextBox Text="{Binding KsefDownloadFrom, Mode=TwoWay}" Width="110" MaxLength="10" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefDownloadFrom"/>
               <CheckBox Content="Pobieraj automatycznie" IsChecked="{Binding KsefEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefEnabled"/>
             </WrapPanel>
+            <CheckBox Content="Wysyłaj faktury sprzedaży do KSeF z tego programu" IsChecked="{Binding KsefSending, Mode=TwoWay}" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefSending"
+                      ToolTip.Tip="Włącza na liście dokumentów polecenie „Wyślij do KSeF…”. Program niczego nie wysyła sam — każdą wysyłkę zleca i potwierdza użytkownik z prawem edycji dokumentów."/>
             <TextBlock Text="Certyfikat KSeF (zalecany)" FontWeight="SemiBold"/>
             <TextBlock Text="Wpisz hasło ustawione przy pobieraniu certyfikatu typu „Uwierzytelnienie”, a potem wskaż plik .p12 albo plik .crt i jego plik .key. Hasła program nie zapisuje." TextWrapping="Wrap"/>
             <WrapPanel>

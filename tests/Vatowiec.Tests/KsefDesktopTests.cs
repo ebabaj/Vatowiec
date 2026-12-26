@@ -26,7 +26,11 @@ public sealed partial class DesktopTests
         Assert.Contains("co 30 min", model.CompanyIntegrations!.KsefStatus);
         Assert.DoesNotContain("token-fikcyjny", model.CompanyIntegrations!.KsefStatus + model.Message);
 
+        // ADR-099 §4: wysyłka domyślnie wyłączona, włącza ją dopiero użytkownik.
+        Assert.False(saved.SendingEnabled); Assert.Contains("Wysyłka faktur do KSeF wyłączona", model.CompanyIntegrations!.KsefStatus);
+        model.CompanyIntegrations!.KsefSending = true;
         await model.CompanyIntegrations!.SaveKsefSettings("");
+        Assert.True(api.KsefSaves[^1].SendingEnabled); Assert.Contains("Wysyłka faktur do KSeF włączona", model.CompanyIntegrations!.KsefStatus);
         Assert.Null(api.KsefSaves[^1].Token); // puste pole — token bez zmian
         await model.CompanyIntegrations!.DeleteKsefToken(); Assert.Equal(0, api.KsefDeletes); // bez potwierdzenia
         model.CompanyIntegrations!.RequestKsefDelete(); Assert.True(model.CompanyIntegrations!.ConfirmKsefDelete);
@@ -89,6 +93,7 @@ public sealed partial class DesktopTests
                 IntervalMinutes = value.IntervalMinutes,
                 IsEnabled = value.IsEnabled,
                 DownloadFrom = value.DownloadFrom,
+                SendingEnabled = value.SendingEnabled ?? current.SendingEnabled,
                 TokenConfigured = current.TokenConfigured || value.Token != null,
                 TokenSavedAtUtc = value.Token != null ? DateTimeOffset.UtcNow : current.TokenSavedAtUtc,
                 RowVersion = Guid.NewGuid().ToString("N")

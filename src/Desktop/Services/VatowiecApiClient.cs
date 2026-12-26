@@ -335,6 +335,12 @@ public interface IVatowiecApiClient : IDisposable
     Task<KsefSettingsResponse> DeleteKsefToken(Guid companyId, DeleteKsefTokenRequest value) => throw new NotSupportedException();
     Task<KsefSettingsResponse> SaveKsefCertificate(Guid companyId, SaveKsefCertificateRequest value) => throw new NotSupportedException();
     Task<KsefSettingsResponse> DeleteKsefCertificate(Guid companyId, DeleteKsefTokenRequest value) => throw new NotSupportedException();
+    // ADR-099 §4: wysyłka faktur do KSeF. Stan — żądanie bierne (nie przedłuża sesji).
+    Task<KsefSendPreview> PreviewKsefSubmissions(Guid companyId, int[] documentIds) => throw new NotSupportedException();
+    Task<KsefSendPreview> CreateKsefSubmissions(Guid companyId, KsefSendRequest value) => throw new NotSupportedException();
+    Task<KsefSubmissionItem[]> KsefSubmissionStates(Guid companyId, int[] documentIds) => throw new NotSupportedException();
+    Task<KsefSubmissionItem> CloseKsefSubmission(Guid companyId, int submissionId, KsefCloseSubmissionRequest value) => throw new NotSupportedException();
+    Task<byte[]> KsefSubmissionUpo(Guid companyId, int submissionId) => throw new NotSupportedException();
     Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => throw new NotSupportedException();
     Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => throw new NotSupportedException();
     Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => throw new NotSupportedException();
@@ -730,6 +736,13 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
         return await Send<KsefSettingsResponse>(request);
     }
+    public Task<KsefSendPreview> PreviewKsefSubmissions(Guid companyId, int[] documentIds) => Write<KsefSendPreview>($"api/v1/companies/{companyId}/ksef/submissions/preview", documentIds, false);
+    public Task<KsefSendPreview> CreateKsefSubmissions(Guid companyId, KsefSendRequest value) => Write<KsefSendPreview>($"api/v1/companies/{companyId}/ksef/submissions", value, false);
+    public Task<KsefSubmissionItem[]> KsefSubmissionStates(Guid companyId, int[] documentIds) =>
+        Get<KsefSubmissionItem[]>($"api/v1/companies/{companyId}/ksef/submissions/state?ids={string.Join(',', documentIds)}");
+    public Task<KsefSubmissionItem> CloseKsefSubmission(Guid companyId, int submissionId, KsefCloseSubmissionRequest value) =>
+        Write<KsefSubmissionItem>($"api/v1/companies/{companyId}/ksef/submissions/{submissionId}/close", value, false);
+    public Task<byte[]> KsefSubmissionUpo(Guid companyId, int submissionId) => GetBytes($"api/v1/companies/{companyId}/ksef/submissions/{submissionId}/upo");
     public Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => Get<KsefDownloadItem[]>($"api/v1/companies/{companyId}/ksef/downloads");
     public Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => Write<KsefDownloadItem>($"api/v1/companies/{companyId}/ksef/downloads", new { }, false);
     public Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => Post<KsefInvoiceItem[]>($"api/v1/companies/{companyId}/ksef/invoices/search", value);

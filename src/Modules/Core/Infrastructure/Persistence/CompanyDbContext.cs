@@ -127,6 +127,7 @@ public sealed class CompanyDbContext(
     public DbSet<KsefConfiguration> KsefConfigurations => Set<KsefConfiguration>();
     public DbSet<KsefDownload> KsefDownloads => Set<KsefDownload>();
     public DbSet<KsefInvoice> KsefInvoices => Set<KsefInvoice>();
+    public DbSet<KsefSubmission> KsefSubmissions => Set<KsefSubmission>();
 
     // ADR-050: nazwa kontrahenta na dzień — funkcja SQL core.ContractorNameOn (dzień pusty — dziś).
     // Tylko w zapytaniach LINQ; w kodzie ta sama reguła to ContractorHistory.NameOn.
@@ -250,7 +251,8 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new KsefConfigurationMapping());
         modelBuilder.ApplyConfiguration(new KsefDownloadConfiguration());
         modelBuilder.ApplyConfiguration(new KsefInvoiceConfiguration());
-        Filter<KsefConfiguration>(modelBuilder); Filter<KsefDownload>(modelBuilder); Filter<KsefInvoice>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new KsefSubmissionConfiguration());
+        Filter<KsefConfiguration>(modelBuilder); Filter<KsefDownload>(modelBuilder); Filter<KsefInvoice>(modelBuilder); Filter<KsefSubmission>(modelBuilder);
         // ADR-072/073: deklaracje i katalog rocznych baz plików.
         modelBuilder.ApplyConfiguration(new DeclarationConfiguration());
         modelBuilder.ApplyConfiguration(new DeclarationEntryConfiguration());

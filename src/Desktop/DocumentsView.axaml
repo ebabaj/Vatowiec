@@ -105,6 +105,7 @@
             <desktop:DocumentAssignmentView Name="DocumentAssignment" DataContext="{Binding Assignment}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).ShowsAssignment}"/>
             <desktop:DocumentCatalogView Name="DocumentCatalog" DataContext="{Binding Catalog}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).IsCatalog}"/>
             <desktop:DocumentRatesView Name="DocumentRates" DataContext="{Binding Rates}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).IsRates}"/>
+            <desktop:KsefSendView Name="DocumentKsefSend" DataContext="{Binding KsefSend}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).IsKsefSend}"/>
           </Panel>
         </desktop:ListDetailsGrid>
       </DockPanel>

@@ -80,7 +80,8 @@ public static class DocumentEndpoints
             await db.AccountingCategories.AsNoTracking().OrderBy(x => x.Code).Select(x => new DocumentLookupItem(x.Id, x.Code, x.Name, x.IsActive)).ToArrayAsync(ct),
             await db.NumberingSeries.AsNoTracking().OrderBy(x => x.Code).Select(x => new DocumentLookupItem(x.Id, x.Code, x.Name, x.IsActive)).ToArrayAsync(ct),
             await db.PaymentMethods.AsNoTracking().OrderBy(x => x.Name).Select(x => new DocumentPaymentMethodItem(x.Code, x.Name, x.FaPaymentForm, x.IsActive)).ToArrayAsync(ct),
-            await db.Currencies.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Code).Select(x => x.Code).ToArrayAsync(ct)));
+            await db.Currencies.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Code).Select(x => x.Code).ToArrayAsync(ct))
+        { KsefSending = await db.KsefConfigurations.AsNoTracking().AnyAsync(x => x.SendingEnabled, ct) });
     }
 
     // ADR-057 krok 5: lista dokumentów na wspólnej tabeli — miesiąc wg wybranej daty (bez daty — na górze),

@@ -52,6 +52,7 @@ public sealed partial class MainViewModel
             DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument)
         {
             Contractor = contractor,
+            SessionLost = BackgroundSessionLost,
             Abandoned = ListAbandoned(),
             LineSort = () => DocumentLineSort,
             LineFilters = () => DocumentLineFilters,
@@ -64,6 +65,9 @@ public sealed partial class MainViewModel
             Choose = (text, answers) => AdministrationPrompts?.Choose(text, answers) ?? Task.FromResult<int?>(null),
             Discard = RequestDiscard
         };
+        // Ekran zamknięty albo inna firma: odpytywanie o wysyłkę do KSeF się kończy (wysyłka na serwerze trwa dalej).
+        var opened = documents;
+        opened.IsClosed = () => disposed || documents != opened && keptDocuments != opened;
         SharePeriod(documents.Period);
         WatchDocuments(documents);
         ChangedAll();
@@ -216,6 +220,8 @@ public sealed partial class MainViewModel
         // ADR-095 §3.9: dokumenty zapisane bez kursu.
         DocumentOperation("Uzupełnij kurs", "FillDocumentRates", () => Fire(d.FillRates), () => d.CanFillFromCatalog,
             hint: "Brakujące kursy zaznaczonych dokumentów w walucie obcej, z tabel NBP. Kursu z faktury i wpisanego ręcznie nie zastępuje. Najpierw pokazuje, co się zmieni."),
+        // ADR-099 §4: tylko w firmie, w której włączono wysyłkę.
+        .. d.HasKsefSending ? new[] { DocumentOperation("Wyślij do KSeF…", "SendDocumentsToKsef", () => Fire(d.SendToKsef), () => d.CanSendToKsef, hint: d.KsefSendHint) } : [],
         // §11.19: wystawienie faktury w formularzu to dodatek, nie główna droga wprowadzania.
         DocumentOperation("Nowy w formularzu…", "NewDocumentForm", d.New, () => d.CanEdit && d.Choices != null, gap: true,
             hint: "Dodatkowo: cały dokument na jednym formularzu, z ilościami i cenami — na przykład gdy sam wystawiasz fakturę."),

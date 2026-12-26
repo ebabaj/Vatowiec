@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.KsefSendView" x:DataType="vm:KsefSendViewModel"
+             AutomationProperties.AutomationId="KsefSend">
+  <!-- ADR-099 §4: wysyłka zaznaczonych faktur do KSeF. „Sprawdź” niczego nie wysyła. -->
+  <Border Classes="surfaceCard"><DockPanel Margin="14,9">
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" AutomationProperties.AutomationId="KsefSendTitle"/>
+    <WrapPanel DockPanel.Dock="Top">
+      <Button Content="Sprawdź" Click="CheckClick" IsEnabled="{Binding CanCheck}" Margin="0,0,8,4" ToolTip.Tip="Sprawdza dane faktur i stan wysyłki. Niczego nie wysyła." AutomationProperties.AutomationId="KsefSendCheck"/>
+      <Button Content="{Binding SendLabel}" Classes="primary" Click="SendClick" IsEnabled="{Binding CanSend}" Margin="0,0,8,4" ToolTip.Tip="Przed wysłaniem program jeszcze zapyta." AutomationProperties.AutomationId="KsefSendRun"/>
+      <Button Content="Wróć" Click="CloseClick" Margin="0,0,16,4" ToolTip.Tip="Zamyka ten panel; rozpoczęta wysyłka trwa dalej." AutomationProperties.AutomationId="KsefSendClose"/>
+      <SelectableTextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefSendStatus"/>
+    </WrapPanel>
+    <ScrollViewer>
+      <StackPanel Spacing="4">
+        <ItemsControl ItemsSource="{Binding Notes}" AutomationProperties.AutomationId="KsefSendNotes">
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding Lines}" AutomationProperties.AutomationId="KsefSendLines">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:KsefSendLine">
+              <StackPanel Margin="0,2,0,6">
+                <WrapPanel>
+                  <SelectableTextBlock Text="{Binding Caption}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsPlain}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                  <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsDone}" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                  <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsProblem}" Foreground="{DynamicResource AppErrorTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                  <Button Content="Zapisz UPO" Click="UpoClick" IsVisible="{Binding HasUpo}" Margin="0,0,8,0" ToolTip.Tip="Urzędowe poświadczenie odbioru faktury (plik XML) w katalogu Raporty\KSeF."/>
+                  <TextBox Text="{Binding Reason, Mode=TwoWay}" IsVisible="{Binding NeedsReason}" Width="320" MaxLength="900" Margin="0,0,8,0" PlaceholderText="Jak ustalono, że nie ma jej w KSeF"/>
+                  <Button Content="{Binding CloseLabel}" Click="CloseSubmissionClick" IsVisible="{Binding CanClose}"/>
+                </WrapPanel>
+                <ItemsControl ItemsSource="{Binding Warnings}">
+                  <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel></Border>
+</UserControl>

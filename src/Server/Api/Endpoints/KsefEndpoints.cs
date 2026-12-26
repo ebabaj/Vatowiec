@@ -48,6 +48,7 @@ public static class KsefEndpoints
         root.MapPost("/ksef/documents/links", Link);
         root.MapPost("/ksef/documents/preview", PreviewDocuments);
         root.MapPost("/ksef/documents", AddDocuments);
+        root.MapKsefSubmissions();
     }
 
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
@@ -69,7 +70,8 @@ public static class KsefEndpoints
             CertificateConfigured = row.ProtectedCertificate != null,
             CertificateName = row.CertificateName,
             CertificateValidToUtc = row.CertificateValidToUtc,
-            CertificateSavedAtUtc = row.CertificateSavedAtUtc
+            CertificateSavedAtUtc = row.CertificateSavedAtUtc,
+            SendingEnabled = row.SendingEnabled
         };
     }
 
@@ -104,6 +106,7 @@ public static class KsefEndpoints
         if (token is not null && (token.Length is 0 or > MaxTokenLength || token.Any(c => c < 33 || c > 126)))
             return Error(400, "ksef_token_invalid", $"Wpisz token KSeF bez spacji i znaków sterujących (maksymalnie {MaxTokenLength} znaków).");
         var db = access.Context; var ct = http.RequestAborted;
+        if (await http.AuditActor(system) is not { } actor) return NoAuditActor();
         byte[]? sealedToken = null;
         if (token is not null)
         {
@@ -125,13 +128,25 @@ public static class KsefEndpoints
             row.SalesCheckpointUtc = null; row.CostsCheckpointUtc = null;
         }
         row.Environment = value.Environment; row.IntervalMinutes = value.IntervalMinutes; row.IsEnabled = value.IsEnabled; row.DownloadFrom = value.DownloadFrom;
+        if (value.SendingEnabled is { } sending && sending != row.SendingEnabled)
+        {
+            db.CompanyProfileChanges.Add(new CompanyProfileChange(actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, Sending(row.SendingEnabled), Sending(sending)));
+            row.SendingEnabled = sending;
+        }
         if (sealedToken is not null) { row.ProtectedToken = sealedToken; row.TokenSavedAtUtc = now; }
         row.NextRunAtUtc = row.IsEnabled && row.CanLogIn ? now : null;
         await db.SaveChangesAsync(ct);
+        await Resume(db, ct);
         await transaction.CommitAsync(ct);
         await Schedule(system, companyId, row.NextRunAtUtc, ct);
         return Results.Json(await Response(companyId, db, system, row, ct), Json);
     }
+
+    private static string Sending(bool enabled) => JsonSerializer.Serialize(new { KsefSending = enabled }, Json);
+
+    // Wysyłki odłożone z powodu logowania ruszają od razu po zmianie ustawień, certyfikatu albo tokenu.
+    private static Task Resume(CompanyDbContext db, CancellationToken ct) => db.KsefSubmissions.Where(x => x.Status == KsefSubmissionStatus.Ready || x.Status == KsefSubmissionStatus.Sending ||
+        x.Status == KsefSubmissionStatus.Sent).ExecuteUpdateAsync(u => u.SetProperty(x => x.NextAttemptAtUtc, (DateTimeOffset?)null), ct);
 
     // ADR-099 §2: plik sprawdzamy od razu (hasło, klucz, ważność, rodzaj), a zapisujemy tylko zaszyfrowany certyfikat z kluczem.
     private static async Task<IResult> SaveCertificate(Guid companyId, SaveKsefCertificateRequest value, HttpContext http, CompanyDatabaseResolver resolver,
@@ -188,6 +203,7 @@ public static class KsefEndpoints
         if (row is null) db.KsefConfigurations.Add(row = new KsefConfiguration());
         change(row);
         await db.SaveChangesAsync(ct);
+        await Resume(db, ct);
         await transaction.CommitAsync(ct);
         await Schedule(system, companyId, row.NextRunAtUtc, ct);
         return Results.Json(await Response(companyId, db, system, row, ct), Json);

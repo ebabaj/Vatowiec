@@ -8,6 +8,9 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **Wysyłanie faktur do KSeF.** Po włączeniu w Ustawieniach firmy → Integracje zewnętrzne zaznaczasz faktury na liście dokumentów i wybierasz „Wyślij do
+  KSeF…”. Program sprawdza dane, pyta o potwierdzenie, wpisuje numer KSeF i zapisuje UPO. Domyślnie wysyłka jest wyłączona.
+- **Certyfikat KSeF.** Obok tokenu możesz wczytać certyfikat z Aplikacji Podatnika KSeF. Program ostrzega miesiąc przed końcem jego ważności.
 - **Nowa sprzedaż w trzech krokach.** „Nowy” albo Ctrl+N na liście dokumentów dodaje fakturę sprzedaży, w której wpisujesz tylko kontrahenta, nazwę
   i kwotę, zatwierdzając klawiszem Enter. Numer, daty, płatność, VAT, rejestr i kategorię księgową (także stawkę ryczałtu) program wpisuje sam,
   według ustawień firmy i dotychczasowych faktur. Gdy czegoś nie da się ustalić, zostawia puste pole.

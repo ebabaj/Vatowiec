@@ -20,6 +20,7 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
             Loop("company operations", idle, CompanyOperationsLoop(scheduleEvery), stoppingToken),
             Loop("NBP exchange rates", scheduleEvery, Guarded("NBP exchange rate sync", SyncExchangeRates), stoppingToken),
             Loop("KSeF", idle, Guarded("KSeF synchronization", SyncKsef), stoppingToken),
+            Loop("KSeF submissions", idle, KsefSubmissionLoop(), stoppingToken),
             Loop("KSeF lighthouse", idle, Guarded("KSeF lighthouse synchronization", SyncKsefLighthouse), stoppingToken),
             Loop("JPK gateway", idle, JpkGatewayLoop(), stoppingToken)
         ];
@@ -111,6 +112,25 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
                     await using var scope = scopes.CreateAsyncScope();
                     var service = scope.ServiceProvider.GetRequiredService<JpkSubmissionService>();
                     nextSubmit = clock.GetUtcNow() + service.Interval;
+                    await service.Run(token);
+                }, ct);
+            return false;
+        };
+    }
+
+    // ADR-099 §4: wysyłka faktur w osobnej pętli — długie pobieranie z KSeF jej nie wstrzymuje.
+    private Func<CancellationToken, Task<bool>> KsefSubmissionLoop()
+    {
+        var guard = NewGuard("KSeF submissions", TimeSpan.FromMinutes(5));
+        var next = DateTimeOffset.MinValue;
+        return async ct =>
+        {
+            if (clock.GetUtcNow() >= next)
+                await guard.Run(async token =>
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    var service = scope.ServiceProvider.GetRequiredService<KsefSubmissionService>();
+                    next = clock.GetUtcNow() + service.Interval;
                     await service.Run(token);
                 }, ct);
             return false;

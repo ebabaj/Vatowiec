@@ -119,7 +119,9 @@ public static class TableCatalog
         new("RateIncome", "Kurs PIT", "Decimal", 50, Format: "0.0000####", Width: 90,
             Hint: "Kurs do podatku dochodowego (księga albo ewidencja przychodów). Bywa inny niż kurs VAT. Dobiera go VATowiec z tabel NBP; można wpisać własny."),
         new("GrossPln", "Wartość brutto w zł", "Decimal", 51, Format: "N2", Width: 130,
-            Hint: "Wartość brutto przeliczona po kursie VAT, a gdy go nie ma — po kursie PIT.")]);
+            Hint: "Wartość brutto przeliczona po kursie VAT, a gdy go nie ma — po kursie PIT."),
+        // ADR-099 §4.
+        new("KsefSubmission", "Wysyłka do KSeF", "Text", 52, Width: 200, Hint: "Stan ostatniej wysyłki faktury z VATowca do KSeF.")]);
     public static readonly TableDefinition KsefInvoices = new("KsefInvoices", "ViewDocuments", [
         new("InvoiceNumber", "Numer faktury", "Text", 0, true), new("InvoiceType", "Rodzaj", "Text", 1, Width: 90),
         new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),

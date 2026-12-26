@@ -14,6 +14,8 @@ public sealed record KsefSettingsResponse(Guid CompanyId, string Environment, bo
     public DateTimeOffset? CertificateValidToUtc { get; init; }
     public DateTimeOffset? CertificateSavedAtUtc { get; init; }
     public bool CanLogIn => TokenConfigured || CertificateConfigured;
+    // ADR-099 §4: wysyłka faktur; w każdej firmie wyłączona, dopóki użytkownik jej nie włączy.
+    public bool SendingEnabled { get; init; }
 }
 
 // Certificate: plik .p12/.pfx (bez Key) albo .crt/.pem z osobnym plikiem .key; hasła program nie zapisuje.
@@ -25,7 +27,11 @@ public sealed record SaveKsefCertificateRequest(byte[] Certificate, byte[]? Key,
 // Token: null = bez zmiany, tekst = nowy token. Zmiana środowiska albo daty „pobieraj od” zaczyna pobieranie od nowa
 // (faktury już będące w skrzynce nie są zapisywane drugi raz).
 public sealed record SaveKsefSettingsRequest(string Environment, string? Token, int IntervalMinutes, bool IsEnabled, DateOnly? DownloadFrom,
-    string? RowVersion);
+    string? RowVersion)
+{
+    // null — bez zmiany.
+    public bool? SendingEnabled { get; init; }
+}
 
 public sealed record DeleteKsefTokenRequest(string? RowVersion, bool Confirm);
 
@@ -105,6 +111,22 @@ public static class KsefText
         _ => value ?? ""
     };
 
+    // ADR-099 §4: stan wysyłki faktury.
+    public static string Submission(string? status) => status switch
+    {
+        "Ready" => "czeka na wysłanie",
+        "Sending" => "wysyłanie — czekamy na potwierdzenie",
+        "Sent" => "wysłana — KSeF sprawdza",
+        "Accepted" => "przyjęta",
+        "Rejected" => "odrzucona",
+        "Failed" => "nie wysłano",
+        "Cancelled" => "zakończona przez użytkownika",
+        _ => status ?? ""
+    };
+
+    public static string Submission(string? status, string? environment) => string.IsNullOrEmpty(status) ? ""
+        : Submission(status) + (environment is null or "Production" ? "" : $" — środowisko {Environment(environment)}");
+
     public static string Action(string? value) => value switch
     {
         "New" => "nowy dokument",
@@ -114,3 +136,25 @@ public static class KsefText
         _ => value ?? ""
     };
 }
+
+// ADR-099 §4: wysyłka faktur do KSeF. Item — dokument w wersji, którą użytkownik widział przy sprawdzeniu.
+public sealed record KsefSendItem(int DocumentId, string RowVersion);
+public sealed record KsefSendRequest(KsefSendItem[] Items, string Environment)
+{
+    public const int MaxItems = 50;
+}
+
+// Problem — dokumentu nie da się teraz wysłać; Warnings — można, ale użytkownik ma o tym wiedzieć. Submission — czynna albo ostatnia wysyłka.
+public sealed record KsefSendRow(int DocumentId, string? Number, string? Counterparty, string RowVersion, string? Problem, string[] Warnings, KsefSubmissionItem? Submission);
+
+// Problem — wysyłka w tej firmie jest niemożliwa (wyłączona, brak certyfikatu).
+public sealed record KsefSendPreview(string Environment, string? Problem, string[] Notes, KsefSendRow[] Rows);
+
+public sealed record KsefSubmissionItem(int Id, int? DocumentId, string Environment, string Status, string? InvoiceNumber, int? StatusCode, string? StatusText, string? KsefNumber,
+    DateTimeOffset CreatedAtUtc, DateTimeOffset? FinishedAtUtc, bool HasUpo, bool CanClose)
+{
+    public bool IsActive => Status is "Ready" or "Sending" or "Sent";
+}
+
+// Ready — anulowanie; Sending/Sent po godzinie bez odpowiedzi — zakończenie przez użytkownika z opisem ustalenia.
+public sealed record KsefCloseSubmissionRequest(string? Reason);

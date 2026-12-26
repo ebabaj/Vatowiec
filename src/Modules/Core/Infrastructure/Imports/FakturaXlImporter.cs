@@ -121,6 +121,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             })
             .ToListAsync(ct);
         var linkedIds = await db.FakturaXlDocumentLinks.Select(x => x.DocumentId).ToListAsync(ct);
+        var sending = await KsefSubmissions.Locked(db, linkedDocs, ct);
         var linkedNumbers = await db.Documents.AsNoTracking().Where(x => linkedDocs.Contains(x.Id) && x.KsefNumber != null).ToDictionaryAsync(x => x.Id, x => x.KsefNumber!, ct);
         foreach (var item in plan.Items.Where(x => x.Problem is null))
         {
@@ -129,6 +130,8 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
                 item.Link = link; item.DocumentId = link.DocumentId;
                 item.Action = link.ContentHash == item.Staged.Hash && !(item.Doc.Lines.Count > 0 && emptyDocs.Contains(link.DocumentId)) ? "Same"
                     : edits.TryGetValue(link.DocumentId, out var edited) && edited > link.UpdatedAtUtc ? "Edited" : "Update";
+                if (item.Action == "Update" && sending.Contains(link.DocumentId))
+                { item.Problem = "Faktura jest w trakcie wysyłania do KSeF z VATowca — nie zmieniono jej."; continue; }
                 if (item.Action == "Update" && item.Doc.KsefNumber is { } newer && linkedNumbers.TryGetValue(link.DocumentId, out var older) && newer != older)
                 { item.Problem = $"Dokument ma w Vatowcu numer KSeF {older}, a w FakturaXL {newer} — nie zmieniono go, sprawdź, który jest właściwy."; continue; }
                 if (item.Action == "Same" && item.Account is not null && !withAccount.Contains(link.DocumentId)) item.Action = "Account";

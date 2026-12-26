@@ -26,7 +26,7 @@ public sealed class CompanyIntegrationsViewModel(
     private KsefSettingsResponse? ksefSettings;
     private TextChoice ksefEnvironment = KsefEnvironments[0];
     private string ksefInterval = "60", ksefDownloadFrom = "2026-02-01";
-    private bool ksefEnabled, confirmKsefDelete, confirmKsefCertificateDelete;
+    private bool ksefEnabled, ksefSending, confirmKsefDelete, confirmKsefCertificateDelete;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -137,6 +137,8 @@ public sealed class CompanyIntegrationsViewModel(
     public TextChoice KsefEnvironment { get => ksefEnvironment; set { ksefEnvironment = value ?? KsefEnvironments[0]; Changed(); } }
     public string KsefInterval { get => ksefInterval; set { ksefInterval = value; Changed(); } }
     public bool KsefEnabled { get => ksefEnabled; set { ksefEnabled = value; Changed(); } }
+    // ADR-099 §4: wysyłka faktur; w każdej firmie wyłączona, dopóki ktoś jej nie włączy.
+    public bool KsefSending { get => ksefSending; set { ksefSending = value; Changed(); } }
     public string KsefDownloadFrom { get => ksefDownloadFrom; set { ksefDownloadFrom = value; Changed(); } }
 
     public string KsefStatus
@@ -152,7 +154,8 @@ public sealed class CompanyIntegrationsViewModel(
                     $" · środowisko {KsefText.Environment(s.Environment)}",
                 s.CertificateConfigured ? $"Certyfikat {s.CertificateName}, ważny do {When(s.CertificateValidToUtc)}{Expiry(s.CertificateValidToUtc)}" : "Certyfikat: brak",
                 s.TokenConfigured ? $"Token zapisany {When(s.TokenSavedAtUtc)}" + (s.CertificateConfigured ? " (nieużywany, dopóki jest certyfikat)" : "") : "Token: brak",
-                s.IsEnabled ? $"Pobieranie automatyczne co {s.IntervalMinutes} min · następne: {When(s.NextRunAtUtc)}" : "Pobieranie automatyczne wyłączone"
+                s.IsEnabled ? $"Pobieranie automatyczne co {s.IntervalMinutes} min · następne: {When(s.NextRunAtUtc)}" : "Pobieranie automatyczne wyłączone",
+                s.SendingEnabled ? "Wysyłka faktur do KSeF włączona (DOKUMENTY → Dokumenty → „Wyślij do KSeF…”)" : "Wysyłka faktur do KSeF wyłączona"
             };
             if (s.LastDownload is { } d)
                 lines.Add($"Ostatnie pobranie: {When(d.FinishedAtUtc ?? d.RequestedAtUtc)} — {KsefText.Status(d.Status)}" +
@@ -185,6 +188,7 @@ public sealed class CompanyIntegrationsViewModel(
         ksefEnvironment = KsefEnvironments.FirstOrDefault(x => x.Code == value.Environment) ?? KsefEnvironments[0];
         ksefInterval = value.IntervalMinutes.ToString(CultureInfo.InvariantCulture);
         ksefEnabled = value.IsEnabled;
+        ksefSending = value.SendingEnabled;
         ksefDownloadFrom = value.DownloadFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
     }
 
@@ -204,7 +208,8 @@ public sealed class CompanyIntegrationsViewModel(
             }
             var hadToken = ksefSettings!.CanLogIn;
             AcceptKsefSettings(await api.SaveKsefSettings(companyId, new SaveKsefSettingsRequest(ksefEnvironment.Code!,
-                string.IsNullOrWhiteSpace(token) ? null : token, interval, ksefEnabled, from, ksefSettings.RowVersion)));
+                string.IsNullOrWhiteSpace(token) ? null : token, interval, ksefEnabled, from, ksefSettings.RowVersion)
+            { SendingEnabled = ksefSending }));
             host.Report(!string.IsNullOrWhiteSpace(token) ? "Zapisano zaszyfrowany token KSeF i ustawienia. Pierwsze pobranie wykona usługa Operations w ciągu kilku sekund."
                 : hadToken ? "Zapisano ustawienia KSeF." : "Zapisano ustawienia KSeF. Pobieranie ruszy po dodaniu certyfikatu albo tokenu.");
         });

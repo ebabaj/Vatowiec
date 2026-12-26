@@ -188,6 +188,8 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public decimal? RateVat { get; init; }
     public decimal? RateIncome { get; init; }
     public decimal? GrossPln { get; init; }
+    // ADR-099 §4: stan ostatniej wysyłki do KSeF (KsefText.Submission); puste — faktury nie wysyłano z VATowca.
+    public string? KsefSubmission { get; init; }
     public bool? InVatRegister { get; init; }
     public bool? InLedger { get; init; }
     public string? CounterpartyCode { get; init; }
@@ -259,7 +261,11 @@ public sealed record DocumentLookups(
     DocumentLookupItem[] AccountingCategories,
     DocumentLookupItem[] NumberingSeries,
     DocumentPaymentMethodItem[] PaymentMethods,
-    string[] Currencies);
+    string[] Currencies)
+{
+    // ADR-099 §4: czy firma ma włączoną wysyłkę faktur do KSeF.
+    public bool KsefSending { get; init; }
+}
 
 public static class DocumentValidation
 {

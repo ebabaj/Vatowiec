@@ -32,6 +32,7 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string OperationKind = "Document", FieldOperationKind = "DocumentField", ConsentRecord = VatEntryService.ConsentRecord;
     public const int MaxChanges = 500;
+    private const string Sending = "Faktura jest w trakcie wysyłania do KSeF, więc jej treści nie można teraz zmienić. Poczekaj na wynik wysyłki.";
     private const string InAssets = "To zestawienie odpisów amortyzacyjnych — zmienia się je i wycofuje na ekranie „Środki trwałe”.";
 
     private readonly VatEntryService _vat = new(db, clock, files);
@@ -96,6 +97,7 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
             if (await db.AssetStatements.AnyAsync(x => x.DocumentId == documentId, ct)) throw Error(409, "document_in_assets", InAssets);
             await Lock(ct);
             old = (await Load(db, companyId, document.Id, ct))!.Data;
+            if (Content(await _rates.WithoutOwn(old, ct)) != Content(await _rates.WithoutOwn(data, ct)) && await KsefSubmissions.IsLocked(db, document.Id, ct)) throw Error(409, "document_sending", Sending);
             state = await State(document.Id, ct);
         }
         var notes = new List<string>();
@@ -178,10 +180,11 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         var notes = new List<string>();
         var start = data;
         var rates = await db.VatRates.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Rate, ct);
-        data = await Edited(data, request.Changes, request.OnlyEmpty, rates, questions, notes, state.Vat.Entries.Count == 0 && state.Ledger.Empty, ct);
+        var sending = await KsefSubmissions.IsLocked(db, documentId, ct);
+        data = await Edited(data, request.Changes, request.OnlyEmpty, rates, questions, notes, state.Vat.Entries.Count == 0 && state.Ledger.Empty, sending, ct);
         var tax = request.Defaults ? await new RevenueEntryService(db, clock, rules).Context(ct) : null;
         var context = tax is null ? null : new KpirContext(tax.Categories, tax.VatStatusFor, tax.IncomeTaxFormFor);
-        if (tax is not null) data = await _defaults.Fill(old, data, documentId, request.Changes, context!, tax.DefaultRateFor, rates, ct);
+        if (tax is not null && !sending) data = await _defaults.Fill(old, data, documentId, request.Changes, context!, tax.DefaultRateFor, rates, ct);
         if (tax is not null && old.Header.DocumentKindId != data.Header.DocumentKindId && request.Changes.Any(x => x.Field == DocumentFields.Kind)) data = await MoveInternalNumber(documentId, old.Header, data, ct);
         // §11.22: podsumowanie VAT i wartość brutto dokumentu idą za pozycjami.
         var lines = request.Changes.Any(x => x.Line is not null && !DocumentRowFields.IsSummary(x.Field) || x.Field is DocumentFields.VatCategory or DocumentFields.FromCatalog);
@@ -251,19 +254,19 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         if (request.Changes.GroupBy(x => (x.Field, x.Line)).Any(x => x.Count() > 1)) throw Invalid("Changes", "To samo pole podano dwa razy.");
     }
 
-    private async Task<DocumentData> Edited(DocumentData data, DocumentFieldChange[] changes, bool onlyEmpty, Dictionary<int, decimal?> rates, List<DocumentQuestion> questions, List<string> notes, bool free, CancellationToken ct)
+    private async Task<DocumentData> Edited(DocumentData data, DocumentFieldChange[] changes, bool onlyEmpty, Dictionary<int, decimal?> rates, List<DocumentQuestion> questions, List<string> notes, bool free, bool sending, CancellationToken ct)
     {
         var fields = changes.Where(x => !DocumentFields.Register.Contains(x.Field)).ToList();
         if (fields.Count == 0) return data;
         var direction = await Direction(data.Header.DocumentKindId, ct);
         var code = direction switch { DocumentDirection.Sale => "Buyer", DocumentDirection.Purchase => "Seller", _ => null };
         var role = code is null ? null : await db.DocumentPartyRoles.AsNoTracking().Where(x => x.Code == code).Select(x => (int?)x.Id).FirstOrDefaultAsync(ct);
-        var ksef = data.Header.KsefNumber is { Length: > 0 };
+        var ksef = data.Header.KsefNumber is { Length: > 0 } || sending;
         var fill = await Filler(data, fields, direction, ksef, rates, notes, ct);
         foreach (var change in fields)
         {
             if (ksef && (DocumentFields.Content.Contains(change.Field) || DocumentRowFields.Is(change.Field) && change.Field != DocumentFields.Product))
-                throw Error(409, "document_in_ksef", "Faktura ma numer KSeF — jej treść jest w KSeF i nie zmienia się jej w VATowcu. Błąd wystawcy poprawia korekta.");
+                throw sending ? Error(409, "document_sending", Sending) : Error(409, "document_in_ksef", "Faktura ma numer KSeF — jej treść jest w KSeF i nie zmienia się jej w VATowcu. Błąd wystawcy poprawia korekta.");
             try
             {
                 var value = Blank(change.Value);
@@ -391,8 +394,8 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         if (JsonSerializer.Serialize(current, Json) != after)
             throw Error(409, "document_undo_conflict", "Dokument zmienił się po tej zmianie, więc program jej nie cofa. Popraw wartość ręcznie.");
         var restored = JsonSerializer.Deserialize<DocumentData>(before, Json)!;
-        if (current.Header.KsefNumber is { Length: > 0 } && Content(await _rates.WithoutOwn(current, ct)) != Content(await _rates.WithoutOwn(restored, ct)))
-            throw Error(409, "document_in_ksef", "Faktura ma numer KSeF — cofnąć można tylko zmianę kategorii, powiązania z towarem, kursu, opisu i uwag.");
+        if ((current.Header.KsefNumber is { Length: > 0 } || await KsefSubmissions.IsLocked(db, documentId, ct)) && Content(await _rates.WithoutOwn(current, ct)) != Content(await _rates.WithoutOwn(restored, ct)))
+            throw Error(409, "document_in_ksef", "Faktura jest w KSeF albo jest właśnie wysyłana — cofnąć można tylko zmianę kategorii, powiązania z towarem, kursu, opisu i uwag.");
         return restored;
     }
 

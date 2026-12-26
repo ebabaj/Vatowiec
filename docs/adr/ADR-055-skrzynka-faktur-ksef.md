@@ -3,7 +3,8 @@
 Data: 2026-11-30. **Status: PRZYJĘTY przez właściciela 2026-11-30** (wraz ze zgodą
 na próbę na publicznym środowisku TEST MF); wdrożony 2026-11-30 — tabele, usługa Operations, API
 i ekrany (pkt 8). Zadania właściciela — pkt 9. Faktury błędne — pkt 10
-(decyzja właściciela 2026-12-20, wdrożona tego samego dnia). Powiązania z dokumentami — pkt 11.
+(decyzja właściciela 2026-12-20, wdrożona tego samego dnia). Powiązania z dokumentami — pkt 11. Od 2026-12-26 program może też
+wysyłać faktury i logować się certyfikatem ([ADR-099](ADR-099-certyfikat-i-wysylka-ksef.md)).
 
 Powiązane:
 

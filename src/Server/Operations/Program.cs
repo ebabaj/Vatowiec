@@ -60,6 +60,7 @@ public static class OperationsProgram
         builder.Services.AddScoped<JpkSubmissionService>(); // ADR-076: wysyłka deklaracji
         builder.Services.AddSingleton<KsefTokenKeyStore>();
         builder.Services.AddScoped<KsefSyncService>();
+        builder.Services.AddScoped<KsefSubmissionService>(); // ADR-099 §4: wysyłka faktur
         if (OperatingSystem.IsWindows() && !local)
         {
             builder.Services.AddSingleton(Vatowiec.Core.Infrastructure.ServerTls.ServerTlsPaths.From(builder.Configuration));

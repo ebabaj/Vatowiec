@@ -5716,6 +5716,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateTimeOffset?>("SalesCheckpointUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("SendingEnabled")
+                        .HasColumnType("bit");
+
                     b.Property<DateTimeOffset?>("TokenSavedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -5824,7 +5827,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<int?>("DocumentId")
                         .HasColumnType("int");
 
-                    b.Property<int>("DownloadId")
+                    b.Property<int?>("DownloadId")
                         .HasColumnType("int");
 
                     b.Property<string>("FormCode")
@@ -5903,6 +5906,116 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("Invoices", "ksef", t =>
                         {
                             t.HasCheckConstraint("CK_KsefInvoices_Role", "[Role] IN ('Seller','Buyer')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.KsefSubmission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset?>("AcquiredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasColumnType("char(44)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasColumnType("varchar(10)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("FinishedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("InvoiceNumber")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("InvoiceReference")
+                        .HasColumnType("varchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("KsefNumber")
+                        .HasColumnType("varchar(36)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SessionReference")
+                        .HasColumnType("varchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("StartedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("varchar(10)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StatusText")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte[]>("UpoSha256")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<short?>("UpoYear")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_KsefSubmissions_Active")
+                        .HasFilter("[DocumentId] IS NOT NULL AND [Status] IN ('Ready','Sending','Sent')");
+
+                    b.HasIndex("DocumentId", "Id");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc");
+
+                    b.ToTable("Submissions", "ksef", t =>
+                        {
+                            t.HasCheckConstraint("CK_KsefSubmissions_Environment", "[Environment] IN ('Production','Demo','Test')");
+
+                            t.HasCheckConstraint("CK_KsefSubmissions_Status", "[Status] IN ('Ready','Sending','Sent','Accepted','Rejected','Failed','Cancelled')");
                         });
                 });
 
@@ -9800,8 +9913,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasOne("Vatowiec.Core.Domain.KsefDownload", null)
                         .WithMany()
                         .HasForeignKey("DownloadId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.KsefSubmission", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.LegacyContractorDecision", b =>

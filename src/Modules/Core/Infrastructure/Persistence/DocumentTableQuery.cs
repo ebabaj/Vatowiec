@@ -23,6 +23,7 @@ public sealed class DocumentTableRow
     public decimal? RateVat { get; init; }
     public decimal? RateIncome { get; init; }
     public decimal? GrossPln { get; init; }
+    public string? KsefSubmission { get; init; }
     public bool InVatRegister { get; init; }
     // ADR-092 §11.14: wpis w księdze przychodów i rozchodów albo w ewidencji przychodów (ryczałt).
     public bool InLedger { get; init; }
@@ -106,8 +107,14 @@ public static partial class DocumentTableQuery
                        ? lineRates.Where(x => x.DocumentId == d.Id && x.DocumentLineId != null).Min(x => x.Rate) : null)
                let rateIncome = !foreign ? null
                    : incomeRates.Where(x => x.DocumentId == d.Id && x.DocumentLineId == null).OrderBy(x => x.Id).Select(x => x.Rate).FirstOrDefault()
+               let submission = db.KsefSubmissions.Where(s => s.DocumentId == d.Id).OrderByDescending(s => s.Id).FirstOrDefault()
                select new DocumentTableRow
                {
+                   // Te same opisy co KsefText.Submission — tu w SQL, żeby działały sortowanie i filtr.
+                   KsefSubmission = submission == null ? null : (submission.Status == "Ready" ? "czeka na wysłanie" : submission.Status == "Sending" ? "wysyłanie — czekamy na potwierdzenie"
+                       : submission.Status == "Sent" ? "wysłana — KSeF sprawdza" : submission.Status == "Accepted" ? "przyjęta" : submission.Status == "Rejected" ? "odrzucona"
+                       : submission.Status == "Failed" ? "nie wysłano" : "zakończona przez użytkownika") +
+                       (submission.Environment == "Test" ? " — środowisko testowe (TEST)" : submission.Environment == "Demo" ? " — środowisko przedprodukcyjne (DEMO)" : ""),
                    Document = d,
                    Symbol = k.Symbol,
                    Direction = k.Direction,
@@ -208,6 +215,7 @@ public static partial class DocumentTableQuery
         DocumentFields.RateVat => Key(x => x.RateVat),
         DocumentFields.RateIncome => Key(x => x.RateIncome),
         "GrossPln" => Key(x => x.GrossPln),
+        "KsefSubmission" => Key(x => x.KsefSubmission),
         "InVatRegister" => Key(x => x.InVatRegister),
         "InLedger" => Key(x => x.InLedger),
         "CounterpartyCode" => Key(x => x.CounterpartyCode),
