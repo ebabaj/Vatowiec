@@ -15,6 +15,9 @@ danych i dostosowuje je do nowej wersji.
   zeskanowania w aplikacji banku. Gdy firma ma kilku właścicieli, wpisz ich NIP na karcie Twojej firmy, w kontaktach „Właściciel”.
 - **Księga a VAT.** RAPORTY → „Księga a VAT” porównuje przychód ze sprzedażą w ewidencji VAT, dokument po dokumencie. Przy różnicy podaje przyczynę,
   np. zaliczkę albo inny kurs waluty, a czego nie umie wyjaśnić, oznacza do sprawdzenia.
+- **Zeznania roczne.** RAPORTY → „Zeznania roczne (PIT)” wypełniają PIT-28, PIT-36 i PIT-36L za 2026 rok danymi z księgi albo ewidencji przychodów,
+  zaliczek i składek. Ulgi, dochody spoza firmy i dane małżonka wpisujesz w tabeli, a program od razu liczy podatek i dopłatę. Gotowy plik wysyłasz na
+  stronie Ministerstwa Finansów. Zeznań z IP Box, dochodami z zagranicy i odsetkami od kredytu program jeszcze nie obsługuje.
 - **Święta w terminach wpłat.** Zaliczki i ryczałt mają termin przesunięty także wtedy, gdy wypada w święto. Dotąd program uwzględniał tylko weekendy.
 - **Wysyłanie faktur do KSeF.** Po włączeniu w Ustawieniach firmy → Integracje zewnętrzne zaznaczasz faktury na liście dokumentów i wybierasz „Wyślij do
   KSeF…”. Program sprawdza dane, pyta o potwierdzenie, wpisuje numer KSeF i zapisuje UPO. Domyślnie wysyłka jest wyłączona.

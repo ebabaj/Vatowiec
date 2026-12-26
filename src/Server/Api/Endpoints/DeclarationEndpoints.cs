@@ -111,6 +111,11 @@ public static class DeclarationEndpoints
         IWebHostEnvironment env, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
-        return await Run(async () => Results.Ok(await Service(access, system, clock).File(id, kind, http.RequestAborted)));
+        return await Run(async () =>
+        {
+            var file = await Service(access, system, clock).File(id, kind, http.RequestAborted);
+            TaxReturnService.EnsurePesel(file, TaxReturnEndpoints.CanPesel(access)); // ADR-103: zeznanie z numerem PESEL
+            return Results.Ok(file);
+        });
     }
 }

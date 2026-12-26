@@ -17,6 +17,7 @@ public static class TableDisplayNames
         "Declarations" => "Deklaracje",
         "LedgerVat" => "Księga a VAT",
         "TaxCalendar" => "Terminy podatkowe",
+        "TaxReturn" => "Zeznanie roczne",
         "EuSummary" => "Informacja podsumowująca VAT-UE",
         "EuSummaryDocuments" => "VAT-UE — dokumenty kontrahenta",
         "SocialContributions" => "Składki ZUS",

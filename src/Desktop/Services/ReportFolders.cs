@@ -14,6 +14,7 @@ public static class ReportFolders
     public const string ReportsFolderName = "Raporty";
     public const string JpkFolderName = "JPK";
     public const string EuSummaryFolderName = "VAT-UE";
+    public const string TaxReturnsFolderName = "PIT";
     public const string KsefFolderName = "KSeF";
     public const string DeadlinesFolderName = "Terminy";
     public const string JpkPreviewsFolderName = "Podglądy";
@@ -37,14 +38,18 @@ public static class ReportFolders
     /// <summary>Pliki VAT-UE i VAT-UEK (ADR-096).</summary>
     public static string EuSummary(string companyName) => Path.Combine(Reports(companyName), EuSummaryFolderName);
 
+    /// <summary>Zeznania roczne PIT-28, PIT-36 i PIT-36L (ADR-103).</summary>
+    public static string TaxReturns(string companyName) => Path.Combine(Reports(companyName), TaxReturnsFolderName);
+
     /// <summary>UPO faktur wysłanych do KSeF (ADR-099 §4).</summary>
     public static string Ksef(string companyName) => Path.Combine(Reports(companyName), KsefFolderName);
 
     /// <summary>Pliki ICS z terminami podatkowymi (ADR-100).</summary>
     public static string Deadlines(string companyName) => Path.Combine(Reports(companyName), DeadlinesFolderName);
 
-    /// <summary>Katalog plików deklaracji o podanym formularzu: VAT-UE i VAT-UEK osobno, pozostałe w JPK.</summary>
-    public static string For(string companyName, string? formCode) => EuSummaryForms.IsKnown(formCode) ? EuSummary(companyName) : Jpk(companyName);
+    /// <summary>Katalog plików deklaracji o podanym formularzu: VAT-UE i VAT-UEK osobno, zeznania osobno, pozostałe w JPK.</summary>
+    public static string For(string companyName, string? formCode) => EuSummaryForms.IsKnown(formCode) ? EuSummary(companyName)
+        : TaxReturnForms.IsKnown(formCode) ? TaxReturns(companyName) : Jpk(companyName);
 
     /// <summary>Podglądy HTML deklaracji i UPO — katalog, w którym program sam nadpisuje i usuwa pliki.</summary>
     public static string JpkPreviews(string companyName) => Path.Combine(Jpk(companyName), JpkPreviewsFolderName);

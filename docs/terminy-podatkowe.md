@@ -14,6 +14,7 @@ zobaczysz w szczegółach pod listą.
 
 - **Do zrobienia**, **Minął termin** — program nie ma danych, że to załatwiono.
 - **Zrobione** — wynika z programu: plik wysłany, wpłata wpisana, składki wpisane, nic do zapłaty.
+  Po wysłaniu zeznania z dopłatą termin zostaje na liście do czasu, aż oznaczysz wpłatę.
 - **Oznaczone jako zrobione** — zaznaczył to użytkownik.
 - **Sprawdź korektę** — ewidencja VAT zmieniła się po wysłaniu pliku JPK.
 

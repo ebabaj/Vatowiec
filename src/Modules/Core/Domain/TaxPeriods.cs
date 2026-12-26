@@ -46,6 +46,20 @@ public sealed class DeadlineMark
     public DateTimeOffset MarkedAtUtc { get; set; }
 }
 
+// ADR-103: pozycja zeznania rocznego wpisana przez użytkownika; pozostałe program wylicza z ksiąg za każdym razem. ContactId bez FK jak wyżej.
+public sealed class TaxReturnEntry : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public int ContactId { get; set; }
+    public short Year { get; set; }
+    public string Form { get; set; } = "";
+    public string Field { get; set; } = "";
+    public string Value { get; set; } = "";
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}
+
 // ADR-081 §2.3: zapłacona składka ZUS właściciela (społeczna albo zdrowotna).
 public sealed class SocialContribution : ITrackedEntity
 {

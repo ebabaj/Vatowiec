@@ -71,6 +71,7 @@ public sealed partial class MainViewModel
     {
         if (busy || selectedCompany is not { } company) return Task.CompletedTask;
         var year = item.Period / 100;
+        if (OpenTaxReturn(item) is { } opening) return opening;
         switch (item.Kind)
         {
             case TaxDeadlineKinds.Social or TaxDeadlineKinds.SocialAnnual:

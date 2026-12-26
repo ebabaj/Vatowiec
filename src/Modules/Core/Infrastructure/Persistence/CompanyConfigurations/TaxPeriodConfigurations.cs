@@ -75,6 +75,24 @@ internal sealed class DeadlineMarkConfiguration : IEntityTypeConfiguration<Deadl
     }
 }
 
+internal sealed class TaxReturnEntryConfiguration : IEntityTypeConfiguration<TaxReturnEntry>
+{
+    public void Configure(EntityTypeBuilder<TaxReturnEntry> b)
+    {
+        b.ToTable("ReturnEntries", "tax", t =>
+        {
+            t.HasCheckConstraint("CK_ReturnEntries_Value", DocumentModel.NotBlank("Value"));
+            t.HasCheckConstraint("CK_ReturnEntries_Year", "[Year] BETWEEN 2000 AND 9998");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Form).HasColumnType("varchar(10)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Field).HasColumnType("varchar(80)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Value).HasMaxLength(TaxReturnFieldRequest.MaxLength);
+        DocumentModel.Tracked(b);
+        b.HasIndex(x => new { x.ContactId, x.Year, x.Form, x.Field }).IsUnique();
+    }
+}
+
 internal sealed class SocialContributionConfiguration : IEntityTypeConfiguration<SocialContribution>
 {
     public void Configure(EntityTypeBuilder<SocialContribution> b)

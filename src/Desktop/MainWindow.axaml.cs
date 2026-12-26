@@ -45,6 +45,7 @@ public partial class MainWindow : Window, IProgramWindow
             else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069
             else if (e.Row is DeclarationRow declaration) Run(() => model.Declarations?.WriteCell(declaration, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-072
             else if (e.Row is EuSummaryDocumentRow euDocument) Run(() => model.EuSummary?.WriteCell(euDocument, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-096
+            else if (e.Row is TaxReturnTableRow taxReturn) Run(() => model.TaxReturn?.WriteCell(taxReturn, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-103
             else if (e.Row is SocialContributionRow contribution) Run(() => model.SocialContributions?.WriteCell(contribution, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-081
             else if (e.Row is IncomeTaxTableRow lumpSum && model.LumpSum is { } lumpSumScreen) Run(() => lumpSumScreen.WriteCell(lumpSum, e.Column.Id, e.Text)); // ADR-085
             else if (e.Row is RevenueEntryRow revenue) Run(() => model.Revenue?.WriteCell(revenue, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-085
@@ -82,6 +83,7 @@ public partial class MainWindow : Window, IProgramWindow
         WireTable(JpkLedgerScreen.JpkLedgerTable); // ADR-088
         WireTable(TaxCalendarScreen.TaxCalendarTable); // ADR-100
         WireTable(LedgerVatScreen.LedgerVatTable); // ADR-102
+        WireTable(TaxReturnScreen.TaxReturnTable); // ADR-103
         WireTable(EuSummaryScreen.EuSummaryTable); WireTable(EuSummaryScreen.EuSummaryDocumentTable); // ADR-096
         WireTable(LegacyImportScreen.LegacyImportTable); // ADR-080
         WireTable(KpirScreen.KpirTable); WireTable(KpirScreen.KpirPendingTable); // ADR-082
@@ -406,6 +408,7 @@ public partial class MainWindow : Window, IProgramWindow
     private void TaxCalendarClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenTaxCalendar()); // ADR-100
     private void DashboardDeadlineClick(object? sender, RoutedEventArgs e) => Run(() => (sender as Control)?.DataContext is DashboardDeadline item ? model.OpenTaxDeadline(item.Item) : Task.CompletedTask);
     private void LedgerVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLedgerVat()); // ADR-102
+    private void TaxReturnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenTaxReturns()); // ADR-103
     private void EuSummaryClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenEuSummary()); // ADR-096
     private void LegacyImportClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLegacyImport()); // ADR-080
     private void LegacyContractorsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLegacyContractors()); // ADR-080 §10.12

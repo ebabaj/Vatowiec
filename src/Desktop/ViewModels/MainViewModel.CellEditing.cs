@@ -56,6 +56,7 @@ public sealed partial class MainViewModel
         VatEntryTableRowView v => $"VAT:{v.Item.Id}|{column}",
         DeclarationRow r => $"Declaration:{r.Item.Id}|{column}",
         EuSummaryDocumentRow e => $"EuSummary:{e.Key}|{column}",
+        TaxReturnTableRow t => $"TaxReturn:{t.Item.Key}|{column}",
         SocialContributionRow s => $"SocialContribution:{s.Item.Id}|{column}",
         IncomeTaxTableRow t => $"IncomeTax:{t.Key}|{column}",
         AssetRow { Item: AssetListItem a } => $"Asset:{a.Id}|{column}",

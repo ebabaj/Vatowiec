@@ -8,7 +8,8 @@ namespace Vatowiec.Core.Application;
 public sealed class JpkSchemaException(string message) : Exception(message);
 
 // Element albo atrybut wzoru w kolejności ze schematu. Type — typ wartości, gdy element ją ma (element z atrybutami ma i wartość, i Children).
-public sealed record JpkSchemaNode(JpkSchemaField Field, XName Name, bool IsAttribute, XmlSchemaSimpleType? Type, JpkSchemaNode[] Children);
+// Together — nieobowiązkowa grupa pól, w której to pole jest wymagane: podane jedno pole grupy wymaga pozostałych.
+public sealed record JpkSchemaNode(JpkSchemaField Field, XName Name, bool IsAttribute, XmlSchemaSimpleType? Type, JpkSchemaNode[] Children, string? Together = null);
 
 // ADR-089: schemat pliku JPK — pola z opisami MF i kontrola gotowego pliku. Schemat wczytany przez administratora to obcy plik:
 // bez DTD, bez sieci, z limitem rozmiaru; brakujące schematy typów wymienia komunikat z ich adresem.
@@ -32,7 +33,8 @@ public sealed class JpkSchema
 
     // --- Wczytanie ---
 
-    public static JpkSchema BuiltIn(string targetNamespace, string file) => From(MfSchemas.Load(targetNamespace, file), targetNamespace);
+    // Root — element główny wzoru; e-Deklaracje (ADR-103) mają „Deklaracja” zamiast „JPK”.
+    public static JpkSchema BuiltIn(string targetNamespace, string file, string root = "JPK") => From(MfSchemas.Load(targetNamespace, file), targetNamespace, root);
 
     // Pliki wczytane przez administratora: wzór i schematy, do których się odwołuje. Schematów typów znanych programowi nie trzeba wczytywać.
     public static JpkSchema Load(byte[] main, IReadOnlyDictionary<string, byte[]> others)
@@ -79,10 +81,10 @@ public sealed class JpkSchema
 
     // --- Pola ---
 
-    private static JpkSchema From(XmlSchemaSet set, string target)
+    private static JpkSchema From(XmlSchemaSet set, string target, string main = "JPK")
     {
-        if (set.GlobalElements[new XmlQualifiedName("JPK", target)] is not XmlSchemaElement { ElementSchemaType: XmlSchemaComplexType type } root)
-            throw new JpkSchemaException("Schemat nie opisuje elementu JPK — to nie jest wzór pliku JPK.");
+        if (set.GlobalElements[new XmlQualifiedName(main, target)] is not XmlSchemaElement { ElementSchemaType: XmlSchemaComplexType type } root)
+            throw new JpkSchemaException($"Schemat nie opisuje elementu {main} — to nie jest wzór pliku JPK.");
         var reader = new Reader();
         var nodes = reader.Children(type, "", 0);
         JpkSchemaNode? Find(string path) => path.Split('/').Aggregate((JpkSchemaNode?)null, (parent, name) =>
@@ -106,7 +108,7 @@ public sealed class JpkSchema
 
     private sealed class Reader
     {
-        private int _count, _choices;
+        private int _count, _choices, _groups;
         public HashSet<string> Namespaces { get; } = new(StringComparer.Ordinal);
         public List<string> Warnings { get; } = [];
 
@@ -120,30 +122,33 @@ public sealed class JpkSchema
                 nodes.Add(new(Field($"{path}/@{name.LocalName}".TrimStart('/'), Documentation(attribute), attribute.AttributeSchemaType, attribute.Use == XmlSchemaUse.Required, false, null,
                     attribute.FixedValue), name, true, attribute.AttributeSchemaType, []));
             }
-            Particle(type.ContentTypeParticle, path, depth, true, false, null, nodes);
+            Particle(type.ContentTypeParticle, path, depth, true, false, null, null, nodes);
             return [.. nodes];
         }
 
-        private void Particle(XmlSchemaParticle particle, string path, int depth, bool required, bool repeats, string? choice, List<JpkSchemaNode> nodes)
+        private void Particle(XmlSchemaParticle particle, string path, int depth, bool required, bool repeats, string? choice, string? together, List<JpkSchemaNode> nodes)
         {
+            // Grupa nieobowiązkowa albo jeden z wariantów wyboru: pola w niej wymagane trzeba podać razem.
+            if (particle is XmlSchemaSequence && (particle.MinOccurs == 0 || together == "")) together = $"{path}+{++_groups}";
+            else if (particle.MinOccurs == 0 || together == "") together = null;
             required &= particle.MinOccurs > 0;
             repeats |= particle.MaxOccurs > 1;
             switch (particle)
             {
-                case XmlSchemaElement element: Element(element, path, depth, required, repeats, choice, nodes); break;
+                case XmlSchemaElement element: Element(element, path, depth, required, repeats, choice, together, nodes); break;
                 case XmlSchemaChoice group:
                     var mark = $"{path}#{++_choices}";
-                    foreach (var item in group.Items.Cast<XmlSchemaParticle>()) Particle(item, path, depth, false, repeats, choice ?? mark, nodes);
+                    foreach (var item in group.Items.Cast<XmlSchemaParticle>()) Particle(item, path, depth, false, repeats, choice ?? mark, "", nodes);
                     break;
                 case XmlSchemaGroupBase group:
                     if (particle.MaxOccurs > 1 && group.Items.Count > 1) Warnings.Add($"Wzór powtarza grupę pól w „{path}” — program ułoży każde pole osobno. Sprawdź próbny plik.");
-                    foreach (var item in group.Items.Cast<XmlSchemaParticle>()) Particle(item, path, depth, required, repeats, choice, nodes);
+                    foreach (var item in group.Items.Cast<XmlSchemaParticle>()) Particle(item, path, depth, required, repeats, choice, together, nodes);
                     break;
                 case XmlSchemaAny: Warnings.Add($"Wzór dopuszcza dowolne elementy w „{path}” — program ich nie wytworzy."); break;
             }
         }
 
-        private void Element(XmlSchemaElement element, string path, int depth, bool required, bool repeats, string? choice, List<JpkSchemaNode> nodes)
+        private void Element(XmlSchemaElement element, string path, int depth, bool required, bool repeats, string? choice, string? together, List<JpkSchemaNode> nodes)
         {
             if (++_count > MaxFields) throw new JpkSchemaException($"Wzór ma więcej niż {MaxFields} pól.");
             var name = XName.Get(element.QualifiedName.Name, element.QualifiedName.Namespace);
@@ -166,7 +171,7 @@ public sealed class JpkSchema
             }
             var field = simple is null ? new JpkSchemaField(own, text, JpkFieldType.Group, required, repeats, choice)
                 : Field(own, text, simple, required, repeats, choice, element.FixedValue);
-            nodes.Add(new(field, name, false, simple, children));
+            nodes.Add(new(field, name, false, simple, children, together));
         }
 
         private static JpkSchemaField Field(string path, string? description, XmlSchemaSimpleType? type, bool required, bool repeats, string? choice, string? fixedValue)

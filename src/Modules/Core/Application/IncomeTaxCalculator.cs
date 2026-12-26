@@ -78,6 +78,13 @@ public static class IncomeTaxCalculator
         return tax;
     }
 
+    // Podatek roczny od podstawy w pełnych złotych, bez ujemnego wyniku (ADR-103: zeznanie liczy go z tych samych progów co zaliczki).
+    public static decimal AnnualTax(TaxRuleSet rules, decimal taxBase, List<string> problems)
+    {
+        var values = new TaxRuleValues(rules, (_, _, _) => null);
+        return Math.Max(0, Tax(rules, values, new TaxStepRunner(values, new TaxStepState(), 1, 12, null, problems), taxBase));
+    }
+
     private static decimal FullZloty(decimal tax) => Math.Max(0, IncomeTaxRules.RoundZloty(tax));
 
     private static IncomeTaxPeriod Period(IncomeTaxInput input, TaxRuleSet rules, int period, bool yearEndInventory, decimal dueEarlier, int? blocked, TaxStepState steps)

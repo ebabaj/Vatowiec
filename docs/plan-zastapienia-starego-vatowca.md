@@ -101,7 +101,7 @@ dokument z dwiema kategoriami i korektą w innym miesiącu; zapis do zamknięteg
 - Zapłaty zaliczek (kwota, data) wpisuje użytkownik — rozrachunków nie budujemy.
 - Ekran „Rozliczenie PIT” — miesiące roku jak `PD` w starym programie: przychód, koszt, dochód, strata, składki,
   podstawa, podatek, zaliczka, zapłata.
-- Roczne PIT-36/36L — po ustaleniu zakresu (ADR-009, PIT-008), nie w tym etapie.
+- Roczne PIT-36/36L — wdrożone 2026-12-26 ([ADR-103](adr/ADR-103-zeznania-roczne.md)).
 
 ### Etap 4 — ryczałt od przychodów ewidencjonowanych
 
@@ -114,7 +114,7 @@ Zamiast pliku PIT-28 jest zestawienie roczne do przepisania (decyzja właścicie
   z etapu 1), ekran „Ewidencja przychodów” i „Rozliczenie ryczałtu”.
 - Zmiana formy w trakcie historii firmy (KPiR ↔ ryczałt) — profil z etapu 1 decyduje, która ewidencja przyjmuje
   zapisy danego okresu.
-- PIT-28 — po ustaleniu zakresu (RYC-005).
+- PIT-28 — wdrożony 2026-12-26 ([ADR-103](adr/ADR-103-zeznania-roczne.md)).
 
 ### Etap 5 — środki trwałe i wartości niematerialne
 

@@ -100,6 +100,7 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when revenue != null => ("Revenue", OpenRevenue),
         ActiveScreen.DocumentArea when jpkVat != null => ("JpkVat", OpenJpkVat),
         ActiveScreen.DocumentArea when jpkLedger != null => ("JpkLedger", ReopenJpkLedger),
+        ActiveScreen.DocumentArea when taxReturn != null => ("TaxReturn", OpenTaxReturns),
         ActiveScreen.DocumentArea when euSummary != null => ("EuSummary", OpenEuSummary),
         ActiveScreen.DocumentArea when ledgerVat != null => ("LedgerVat", OpenLedgerVat),
         ActiveScreen.DocumentArea when taxCalendar != null => ("TaxCalendar", OpenTaxCalendar),

@@ -113,6 +113,7 @@ public sealed partial class MainViewModel
     {
         (int From, int To)? period = tableId switch
         {
+            TaxReturnViewModel.TableId => taxReturn is { } t ? (t.Year * 100 + 1, t.Year * 100 + 12) : null,
             "Documents" => documents is { } d ? (d.Period.Value.From, d.Period.Value.To) : null,
             "KsefInvoices" => Ksef is { } k ? (k.Period.Value.From, k.Period.Value.To) : null,
             KpirViewModel.TableId => kpir is { } b ? (b.Period.From, b.Period.To) : null,

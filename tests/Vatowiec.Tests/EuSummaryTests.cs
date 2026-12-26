@@ -161,7 +161,7 @@ public sealed class EuSummaryTests
     [Fact]
     public void Read_RejectsOtherDeclarations_AndReportsCallOffStock()
     {
-        Assert.Contains("VAT-UE", Assert.Single(JpkDeclarationReader.Read("<Deklaracja><Naglowek><KodFormularza kodSystemowy=\"PIT-36 (1)\">PIT-36</KodFormularza></Naglowek></Deklaracja>"u8.ToArray()).Errors));
+        Assert.Contains("VAT-UE", Assert.Single(JpkDeclarationReader.Read("<Deklaracja><Naglowek><KodFormularza kodSystemowy=\"CIT-8 (1)\">CIT-8</KodFormularza></Naglowek></Deklaracja>"u8.ToArray()).Errors));
         var file = Build(EuSummaryForms.Summary, [new(Key("Service", French), null, 5)]);
         Assert.False(EuSummaryFile.Read(file)!.HasCallOff);
         var positions = file.Root!.Elements().Single(x => x.Name.LocalName == "PozycjeSzczegolowe");

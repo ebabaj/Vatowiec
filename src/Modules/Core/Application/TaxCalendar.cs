@@ -11,7 +11,8 @@ public sealed record TaxCalendarOwner(int ContactId, string Name, OwnerTaxTerms[
 public sealed record TaxCalendarAdvance(int ContactId, int Period, bool IsLumpSum, decimal? ToPay, decimal Paid, bool MaySkipPayment, string? Problem);
 
 // Najnowszy plik formularza za okres: IsSubmitted — wysłany, przetwarzany albo przyjęty; HasChanged — ewidencja zmieniła się po wysłaniu.
-public sealed record TaxCalendarFile(string FormCode, int Period, bool IsSubmitted, decimal? TaxDue = null, bool HasChanged = false);
+// TaxId — podatnik zeznania rocznego (ADR-103): każdy wspólnik składa własne.
+public sealed record TaxCalendarFile(string FormCode, int Period, bool IsSubmitted, decimal? TaxDue = null, bool HasChanged = false, string? TaxId = null);
 
 public sealed record TaxCalendarContribution(int Period, int? ContactId, decimal Amount);
 
@@ -161,8 +162,18 @@ public static class TaxCalendar
                 {
                     var (kind, code) = ReturnOf(form);
                     if (code.Length == 0) continue;
+                    var filed = owner.Payer?.TaxId is { } taxId ? source.Files.FirstOrDefault(x => x.FormCode == code && x.Period == last && x.TaxId == taxId) : null;
+                    // O zapłacie program nie wie: po wysłaniu zeznania z podatkiem do zapłaty termin zostaje, aż użytkownik go oznaczy.
+                    var due = filed?.TaxDue is > 0;
                     Add(kind, last, owner.ContactId == 0 ? null : owner.ContactId, april, $"Zeznanie {code} i wpłata podatku", label,
-                        form == IncomeTaxForms.LumpSum ? LumpSumReturnSource : ReturnSource, Person(owner), note: "Zeznanie składa się od 15 lutego.",
+                        form == IncomeTaxForms.LumpSum ? LumpSumReturnSource : ReturnSource, Person(owner), amount: due ? filed!.TaxDue : filed is null ? null : 0, done: filed is { IsSubmitted: true } && !due,
+                        note: filed switch
+                        {
+                            { IsSubmitted: true } when due => "Zeznanie jest wysłane. Zostaje wpłata podatku — po zapłaceniu oznacz termin jako zrobiony.",
+                            { IsSubmitted: true } => "Zeznanie jest wysłane i nie wynika z niego wpłata.",
+                            { } => "Plik zeznania jest wytworzony, ale nie ma informacji o wysłaniu.",
+                            _ => "Zeznanie składa się od 15 lutego."
+                        },
                         payment: Payment(owner, forms[^1].Setting!, code, TaxPayments.Year(year)));
                 }
             var (kpir, revenue) = (forms.Any(x => IncomeTaxForms.KeepsKpir(x.Setting!.Form)), forms.Any(x => x.Setting!.Form == IncomeTaxForms.LumpSum));
@@ -189,9 +200,9 @@ public static class TaxCalendar
 
     private static (string Kind, string Code) ReturnOf(string form) => form switch
     {
-        IncomeTaxForms.Scale => (TaxDeadlineKinds.ReturnScale, "PIT-36"),
-        IncomeTaxForms.Linear => (TaxDeadlineKinds.ReturnLinear, "PIT-36L"),
-        IncomeTaxForms.LumpSum => (TaxDeadlineKinds.ReturnLumpSum, "PIT-28"),
+        IncomeTaxForms.Scale => (TaxDeadlineKinds.ReturnScale, TaxReturnForms.Scale),
+        IncomeTaxForms.Linear => (TaxDeadlineKinds.ReturnLinear, TaxReturnForms.Linear),
+        IncomeTaxForms.LumpSum => (TaxDeadlineKinds.ReturnLumpSum, TaxReturnForms.LumpSum),
         _ => ("", "")
     };
 

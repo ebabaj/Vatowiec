@@ -242,5 +242,6 @@ Copyright (c) 2026 autorzy eLiczydła: [eLiczydlo/LICENSE.txt](eLiczydlo/LICENSE
 - Przejęto: listę źródeł i sposób odczytu stron MF w czujce przepisów (`tools/watch`, ADR-098); zestawienie
   terminów i świąt oraz zasady pliku ICS w kalendarzu terminów podatkowych (ADR-100); budowę numeru
   mikrorachunku, tytuły przelewów i treść kodu QR (ADR-101); zestawienie przyczyn różnic między
-  przychodem a sprzedażą w JPK_V7 (ADR-102).
+  przychodem a sprzedażą w JPK_V7 (ADR-102); kopie schematów załączników do zeznań PIT
+  Ministerstwa Finansów (`Schemas/PIT`, ADR-103).
   Kod napisano od nowa; tekst licencji dołączamy zgodnie z jej warunkami.

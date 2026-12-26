@@ -19,6 +19,11 @@ public static class IncomeTaxSetup
 {
     private static int Month(DateOnly date) => date.Year * 100 + date.Month;
 
+    // Spis otwierający rok podatkowy: na początek roku albo na dzień rozpoczęcia działalności czy przejścia z ryczałtu.
+    public static KpirInventorySummary? Opening(int year, KpirInventorySummary[] inventories) => KpirInventoryRules.Opening(year, inventories)
+        ?? inventories.Where(x => x.Date.Year == year && x.Reason is KpirInventoryReasons.BusinessStart or KpirInventoryReasons.LumpSumLoss)
+            .OrderBy(x => x.Date).ThenBy(x => x.Id).LastOrDefault(x => x.Date.Year == year);
+
     public static (string? Problem, IncomeTaxInput? Input) Build(TaxRuleBook book, IncomeTaxSource source)
     {
         var year = source.Year;
@@ -101,9 +106,7 @@ public static class IncomeTaxSetup
             else if (item.Reason is KpirInventoryReasons.Liquidation or KpirInventoryReasons.PartnerChange or KpirInventoryReasons.ShareChange)
                 problems.Add(new(Month(item.Date), $"Spis z natury z {item.Date:dd.MM.yyyy} ({KpirInventoryReasons.Label(item.Reason)}) nie wchodzi do zaliczki; program włącza spisy miesięczne i zarządzone przez urząd.", false));
         }
-        var opening = KpirInventoryRules.Opening(year, source.Inventories)
-            ?? source.Inventories.Where(x => x.Date.Year == year && x.Reason is KpirInventoryReasons.BusinessStart or KpirInventoryReasons.LumpSumLoss)
-                .OrderBy(x => x.Date).ThenBy(x => x.Id).LastOrDefault(x => x.Date.Year == year);
+        var opening = Opening(year, source.Inventories);
         if (opening is not null && KpirInventoryRules.UnpricedText(opening) is { } unpriced) problems.Add(new(first, unpriced, false));
 
         return (null, new IncomeTaxInput(year, form, modes[0]!, first, last, ledger, [.. contributions], source.Adjustments, source.Payments,

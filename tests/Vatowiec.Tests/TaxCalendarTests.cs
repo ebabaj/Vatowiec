@@ -114,6 +114,21 @@ public sealed class TaxCalendarTests
         Assert.Equal(new DateOnly(2026, 10, 26), One(items, TaxDeadlineKinds.EuSummary, 202609).Date); // 25 października 2026 — niedziela
     }
 
+    // ADR-103: zeznanie wspólnika rozpoznaje NIP; po wysłaniu zostaje wpłata, o której program nie wie.
+    [Fact]
+    public void FiledReturn_IsMatchedByTaxId_AndLeavesPayment()
+    {
+        TaxCalendarOwner Known(int id, string taxId) => Owner with { ContactId = id, Terms = [new(202601, 1, 2, null, null)], Payer = new(taxId, "x", null) };
+        TaxDeadline Of(int contact, params TaxCalendarFile[] files) => Assert.Single(Year(Source() with { Owners = [Known(5, "1111111111"), Known(6, "1234563218")], Files = files }, 2027),
+            x => x.Kind == TaxDeadlineKinds.ReturnScale && x.Period == 202612 && x.ContactId == contact);
+        TaxCalendarFile File(bool sent, decimal? due) => new(TaxReturnForms.Scale, 202612, sent, due, TaxId: "1111111111");
+        Assert.Equal((TaxDeadlineStates.Open, 500m), (Of(5, File(true, 500)).State, Of(5, File(true, 500)).Amount));
+        Assert.Contains("Zostaje wpłata", Of(5, File(true, 500)).Note);
+        Assert.Equal(TaxDeadlineStates.Done, Of(5, File(true, null)).State);
+        Assert.Contains("nie ma informacji o wysłaniu", Of(5, File(false, null)).Note);
+        Assert.Equal((TaxDeadlineStates.Open, (decimal?)null), (Of(6, File(true, null)).State, Of(6, File(true, null)).Amount));
+    }
+
     [Fact]
     public void TwoOwners_HaveOwnDeadlinesAndForms_AndContributionsOfBoth()
     {

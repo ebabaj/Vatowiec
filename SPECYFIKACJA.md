@@ -693,16 +693,18 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | PIT-009 | Kalendarz terminów podatkowych firmy z przesunięciem na dzień roboczy, stanem z danych programu i zapisem do pliku ICS — wdrożony: [ADR-100](docs/adr/ADR-100-kalendarz-terminow-podatkowych.md), [instrukcja](docs/terminy-podatkowe.md) | P1 |
 | PIT-010 | Numer mikrorachunku podatkowego, tytuł przelewu i kod QR wpłaty zaliczek, ryczałtu i VAT — wdrożone: [ADR-101](docs/adr/ADR-101-mikrorachunek-i-kod-qr.md) | P1 |
 | PIT-011 | Kontrola zgodności przychodu z księgi albo ewidencji przychodów ze sprzedażą w ewidencji VAT, z przyczyną każdej różnicy — wdrożona: [ADR-102](docs/adr/ADR-102-kontrola-ksiega-a-vat.md), [instrukcja](docs/ksiega-a-vat.md) | P1 |
-| PIT-008 | Obsługa stosownych rocznych formularzy PIT (np. PIT-36/PIT-36L) przez odrębne, wersjonowane adaptery | P1* |
+| PIT-008 | Obsługa stosownych rocznych formularzy PIT (np. PIT-36/PIT-36L) przez odrębne, wersjonowane adaptery — wdrożona dla 2026 r.: [ADR-103](docs/adr/ADR-103-zeznania-roczne.md), [instrukcja](docs/zeznania-roczne.md) | P1* |
 
 `PIT-006` (stan 2026-12-14, ADR-082 §8): spisy z natury z pozycjami, wyceną i arkuszem do podpisu są wdrożone; remanent
 początkowy i końcowy roku jest pokazywany przy księdze. Różnice remanentowe w dochodzie — z zaliczkami (ADR-084).
 
 `PIT-003`, `PIT-004` (stan 2026-12-19, [ADR-084](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md)): zaliczki na skali i podatku
 liniowym — miesięczne, kwartalne i uproszczone — osobno dla każdego wspólnika, od 2026 r.; wydruk i korekty za niezapłacone faktury.
-`PIT-005`: składki z datą zapłaty, właścicielem i sposobem ujęcia. Zeznania roczne poza zakresem (`PIT-008`).
+`PIT-005`: składki z datą zapłaty, właścicielem i sposobem ujęcia. Zeznania roczne: `PIT-008`.
 
-`PIT-008`: dokładny zakres danych i formularzy zależy od typu podatnika, rozliczenia wspólnego, dochodów spoza działalności i załączników; wymagane osobne uzgodnienie minimalnego zestawu dla 1.0. Bez tego nie ogłaszamy pełnej obsługi deklaracji rocznych.
+`PIT-008` (stan 2026-12-26, [ADR-103](docs/adr/ADR-103-zeznania-roczne.md)): PIT-36 (32), PIT-36L (21) i PIT-28 (28) z załącznikami PIT/B, PIT/O, PIT-28/B
+i ORD-ZU. Zakres danych zależy od typu podatnika, rozliczenia wspólnego i dochodów spoza działalności: te kwoty wpisuje użytkownik, a pozostałych załączników
+program nie wytwarza. Pełnej obsługi deklaracji rocznych nie ogłaszamy.
 
 ### 6.4. Ryczałt od przychodów ewidencjonowanych
 
@@ -717,7 +719,7 @@ liniowym — miesięczne, kwartalne i uproszczone — osobno dla każdego wspól
 
 `RYC-001`–`RYC-004`, `RYC-006` (stan 2026-12-19, [ADR-085](docs/adr/ADR-085-ryczalt-od-przychodow-ewidencjonowanych.md)): ewidencja przychodów
 z kilkoma stawkami w jednym dokumencie i ryczałt miesięczny albo kwartalny, osobno dla każdego wspólnika, od 2018 r.; także
-najem prywatny właściciela. `RYC-005`: zestawienie roczne na ekranie i wydruku; plik PIT-28 — później.
+najem prywatny właściciela. `RYC-005`: zestawienie roczne na ekranie i wydruku, plik PIT-28 za 2026 r. — [ADR-103](docs/adr/ADR-103-zeznania-roczne.md).
 
 **Reguły podatku dochodowego (stan 2026-12-19, [ADR-086](docs/adr/ADR-086-konfigurowalne-reguly-podatku-dochodowego.md), [instrukcja](docs/reguly-podatkowe.md)):** stawki, progi, odliczenia
 i terminy ryczałtu, skali i podatku liniowego są w zestawach reguł z formułami. Administrator instalacji zmienia je sam, bez nowej wersji programu.

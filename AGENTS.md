@@ -543,7 +543,7 @@ przepisów, wzorów MF i API KSeF na GitHub Actions, (2) kalendarz terminów z z
 faktur”); wysyłka jest **domyślnie wyłączona w każdej firmie** i włącza się ją w parametrach firmy. W tym zakresie agent sam robi commit i push po każdym punkcie, bez wydania. Właściciel ma certyfikat
 KSeF i sprawdzi nim pobieranie na produkcji. Kod przejęty z eLiczydła wymaga wpisu w `licenses/THIRD-PARTY-NOTICES.md`.
 **Czujka ([ADR-098](docs/adr/ADR-098-czujka-przepisow-i-wzorow.md)):** `tools/watch` w poniedziałki i czwartki sprawdza Dziennik Ustaw, wzory MF i API KSeF i zakłada zgłoszenia z etykietą `czujka`; nowy wzór, akt albo
-operację KSeF używaną przez program dopisz do `sources.json`, a po obejrzeniu zmian zapisz stan (`--save`). Nocna naprawa zgłoszeń pomija etykietę `czujka`. Stron gov.pl GitHub nie otworzy — 7 źródeł sprawdza tylko bieg na komputerze w Polsce (ADR §4).
+operację KSeF używaną przez program dopisz do `sources.json`, a po obejrzeniu zmian zapisz stan (`--save`). Nocna naprawa zgłoszeń pomija etykietę `czujka`. Stron gov.pl GitHub nie otworzy — 10 źródeł sprawdza tylko bieg na komputerze w Polsce (ADR §4).
 **Certyfikat KSeF ([ADR-099](docs/adr/ADR-099-certyfikat-i-wysylka-ksef.md)):** do KSeF loguje wyłącznie `KsefLogin` (Operations): zapisany certyfikat ma pierwszeństwo przed tokenem, a nieważny daje
 błąd, nigdy ciche przejście na token. Plik certyfikatu sprawdza `KsefCertificateFile`, podpisuje `KsefAuthDocument`; hasła pliku nie zapisuj, klucza prywatnego API nie odczyta po zapisie.
 **Wysyłka faktur do KSeF (ADR-099 §4, instrukcja [docs/ksef-wysylka.md](docs/ksef-wysylka.md)):** włącza ją w firmie dopiero `KsefConfiguration.SendingEnabled`, zleca wyłącznie użytkownik; osobnego prawa nie ma. Zlecenia
@@ -562,6 +562,11 @@ zastępuje go tylko w firmie jednej osoby fizycznej — wspólnika program nie z
 
 **Księga a VAT ([ADR-102](docs/adr/ADR-102-kontrola-ksiega-a-vat.md)):** przyczyny różnic między przychodem a sprzedażą w ewidencji VAT ma wyłącznie `LedgerVatComparison` (Core.Application), dane czyta
 `LedgerVatService`. „Wyjaśnione” wolno napisać tylko wtedy, gdy przyczyna zgadza się co do kwoty; wszystko inne zostaje „do sprawdzenia”. Nowy sposób ujęcia sprzedaży w VAT albo w przychodach (np. nowa procedura) dopisz tam.
+
+**Zeznania roczne ([ADR-103](docs/adr/ADR-103-zeznania-roczne.md), instrukcja [docs/zeznania-roczne.md](docs/zeznania-roczne.md)):** PIT-28, PIT-36 i PIT-36L za 2026 r. liczy wyłącznie `TaxReturnCalculator`
+(Core.Application), dane składa `TaxReturnReader`, plik buduje i czyta `TaxReturnWriter`, zapisuje `TaxReturnService`. Pozycje i ograniczenia podaje schemat MF (`TaxReturnSchema`) — nie przepisuj ich do kodu. Zapisuje się
+tylko wpisy użytkownika (`tax.TaxReturnEntries`); nieznana kwota jest brakiem, nigdy zerem, a wstrzymane zaliczki wstrzymują plik. Nowy rok to nowe wzory: dopisz je w `TaxReturnSchema`, `TaxReturnForms` i czujce. Numer PESEL —
+tylko z prawem (`TaxReturnSchema.IsPesel`), w historii zawsze zasłonięty. Formularze wysyłane na stronie MF, a nie przez bramkę JPK, wymienia wyłącznie `EDeclarationForms`.
 
 **Poprawki interfejsu (2026-12-05):** właściciel podyktował zmiany w
 [docs/ui-poprawki-2026-12.md](docs/ui-poprawki-2026-12.md) (tytuł, menu, pulpit, tabele) i

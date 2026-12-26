@@ -19,6 +19,8 @@
     <EmbeddedResource Include="Schemas/JPKPD/*.xsd" LogicalName="Vatowiec.Schemas.JPKPD.%(Filename)%(Extension)" />
     <!-- ADR-096: oficjalne schematy VAT-UE(5) i VAT-UEK(5); schematy typów wspólne z JPKPD. -->
     <EmbeddedResource Include="Schemas/VATUE/*.xsd" LogicalName="Vatowiec.Schemas.VATUE.%(Filename)%(Extension)" />
+    <!-- ADR-103: oficjalne schematy PIT-28(28), PIT-36(32) i PIT-36L(21) z załącznikami; StrukturyDanych_v12 wspólne z JPKV7. -->
+    <EmbeddedResource Include="Schemas/PIT/*.xsd" LogicalName="Vatowiec.Schemas.PIT.%(Filename)%(Extension)" />
     <!-- ADR-076: schemat InitUpload, dane autoryzujące SIG-2008 i certyfikaty klucza publicznego bramki JPK MF. -->
     <EmbeddedResource Include="Schemas/JPKGW/*.xsd;Schemas/JPKGW/*.cer" LogicalName="Vatowiec.Schemas.JPKGW.%(Filename)%(Extension)" />
   </ItemGroup>

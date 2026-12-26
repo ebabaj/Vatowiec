@@ -192,6 +192,17 @@ public static class TableCatalog
         new("Change", "Zmiana", "Text", 0, true, Width: 110, Hint: "Wiersz dodany, usunięty albo zmieniony w stosunku do złożonego pliku."),
         new("Text", "Wiersz", "Text", 1, true, CanHide: false, Width: 900)]);
 
+    // ADR-103: RAPORTY → Zeznania roczne: pozycje zeznania (lista w pamięci).
+    public static readonly TableDefinition TaxReturn = new("TaxReturn", "ViewDocuments", [
+        new("Position", "Poz.", "Text", 0, true, Width: 75, Hint: "Numer pozycji na urzędowym formularzu."),
+        new("Part", "Część", "Text", 1, true, Width: 210),
+        new("Name", "Nazwa pozycji", "Text", 2, true, CanHide: false, Width: 360),
+        new("Value", "Wartość", "Text", 3, true, CanHide: false, Width: 170, Hint: "Kwotę z programu możesz zastąpić własną. Pozycje wyliczone zmieniają się same."),
+        new("Source", "Skąd", "Text", 4, true, Width: 110, Hint: "Z programu — z księgi, zaliczek i kartoteki; propozycja — do sprawdzenia; wyliczone — wynika z innych pozycji; wpisane — podane przez użytkownika."),
+        new("ProgramValue", "Według programu", "Text", 5, true, Width: 150, Hint: "Wartość z programu, gdy wpisano inną."),
+        new("Note", "Uwaga", "Text", 6, true, Width: 420),
+        new("Key", "Oznaczenie w pliku", "Text", 7, false, Width: 200)]);
+
     // ADR-096: RAPORTY → VAT-UE: pozycje kontrahentów i dokumenty zaznaczonej pozycji (listy w pamięci).
     public static readonly TableDefinition EuSummary = new("EuSummary", "ViewDocuments", [
         new("Part", "Część", "Text", 0, true, CanHide: false, Width: 170, Hint: "Część formularza VAT-UE: dostawy, nabycia albo usługi."),
@@ -1013,6 +1024,7 @@ public static class TableCatalog
         "JpkLedgerRemarks" => JpkLedgerRemarks,
         "JpkLedgerChanges" => JpkLedgerChanges,
         "EuSummary" => EuSummary,
+        "TaxReturn" => TaxReturn,
         "TaxCalendar" => TaxCalendar,
         "LedgerVat" => LedgerVat,
         "EuSummaryDocuments" => EuSummaryDocuments,

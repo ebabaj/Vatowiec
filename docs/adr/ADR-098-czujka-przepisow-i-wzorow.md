@@ -41,8 +41,8 @@ Katalogu Centralnego Repozytorium Wzorów nie da się czytać skryptem, więc no
 PIT i VAT-UE nie wykryje — stąd przypomnienie. Nie czyta komunikatów i objaśnień MF.
 
 Strony `www.gov.pl` i `crd.gov.pl` nie odpowiadają serwerom GitHuba (dwa biegi 2026-12-26).
-Bieg na GitHubie pomija te 7 źródeł i wypisuje, czego nie sprawdził. To samo polecenie
-uruchomione na komputerze w Polsce sprawdza wszystkie 29:
+Bieg na GitHubie pomija te 10 źródeł i wypisuje, czego nie sprawdził. To samo polecenie
+uruchomione na komputerze w Polsce sprawdza wszystkie 32:
 `python tools/watch/watch_sources.py --issues`.
 
 Testy: `python -m unittest discover -s tools/watch` (odpowiedzi fikcyjne, bez sieci).

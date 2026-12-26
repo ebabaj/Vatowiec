@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.TaxReturnView" x:DataType="vm:MainViewModel">
+  <!-- ADR-103, ADR-092: RAPORTY → „Zeznania roczne” — pozycje PIT-28, PIT-36 albo PIT-36L, pod nimi opis zaznaczonej pozycji albo uwagi, operacje w kolumnie po prawej. -->
+  <desktop:WorkScreen DataContext="{Binding TaxReturn}" x:DataType="vm:TaxReturnViewModel" Title="Zeznania roczne" AutomationProperties.AutomationId="TaxReturnScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxReturnOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <StackPanel Spacing="2">
+        <WrapPanel>
+          <TextBlock Text="Rok" VerticalAlignment="Center" Margin="0,0,6,4"/>
+          <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding Year, Mode=TwoWay}" Width="90" Margin="0,0,12,4" AutomationProperties.AutomationId="TaxReturnYear" AutomationProperties.Name="Rok"/>
+          <TextBlock Text="Podatnik" VerticalAlignment="Center" Margin="0,0,6,4" IsVisible="{Binding HasManyOwners}"/>
+          <ComboBox ItemsSource="{Binding OwnerChoices}" SelectedItem="{Binding Owner, Mode=TwoWay}" Width="240" Margin="0,0,12,4" IsVisible="{Binding HasManyOwners}"
+                    ToolTip.Tip="Właściciele z karty własnej firmy (Kontakty → Właściciel). Każdy wspólnik składa własne zeznanie."
+                    AutomationProperties.AutomationId="TaxReturnOwner" AutomationProperties.Name="Podatnik"/>
+          <TextBlock Text="Zeznanie" VerticalAlignment="Center" Margin="0,0,6,4"/>
+          <ComboBox ItemsSource="{x:Static vm:TaxReturnViewModel.FormChoices}" SelectedItem="{Binding Form, Mode=TwoWay}" Width="240" Margin="0,0,12,4"
+                    ToolTip.Tip="Program wybiera zeznanie według formy opodatkowania z Ustawień firmy." AutomationProperties.AutomationId="TaxReturnForm" AutomationProperties.Name="Zeznanie"/>
+          <CheckBox Content="Korekta" IsChecked="{Binding IsCorrection, Mode=TwoWay}" IsEnabled="{Binding CanChooseCorrection}" Margin="0,0,12,4"
+                    ToolTip.Tip="Gdy złożone zeznanie jest w tabeli deklaracji, program sam przygotowuje korektę. Zaznacz, jeżeli pierwsze zeznanie złożono poza programem." AutomationProperties.AutomationId="TaxReturnCorrection"/>
+          <CheckBox Content="Pokaż wszystkie pozycje" IsChecked="{Binding ShowsAll, Mode=TwoWay}" Margin="0,0,12,4"
+                    ToolTip.Tip="Bez tego widać pozycje wypełnione i te, które trzeba uzupełnić." AutomationProperties.AutomationId="TaxReturnShowAll"/>
+        </WrapPanel>
+        <SelectableTextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="TaxReturnHeader"
+                             ToolTip.Tip="Zeznanie składa się od 15 lutego do 30 kwietnia następnego roku."/>
+        <CheckBox IsChecked="{Binding InstructionsAccepted, Mode=TwoWay}" IsVisible="{Binding NeedsInstructions}" AutomationProperties.AutomationId="TaxReturnInstructions"
+                  AutomationProperties.Name="Znam pouczenie">
+          <TextBlock TextWrapping="Wrap" Text="Znam pouczenie: za podanie nieprawdy lub zatajenie prawdy i przez to narażenie podatku na uszczuplenie grozi odpowiedzialność przewidziana w Kodeksie karnym skarbowym. Podatek z zeznania niewpłacony w terminie urząd może ściągnąć na jego podstawie."/>
+        </CheckBox>
+      </StackPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding FooterText}" TextWrapping="Wrap" IsVisible="{Binding FooterText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             AutomationProperties.AutomationId="TaxReturnFooter"/>
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding ResultText}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding ResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             AutomationProperties.AutomationId="TaxReturnResult"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxReturnDetailsShare, Mode=TwoWay}">
+      <desktop:ConfigurableTable Name="TaxReturnTable" TableId="TaxReturn"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxReturnColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxReturnTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxReturnSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxReturnFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="TaxReturnColumns" SettingsLabel="Konfiguracja kolumn zeznania rocznego">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" AutomationProperties.AutomationId="TaxReturnRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:TaxReturnTableRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxReturnColumns}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxReturn.CellStates}"
+                                  CellLock="{x:Static vm:TaxReturnViewModel.CellLock}" CellMissing="{x:Static vm:TaxReturnViewModel.CellMissing}" CellEditor="{x:Static vm:TaxReturnViewModel.CellEditor}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxReturn.EditableColumns, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <Border Grid.Row="2" Classes="surfaceCard" AutomationProperties.AutomationId="TaxReturnDetails">
+        <DockPanel>
+          <TabStrip DockPanel.Dock="Top" Margin="8,4" ItemsSource="{Binding TabChoices}" SelectedItem="{Binding Tab, Mode=TwoWay}" AutomationProperties.AutomationId="TaxReturnTabs">
+            <TabStrip.Styles>
+              <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>
+            </TabStrip.Styles>
+          </TabStrip>
+          <Panel>
+            <ScrollViewer IsVisible="{Binding ShowsPosition}">
+              <StackPanel Spacing="4" Margin="12,4" AutomationProperties.AutomationId="TaxReturnPosition">
+                <SelectableTextBlock Text="{Binding PositionTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <SelectableTextBlock Text="{Binding PositionValue}" TextWrapping="Wrap" IsVisible="{Binding PositionValue, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <SelectableTextBlock Text="{Binding PositionNote}" TextWrapping="Wrap" IsVisible="{Binding PositionNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <SelectableTextBlock Text="{Binding PositionHint}" Classes="cardHint" TextWrapping="Wrap" IsVisible="{Binding PositionHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer IsVisible="{Binding ShowsRemarks}" AutomationProperties.AutomationId="TaxReturnRemarks">
+              <StackPanel Spacing="4" Margin="12,4">
+                <TextBlock Text="Brak uwag." Classes="cardHint" IsVisible="{Binding HasNoRemarks}"/>
+                <TextBlock Text="Dlaczego plik jeszcze nie powstanie" Classes="cardSection" IsVisible="{Binding HasErrors}"/>
+                <ItemsControl ItemsSource="{Binding Errors}">
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" Classes="cardError" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Do sprawdzenia" Classes="cardSection" IsVisible="{Binding HasWarnings}"/>
+                <ItemsControl ItemsSource="{Binding Warnings}">
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" Foreground="{x:Static vm:MessageTones.WarningBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </desktop:ListDetailsGrid>
+  </desktop:WorkScreen>
+</UserControl>

@@ -323,6 +323,10 @@ public interface IVatowiecApiClient : IDisposable
     Task<EuSummaryPreviewResponse> EuSummaryPreview(Guid companyId, EuSummaryRequest value) => throw new NotSupportedException();
     Task<EuSummaryGenerateResponse> GenerateEuSummary(Guid companyId, EuSummaryRequest value) => throw new NotSupportedException();
     Task DecideEuSummary(Guid companyId, EuSummaryDecisionRequest value) => throw new NotSupportedException();
+    // ADR-103: zeznania roczne PIT-28, PIT-36 i PIT-36L.
+    Task<TaxReturnResponse> TaxReturnPreview(Guid companyId, TaxReturnRequest value) => throw new NotSupportedException();
+    Task<TaxReturnGenerateResponse> GenerateTaxReturn(Guid companyId, TaxReturnRequest value) => throw new NotSupportedException();
+    Task SaveTaxReturnField(Guid companyId, TaxReturnFieldRequest value) => throw new NotSupportedException();
     // ADR-102: zgodność przychodu z ewidencją VAT.
     Task<LedgerVatResponse> LedgerVat(Guid companyId, int period) => throw new NotSupportedException();
     Task<DocumentMonthCount[]> LedgerVatMonths(Guid companyId, int from, int to) => throw new NotSupportedException();
@@ -699,6 +703,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<string> JpkLedgerPrint(Guid companyId, JpkLedgerRequest value) => PostText(JpkLedgerPath(companyId) + "/print", value);
     public Task<EuSummaryPreviewResponse> EuSummaryPreview(Guid companyId, EuSummaryRequest value) => Post<EuSummaryPreviewResponse>($"api/v1/companies/{companyId}/eu-summary/preview", value);
     public Task<EuSummaryGenerateResponse> GenerateEuSummary(Guid companyId, EuSummaryRequest value) => Post<EuSummaryGenerateResponse>($"api/v1/companies/{companyId}/eu-summary", value);
+    public Task<TaxReturnResponse> TaxReturnPreview(Guid companyId, TaxReturnRequest value) => Post<TaxReturnResponse>($"api/v1/companies/{companyId}/tax-returns/preview", value);
+    public Task<TaxReturnGenerateResponse> GenerateTaxReturn(Guid companyId, TaxReturnRequest value) => Post<TaxReturnGenerateResponse>($"api/v1/companies/{companyId}/tax-returns", value);
     public Task<LedgerVatResponse> LedgerVat(Guid companyId, int period) => Get<LedgerVatResponse>($"api/v1/companies/{companyId}/ledger-vat/{period}");
     public Task<DocumentMonthCount[]> LedgerVatMonths(Guid companyId, int from, int to) => Get<DocumentMonthCount[]>($"api/v1/companies/{companyId}/ledger-vat/{from}/months?to={to}");
     public Task<TaxCalendarResponse> TaxCalendar(Guid companyId, DateOnly from, DateOnly to) =>
@@ -711,10 +717,13 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         using var response = await http.SendAsync(request);
         await EnsureSuccess(response, false, request.RequestUri);
     }
-    public async Task DecideEuSummary(Guid companyId, EuSummaryDecisionRequest value)
+    public Task SaveTaxReturnField(Guid companyId, TaxReturnFieldRequest value) => PostOnly($"api/v1/companies/{companyId}/tax-returns/fields", value);
+    public Task DecideEuSummary(Guid companyId, EuSummaryDecisionRequest value) => PostOnly($"api/v1/companies/{companyId}/eu-summary/decisions", value);
+    // Zapis bez treści odpowiedzi (204).
+    private async Task PostOnly<T>(string path, T value)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/companies/{companyId}/eu-summary/decisions") { Content = JsonContent.Create(value) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(value) };
         request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
         using var response = await http.SendAsync(request);
         await EnsureSuccess(response, false, request.RequestUri);

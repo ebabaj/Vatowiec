@@ -29,14 +29,15 @@ public sealed class TaxCalendarService(CompanyDbContext db, SystemDbContext syst
         var years = await db.LumpSumYears.AsNoTracking().Select(x => new { x.ContactId, x.Year, x.Mode }).ToListAsync(ct);
         var changed = await new JpkVatFileService(db, files, clock, definitions).ChangedSinceSent(TablePeriods.Of(from.AddMonths(-2)), last, ct);
         var declarations = await db.Declarations.AsNoTracking().Where(x => x.Period >= first && x.Period <= last && !x.IsOnDemand)
-            .Select(x => new { x.Id, x.FormCode, Period = x.Period!.Value, x.Status, x.TaxDue }).ToListAsync(ct);
+            .Select(x => new { x.Id, x.FormCode, Period = x.Period!.Value, x.Status, x.TaxDue, x.TaxId }).ToListAsync(ct);
         // Wysłany plik ma pierwszeństwo przed nowszym, ale tylko wytworzonym.
-        var newest = declarations.GroupBy(x => (x.FormCode, x.Period)).Select(g =>
+        var newest = declarations.GroupBy(x => (x.FormCode, x.Period, Taxpayer: TaxReturnForms.IsKnown(x.FormCode) ? x.TaxId : null)).Select(g =>
         {
             var sent = g.Where(x => JpkVatFileService.Submitted.Contains(x.Status)).OrderByDescending(x => x.Id).ToArray();
             var row = sent.FirstOrDefault() ?? g.Where(x => x.Status == DeclarationStatus.Created).OrderByDescending(x => x.Id).FirstOrDefault();
             // Korekta samej ewidencji nie ma kwoty; obowiązuje kwota wcześniejszego pliku z deklaracją.
-            return row is null ? null : new TaxCalendarFile(g.Key.FormCode, g.Key.Period, sent.Length > 0, row.TaxDue ?? sent.FirstOrDefault(x => x.TaxDue is not null)?.TaxDue, changed.Contains(g.Key.Period));
+            return row is null ? null : new TaxCalendarFile(g.Key.FormCode, g.Key.Period, sent.Length > 0,
+                row.TaxDue ?? (g.Key.Taxpayer is null ? sent.FirstOrDefault(x => x.TaxDue is not null)?.TaxDue : null), changed.Contains(g.Key.Period), g.Key.Taxpayer);
         }).OfType<TaxCalendarFile>().ToArray();
         var eu = await db.VatRegisterEntries.AsNoTracking().Where(x => x.Period >= first && x.Period <= last && x.Register == VatRegisterKind.Sale && x.ExportToJpk
                 && (db.VatRegisterAmounts.Any(a => a.EntryId == x.Id && EuFields.Contains(a.Field)) || db.VatRegisterMarkers.Any(m => m.EntryId == x.Id && EuMarkers.Contains(m.Code))))

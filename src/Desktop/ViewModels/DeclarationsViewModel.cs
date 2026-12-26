@@ -50,15 +50,16 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
 
     // ADR-088/089: wszystkie pliki oprócz JPK_V7 mają okres „od–do”, JPK_V7 — miesiąc.
     // ADR-096: VAT-UE i VAT-UEK wysyła się poza programem, przez inną bramkę niż JPK.
-    public bool IsEuSummary => EuSummaryForms.IsKnown(Item.FormCode);
+    // ADR-103: tak samo zeznania roczne.
+    public bool IsEDeclaration => EDeclarationForms.IsKnown(Item.FormCode);
     public bool IsLedger => Item.FormCode is not ("JPK_V7M" or "JPK_V7K");
-    public string? PeriodText => Item is { PeriodFrom: { } from, PeriodTo: { } to } && IsLedger
+    public string? PeriodText => TaxReturnForms.IsKnown(Item.FormCode) && Item.Period is { } annual ? $"{annual / 100}" : Item is { PeriodFrom: { } from, PeriodTo: { } to } && IsLedger
         ? from is { Month: 1, Day: 1 } && to is { Month: 12, Day: 31 } ? $"{to.Year}" : $"{from:dd.MM}–{to:dd.MM.yyyy}"
         : Item.Period is { } p ? VatRegisterText.Period(p) : null;
 
     // ADR-074: kod i opis z bramki JPK; bez kodu — informacja, że program sprawdzi sam.
     public string? Gateway => Item.GatewayStatusCode is { } code ? $"{code} — {Item.GatewayStatusText}"
-        : Item.ReferenceNumber is not null && Item.UpoFileName is null && !IsEuSummary ? "czeka na sprawdzenie" : null;
+        : Item.ReferenceNumber is not null && Item.UpoFileName is null && !IsEDeclaration ? "czeka na sprawdzenie" : null;
 
     public string? Upo => (Item.UpoFileName, Item.UpoPdfFileName) switch
     {
@@ -118,8 +119,8 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     public bool CanOpenFile => selected?.Item.FileName is not null || selected?.Item.FileAvailable == true;
     public bool CanOpenUpo => selected?.Item.UpoPdfFileName is not null || selected?.Item.UpoFileName is not null;
     // ADR-076: wysyłka do bramki MF — deklaracja z plikiem w bazie plików; prawo i blokady sprawdza serwer (panel je pokazuje).
-    public bool CanPay => selected is { IsLedger: false, IsEuSummary: false, Item: { Period: not null, TaxDue: > 0 } };
-    public bool CanOpenSubmission => selected is { IsEuSummary: false, Item.FileAvailable: true };
+    public bool CanPay => selected is { IsLedger: false, IsEDeclaration: false, Item: { Period: not null, TaxDue: > 0 } };
+    public bool CanOpenSubmission => selected is { IsEDeclaration: false, Item.FileAvailable: true };
     public DeclarationSubmissionViewModel? Submission => submission;
     public bool HasSubmission => submission is not null;
     public string Folder => ReportFolders.For(companyName, selected?.Item.FormCode);
@@ -337,7 +338,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     // Plik spoza katalogu raportów trafia do Raporty\JPK (bez nadpisywania innego pliku o tej samej nazwie).
     private async Task<string> Place(string fileName, byte[] content, string? sourcePath)
     {
-        var form = IsEuSummaryFile(content) ? EuSummaryForms.Summary : null;
+        var form = EDeclarationForm(content);
         var folder = ReportFolders.EnsureFor(companyName, form);
         if (sourcePath is not null && DeclarationFileNames.IsXmlPath(sourcePath) && InFolder(sourcePath, form)) return Path.GetFullPath(sourcePath);
         return await GeneratedJpk.SaveBeside(Path.Combine(folder, DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "deklaracja")), content);
@@ -354,15 +355,19 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
             ? DeclarationFileNames.Safe(name, extension, baseName + "_UPO") : baseName + "_UPO" + extension);
     }
 
-    // Informacja VAT-UE ma korzeń „Deklaracja”, pliki JPK — „JPK”. Treść sprawdza serwer; tu chodzi tylko o katalog.
-    private static bool IsEuSummaryFile(byte[] content)
+    // Informacja VAT-UE i zeznanie roczne mają korzeń „Deklaracja”, pliki JPK — „JPK”. Treść sprawdza serwer; tu chodzi tylko o katalog.
+    private static string? EDeclarationForm(byte[] content)
     {
         try
         {
             using var reader = System.Xml.XmlReader.Create(new MemoryStream(content), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
-            return reader.MoveToContent() == System.Xml.XmlNodeType.Element && reader.LocalName == "Deklaracja";
+            if (reader.MoveToContent() != System.Xml.XmlNodeType.Element || reader.LocalName != "Deklaracja") return null;
+            while (reader.Read())
+                if (reader is { NodeType: System.Xml.XmlNodeType.Element, LocalName: "KodFormularza" })
+                    return reader.GetAttribute("kodSystemowy")?.StartsWith("PIT", StringComparison.Ordinal) == true ? TaxReturnForms.Scale : EuSummaryForms.Summary;
+            return EuSummaryForms.Summary;
         }
-        catch (System.Xml.XmlException) { return false; }
+        catch (System.Xml.XmlException) { return null; }
     }
 
     private string FolderOf(DeclarationResponse item) => ReportFolders.For(companyName, item.FormCode);

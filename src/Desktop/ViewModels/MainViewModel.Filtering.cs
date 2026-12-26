@@ -49,6 +49,7 @@ public sealed partial class MainViewModel
         TaxCalendarViewModel.TableId => TaxCalendarColumns,
         LedgerVatViewModel.TableId => LedgerVatColumns,
         EuSummaryViewModel.TableId => EuSummaryColumns,
+        TaxReturnViewModel.TableId => TaxReturnColumns,
         EuSummaryViewModel.DocumentsTableId => EuSummaryDocumentColumns,
         VatRegistersViewModel.PendingTableId => VatPendingColumns,
         VatRegistersViewModel.BadDebtTableId => VatBadDebtColumns,
@@ -82,6 +83,7 @@ public sealed partial class MainViewModel
         LedgerVatViewModel.TableId => ledgerVat?.Arrange() ?? Task.CompletedTask,
         TaxCalendarViewModel.TableId => taxCalendar?.Arrange() ?? Task.CompletedTask,
         EuSummaryViewModel.TableId => euSummary?.Arrange() ?? Task.CompletedTask,
+        TaxReturnViewModel.TableId => taxReturn?.Arrange() ?? Task.CompletedTask,
         EuSummaryViewModel.DocumentsTableId => euSummary?.ArrangeDocuments() ?? Task.CompletedTask,
         VatRegistersViewModel.PendingTableId => vatRegisters?.ArrangePending() ?? Task.CompletedTask,
         VatRegistersViewModel.BadDebtTableId => vatRegisters?.ArrangeBadDebts() ?? Task.CompletedTask,
@@ -109,7 +111,7 @@ public sealed partial class MainViewModel
             nameof(DetailFilters), nameof(CardHistorySort), nameof(CardHistoryFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters), nameof(DocumentLineSort), nameof(DocumentLineFilters), nameof(DocumentSummarySort), nameof(DocumentSummaryFilters), nameof(VatSupplierSort), nameof(VatSupplierFilters), nameof(IncomeTaxSort), nameof(IncomeTaxFilters),
             nameof(RevenueSort), nameof(RevenueFilters), nameof(RevenuePendingSort), nameof(RevenuePendingFilters), nameof(LumpSumSort), nameof(LumpSumFilters), nameof(TaxRuleSort), nameof(TaxRuleFilters), nameof(AssetSort), nameof(AssetFilters), nameof(JpkLedgerSort), nameof(JpkLedgerFilters),
             nameof(LegacyImportSort), nameof(LegacyImportFilters), nameof(JpkDefinitionSort), nameof(JpkDefinitionFilters),
-            nameof(LedgerVatSort), nameof(LedgerVatFilters), nameof(TaxCalendarSort), nameof(TaxCalendarFilters), nameof(EuSummarySort), nameof(EuSummaryFilters), nameof(EuSummaryDocumentSort), nameof(EuSummaryDocumentFilters) })
+            nameof(LedgerVatSort), nameof(LedgerVatFilters), nameof(TaxCalendarSort), nameof(TaxCalendarFilters), nameof(TaxReturnSort), nameof(TaxReturnFilters), nameof(EuSummarySort), nameof(EuSummaryFilters), nameof(EuSummaryDocumentSort), nameof(EuSummaryDocumentFilters) })
             Changed(name);
     }
 
@@ -177,6 +179,7 @@ public sealed partial class MainViewModel
             _ when lumpSum != null && tableId == lumpSum.TableId => lumpSum.ColumnValues(columnId, search, others),
             LedgerVatViewModel.TableId when ledgerVat != null => ledgerVat.ColumnValues(columnId, search, others),
             TaxCalendarViewModel.TableId when taxCalendar != null => taxCalendar.ColumnValues(columnId, search, others),
+            TaxReturnViewModel.TableId when taxReturn != null => taxReturn.ColumnValues(columnId, search, others),
             EuSummaryViewModel.TableId when euSummary != null => euSummary.ColumnValues(columnId, search, others),
             EuSummaryViewModel.DocumentsTableId when euSummary != null => euSummary.DocumentColumnValues(columnId, search, others),
             VatRegistersViewModel.PendingTableId when vatRegisters != null => vatRegisters.PendingColumnValues(columnId, search, others),

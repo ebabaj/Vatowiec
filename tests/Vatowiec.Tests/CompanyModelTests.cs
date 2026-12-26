@@ -48,7 +48,7 @@ public sealed class CompanyModelTests
                 typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreditLimit), typeof(ContractorName), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration), typeof(DeadlineMark), typeof(Declaration), typeof(DeclarationDefinition), typeof(DeclarationEntry), typeof(DeclarationSubmission), typeof(DeclarationSubmissionPart),
                 typeof(Document), typeof(DocumentBankAccount), typeof(DocumentChange), typeof(DocumentDescription), typeof(DocumentDescriptionKind), typeof(DocumentExchangeRate), typeof(DocumentKind), typeof(DocumentLine), typeof(DocumentParty), typeof(DocumentPartyRole), typeof(DocumentPayment), typeof(DocumentRelation), typeof(DocumentRelationKind), typeof(DocumentSettlement), typeof(DocumentVatSummary), typeof(EuSummaryDecisionRow),
                 typeof(ExchangeRateKind), typeof(ExternalVerification),
-                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(FileStore), typeof(GtuCode), typeof(IdempotentOperation), typeof(IncomeTaxCalculation), typeof(IncomeTaxPayment), typeof(KpirEntry), typeof(KpirInventory), typeof(KpirInventoryItem), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(KsefSubmission), typeof(LegacyContractorDecision), typeof(LegacyDocumentDecision), typeof(LegacyImportBatch), typeof(LegacyMapping), typeof(LegacyRecordLink), typeof(LegacyVatSettlement), typeof(LegalForm), typeof(LumpSumAdjustment), typeof(LumpSumCalculation), typeof(LumpSumPayment), typeof(LumpSumYear), typeof(NumberingCounter), typeof(NumberingSeries), typeof(OwnFieldValue), typeof(PaymentMethod), typeof(PrivateRentRevenue), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(RevenueEntry), typeof(RevenueEntryAmount), typeof(SocialContribution), typeof(TaxAdjustment), typeof(TaxLoss), typeof(TaxLossDeduction), typeof(TaxOwnValue), typeof(TaxSimplifiedBase), typeof(TaxYearSetting), typeof(VatCategory), typeof(VatDeductionProportion), typeof(VatFaMapping), typeof(VatRate),
+                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(FileStore), typeof(GtuCode), typeof(IdempotentOperation), typeof(IncomeTaxCalculation), typeof(IncomeTaxPayment), typeof(KpirEntry), typeof(KpirInventory), typeof(KpirInventoryItem), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(KsefSubmission), typeof(LegacyContractorDecision), typeof(LegacyDocumentDecision), typeof(LegacyImportBatch), typeof(LegacyMapping), typeof(LegacyRecordLink), typeof(LegacyVatSettlement), typeof(LegalForm), typeof(LumpSumAdjustment), typeof(LumpSumCalculation), typeof(LumpSumPayment), typeof(LumpSumYear), typeof(NumberingCounter), typeof(NumberingSeries), typeof(OwnFieldValue), typeof(PaymentMethod), typeof(PrivateRentRevenue), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(RevenueEntry), typeof(RevenueEntryAmount), typeof(SocialContribution), typeof(TaxAdjustment), typeof(TaxLoss), typeof(TaxLossDeduction), typeof(TaxOwnValue), typeof(TaxReturnEntry), typeof(TaxSimplifiedBase), typeof(TaxYearSetting), typeof(VatCategory), typeof(VatDeductionProportion), typeof(VatFaMapping), typeof(VatRate),
                 typeof(VatRegister), typeof(VatRegisterAmount), typeof(VatRegisterCoverage), typeof(VatRegisterEntry), typeof(VatRegisterEntryBase), typeof(VatRegisterEntryLine), typeof(VatRegisterEntryMarginSource), typeof(VatRegisterImport), typeof(VatRegisterImportContractor), typeof(VatRegisterMarker) },
             company.Model.GetEntityTypes().Select(x => x.ClrType).OrderBy(x => x.Name));
         var contractor = company.Model.FindEntityType(typeof(Contractor))!;
@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(34, system.Database.GetMigrations().Count());
         Assert.EndsWith("_ArchiveManifestSha", system.Database.GetMigrations().Last());
-        Assert.Equal(59, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_OwnerTaxIdAdr101", company.Database.GetMigrations().Last());
+        Assert.Equal(60, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_TaxReturnsAdr103", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
@@ -165,6 +165,9 @@ public sealed class CompanyModelTests
         // ADR-081: same nowe tabele (forma opodatkowania, zamknięte okresy, składki) — bez zmian istniejących.
         var periodsSql = Script("_TaxYearClosedPeriodsAdr081");
         Assert.Contains("CREATE TABLE [core].[ClosedPeriods]", periodsSql); Assert.DoesNotContain("DROP ", periodsSql); Assert.DoesNotContain("ALTER TABLE", periodsSql);
+        // ADR-103: wpisy w zeznaniach — sama nowa tabela.
+        var returnsSql = Script("_TaxReturnsAdr103");
+        Assert.Contains("CREATE TABLE [tax].[ReturnEntries]", returnsSql); Assert.DoesNotContain("DROP ", returnsSql); Assert.DoesNotContain("ALTER TABLE", returnsSql);
         // ADR-082: księga — sama nowa tabela wpisów.
         var kpirSql = Script("_KpirEntriesAdr082");
         Assert.Contains("CREATE TABLE [doc].[KpirEntries]", kpirSql); Assert.DoesNotContain("DROP ", kpirSql); Assert.DoesNotContain("ALTER TABLE", kpirSql);

@@ -64,7 +64,7 @@ public sealed class SideMenuUiTests
         // Wszystkie pozycje dawnego menu górnego są w menu po lewej; otwarty ekran jest wyróżniony.
         string[] ids = [.. menu.Groups.OfType<SideMenuGroup>().SelectMany(x => x.Entries.OfType<Button>()).Select(x => AutomationProperties.GetAutomationId(x)!)];
         Assert.Equal(["MenuContractors", "MenuProducts", "MenuDocuments", "MenuKsef", "MenuVatRegisters", "MenuKpir", "MenuRevenue", "MenuAssets", "MenuIncomeTax", "MenuLumpSum", "MenuSocialContributions",
-            "MenuDeclarations", "MenuJpkV7", "MenuEuSummary", "MenuJpkLedger", "MenuReportsFolder", "MenuVatImport", "MenuFakturaXl", "MenuLegacyImport", "MenuLegacyContractors", "MenuLegacyProducts", "MenuCurrencies", "MenuRates", "MenuDocumentDictionaries",
+            "MenuTaxCalendar", "MenuDeclarations", "MenuJpkV7", "MenuLedgerVat", "MenuEuSummary", "MenuTaxReturns", "MenuJpkLedger", "MenuReportsFolder", "MenuVatImport", "MenuFakturaXl", "MenuLegacyImport", "MenuLegacyContractors", "MenuLegacyProducts", "MenuCurrencies", "MenuRates", "MenuDocumentDictionaries",
             "CompanySettings", "CompanyBackups", "ChangeCompany", "MenuReportBug", "MenuAbout", "MenuLicenses", "OwnPassword", "ForgetLoginSignedIn", "InstallationSettings", "LogoutWorkspace"], ids);
         Assert.True(menu.IsPinned); Assert.Equal(WorkScreenMetrics.MenuWidth, menu.Bounds.Width);
         Assert.Contains("current", Part<Button>("MenuDocuments").Classes);
@@ -94,7 +94,7 @@ public sealed class SideMenuUiTests
         var width = table.Bounds.Width;
         await TableUi.Click(Part<Avalonia.Controls.Primitives.ToggleButton>("MenuPin"));
         Assert.False(model.IsMenuPinned);
-        await TableUi.Click(rows);
+        await TableUi.Click(rows.ContainerFromIndex(1)!.GetVisualDescendants().OfType<TextBlock>().First(x => x.Text == "Dane fikcyjne")); // obok wysuniętego menu, w widocznej części tabeli
         await Until(() => !menu.IsOpen && menu.Bounds.Width == WorkScreenMetrics.MenuRailWidth);
         await Task.Delay(100);
         Assert.True(table.Bounds.Width > width + 150);

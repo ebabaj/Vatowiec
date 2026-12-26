@@ -203,6 +203,24 @@
   "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/VATUE/VAT-UE_5.xsd`."
  },
  {
+  "kind": "file_hash",
+  "name": "wzór PIT-28_28",
+  "url": "http://crd.gov.pl/wzor/2026/09/14/14369/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/PIT/PIT-28_28.xsd`."
+ },
+ {
+  "kind": "file_hash",
+  "name": "wzór PIT-36_32",
+  "url": "http://crd.gov.pl/wzor/2026/10/13/14405/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/PIT/PIT-36_32.xsd`."
+ },
+ {
+  "kind": "file_hash",
+  "name": "wzór PIT-36L_21",
+  "url": "http://crd.gov.pl/wzor/2026/09/17/14379/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/PIT/PIT-36L_21.xsd`."
+ },
+ {
   "kind": "yearly",
   "name": "wzory na nowy rok",
   "what": "Centralnego Repozytorium Wzorów nie da się czytać skryptem.",
