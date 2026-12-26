@@ -128,6 +128,8 @@ public sealed class ReadmeScreensUiTests
             await documents.WriteCell(row, column, value ?? text, value is null ? null : new CellChoice(value, text!)); await Settle(model);
         }
         string Choice(string column, string label) => documents.CellEditor(documents.Rows.Single(x => x.Id == id), new(column, "", "Text", 0))!.Choices!.First(x => x.Label.StartsWith(label, StringComparison.Ordinal)).Value!;
+        // Nowy wiersz jest sprzedażą (§11.23) — zakup zaczyna się od zmiany rodzaju.
+        await Type(DocumentFields.Kind, "FZ", Choice(DocumentFields.Kind, "FZ"));
         await Type(DocumentFields.Number, "D/12/1239"); await Type(DocumentFields.IssueDate, "2026-12-21");
         await Type(DocumentFields.Counterparty, "Hurtownia Drewna Fikcja sp. z o.o.", seller.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await Type(DocumentFields.NetTotal, "3300"); await Type(DocumentFields.VatRate, "23%", Choice(DocumentFields.VatRate, "23%"));

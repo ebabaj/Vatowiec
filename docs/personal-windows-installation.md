@@ -66,7 +66,7 @@ wymaganą poprawkę .NET 10 oraz adresy i skróty instalatorów Microsoftu przyp
 `tools/release/Get-InstallerDependencies.ps1`, [ADR-091 §7](adr/ADR-091-instalacja-na-jednym-komputerze.md)).
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/release/build-personal-release.ps1 -Version 0.2.5-preview
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/release/build-personal-release.ps1 -Version 0.2.6-preview
 ```
 
 Wynik: `artifacts/personal-releases/<wersja>/` — instalator, `SHA256SUMS.txt`, `payload-manifest.json`. Wydanie buduj

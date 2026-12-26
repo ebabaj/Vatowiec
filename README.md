@@ -17,11 +17,14 @@ Działa na Twoim komputerze z Windows, a dane zostają u Ciebie.</p>
 
 ## Co potrafi
 
-- **Dokumenty i KSeF.** Pobiera faktury sprzedaży i zakupu z KSeF i z FakturaXL. Kategorię i rejestr VAT wybierasz wprost w tabeli,
+- **Dokumenty i KSeF.** Pobiera faktury sprzedaży i zakupu z KSeF i z FakturaXL, a po włączeniu wysyła Twoje faktury do KSeF. Kategorię i rejestr VAT wybierasz wprost w tabeli,
   także dla wielu faktur naraz, a program od razu wpisuje je do ewidencji.
 - **VAT i JPK.** Rejestry VAT, korekty, marża, ulga na złe długi, plik JPK_V7M lub JPK_V7K, wysyłka do Ministerstwa Finansów i odbiór UPO.
   Informacja VAT-UE i jej korekta z ewidencji VAT.
 - **Podatek dochodowy.** Księga przychodów i rozchodów, ryczałt, najem prywatny, zaliczki według skali i liniowe, także dla wspólników spółki cywilnej.
+  Zeznania PIT-28, PIT-36 i PIT-36L za 2026 rok.
+- **Terminy i przelewy.** Kalendarz terminów podatkowych, numer mikrorachunku i kod QR przelewu do urzędu.
+- **Waluty.** Kurs NBP dobierany do dokumentu, osobno do VAT i do podatku dochodowego.
 - **Środki trwałe.** Karty, amortyzacja i wyposażenie.
 - **Kontrahenci.** Sprawdzanie w wykazie podatników VAT, VIES i GUS, numery rachunków, historia nazw i adresów.
 - **Wiele firm.** Każda ma osobną bazę i własne kopie zapasowe. Kilka firm możesz otworzyć obok siebie, każdą w osobnym oknie.
@@ -56,7 +59,7 @@ Najbardziej pomoże nam:
 1. **Instalacja** — czy program zainstalował się bez kłopotów, zwłaszcza na nowym komputerze.
 2. **Jeden miesiąc równolegle** — wpisz albo pobierz dokumenty miesiąca i porównaj VAT, księgę i zaliczkę ze swoim obecnym programem.
 3. **Dane ze starego VATowca** — przenieś firmę według [instrukcji](docs/import-ze-starego-vatowca.md) i sprawdź sumy. Stary program zostaje bez zmian.
-4. **Faktury z KSeF** — pobierz je własnym tokenem i dodaj do dokumentów.
+4. **Faktury z KSeF** — pobierz je własnym tokenem albo certyfikatem i dodaj do dokumentów.
 5. **Wygoda** — co było niejasne, gdzie trzeba było szukać, czego brakuje.
 
 **Jak zgłosić uwagę:** w programie wybierz **POMOC → Zgłoś błąd**. Nie potrzebujesz konta na GitHubie, a całą treść zobaczysz przed wysłaniem.
@@ -65,8 +68,8 @@ Możesz też napisać w [Issues](https://github.com/ebabaj/Vatowiec/issues).
 
 ## Czego jeszcze nie ma
 
-- wystawiania faktur i wysyłania ich do KSeF — program je tylko pobiera,
-- gotowych zeznań rocznych (dla PIT-28 jest zestawienie roczne),
+- wysyłki zeznań rocznych wprost z programu — plik wysyłasz na stronie ministerstwa,
+- zeznań z IP Box, dochodami z zagranicy i odsetkami od kredytu,
 - rocznej korekty proporcji VAT i korekt po zmianie przeznaczenia,
 - wysyłki VAT-UE wprost z programu — plik wysyłasz na stronie ministerstwa,
 - podpisu kartą wprost w programie — plik podpisujesz na gov.pl albo w programie dostawcy podpisu,
@@ -75,7 +78,7 @@ Możesz też napisać w [Issues](https://github.com/ebabaj/Vatowiec/issues).
 
 ## Twoje dane
 
-Program działa na Twoim komputerze i nie potrzebuje konta w chmurze. Łączy się z internetem, gdy pobiera faktury, kursy NBP i komunikaty o przerwach w KSeF,
+Program działa na Twoim komputerze i nie potrzebuje konta w chmurze. Łączy się z internetem, gdy pobiera lub wysyła faktury, pobiera kursy NBP i komunikaty o przerwach w KSeF,
 gdy sprawdza kontrahentów, gdy wysyła i odbiera deklaracje oraz gdy sam wyślesz zgłoszenie błędu. Kopie zapasowe zrobisz w programie. Przenoś je też na inny dysk.
 
 ## Więcej
