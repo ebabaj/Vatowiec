@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.LedgerVatView" x:DataType="vm:MainViewModel">
+  <!-- ADR-102, ADR-092: RAPORTY → „Księga a VAT” — różnice miesiąca z przyczynami, pod nimi dokument zaznaczonego wiersza, miesiące na dole. -->
+  <desktop:WorkScreen DataContext="{Binding LedgerVat}" x:DataType="vm:LedgerVatViewModel" Title="Księga a VAT" AutomationProperties.AutomationId="LedgerVatScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).LedgerVatOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <StackPanel Spacing="4">
+        <SelectableTextBlock Text="{Binding Summary}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="LedgerVatSummary"
+                             ToolTip.Tip="Przychód — księga przychodów i rozchodów albo ewidencja przychodów. Sprzedaż — kwoty netto z ewidencji VAT, które trafiają do JPK_V7."/>
+        <CheckBox Content="Pokaż także zgodne" IsChecked="{Binding ShowsConsistent, Mode=TwoWay}" HorizontalAlignment="Left" AutomationProperties.AutomationId="LedgerVatShowConsistent"/>
+      </StackPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Strip>
+      <desktop:MonthTabs DataContext="{Binding Period}" AutomationPrefix="LedgerVat" SingleMonth="True" CountLabel="do sprawdzenia"
+                         Counts="{Binding $parent[desktop:WorkScreen].((vm:LedgerVatViewModel)DataContext).MonthCounts}"/>
+    </desktop:WorkScreen.Strip>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <SelectableTextBlock Text="{Binding Reason}" TextWrapping="Wrap" IsVisible="{Binding Reason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="LedgerVatReason"/>
+        <SelectableTextBlock Text="{Binding Verdict}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{x:Static vm:MessageTones.WarningBrush}" IsVisible="{Binding HasToCheck}" AutomationProperties.AutomationId="LedgerVatToCheck"/>
+        <SelectableTextBlock Text="{Binding Verdict}" TextWrapping="Wrap" IsVisible="{Binding !HasToCheck}" AutomationProperties.AutomationId="LedgerVatVerdict"/>
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding PurchasesText}" TextWrapping="Wrap" IsVisible="{Binding PurchasesText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        <ItemsControl ItemsSource="{Binding Remarks}" IsVisible="{Binding HasRemarks}" AutomationProperties.AutomationId="LedgerVatRemarks">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).LedgerVatDetailsShare, Mode=TwoWay}">
+      <desktop:ConfigurableTable Name="LedgerVatTable" TableId="LedgerVat"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LedgerVatColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).LedgerVatTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).LedgerVatSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).LedgerVatFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="LedgerVatColumns" SettingsLabel="Konfiguracja kolumn kontroli księgi i VAT">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="LedgerVatRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:LedgerVatTableRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LedgerVatColumns}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <desktop:DocumentDetailsView Grid.Row="2" Name="LedgerVatDetails" DataContext="{Binding Linked.Details}"/>
+    </desktop:ListDetailsGrid>
+  </desktop:WorkScreen>
+</UserControl>

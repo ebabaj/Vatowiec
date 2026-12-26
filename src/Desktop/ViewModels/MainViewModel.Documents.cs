@@ -101,7 +101,7 @@ public sealed partial class MainViewModel
     {
         if (busy || documents is null) return;
         var screen = documents;
-        void Close() { screen.Close(); if (!ReturnToVatRegisters() && !ReturnToKsef() && !ReturnToKpir() && !ReturnToRevenue() && !ReturnToEuSummary() && !ReturnToLegacyImport()) ReturnToAssets(); }
+        void Close() { screen.Close(); if (!ReturnToVatRegisters() && !ReturnToKsef() && !ReturnToKpir() && !ReturnToRevenue() && !ReturnToEuSummary() && !ReturnToLedgerVat() && !ReturnToLegacyImport()) ReturnToAssets(); }
         if (screen.IsDirty) RequestDiscard(Close); else Close();
     }
 
@@ -121,7 +121,7 @@ public sealed partial class MainViewModel
     }
 
     // ADR-092 krok 6: szczegóły dokumentu pod listą ekranu, którego wiersz tylko wskazuje dokument.
-    private LinkedDocumentViewModel? LinkedDocument => ksef?.Linked ?? vatRegisters?.Linked ?? kpir?.Linked ?? revenue?.Linked;
+    private LinkedDocumentViewModel? LinkedDocument => ksef?.Linked ?? vatRegisters?.Linked ?? kpir?.Linked ?? revenue?.Linked ?? ledgerVat?.Linked;
     public DocumentDetailsViewModel? ActiveDetails => documents is { IsEditing: false } d ? d.Details : LinkedDocument?.Details;
     public bool CanUndoLinked => LinkedDocument?.CanUndo == true;
     public Task UndoLinked() => LinkedDocument?.Undo() ?? Task.CompletedTask;
@@ -147,7 +147,7 @@ public sealed partial class MainViewModel
     private bool HasDocumentChanges => LinkedDocument?.HasPending == true || documents?.IsDirty == true || documents?.HasPendingCells == true || documents?.HasDetailsDraft == true || documentDictionaries?.IsDirty == true || documentDictionaries?.HasPendingCells == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0 || socialContributions?.CellStates.Count > 0 || kpir?.CellStates.Count > 0 || kpir?.InventoryChanged == true ||
         revenue?.CellStates.Count > 0 || revenue?.HasDraft == true || lumpSum?.CellStates.Count > 0 || euSummary?.CellStates.Count > 0 || assets?.IsDirty == true;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); LinkedDocument?.Stop(); if (documents != keptDocuments) documents?.StopCellWrites(); documents = null; documentDictionaries?.StopCellWrites(); documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; parkedKsef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; euSummary = null; parkedEuSummary = null; CloseTaxCalendar(); jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); LinkedDocument?.Stop(); if (documents != keptDocuments) documents?.StopCellWrites(); documents = null; documentDictionaries?.StopCellWrites(); documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; parkedKsef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; euSummary = null; parkedEuSummary = null; ledgerVat = null; parkedLedgerVat = null; CloseTaxCalendar(); jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
@@ -199,7 +199,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }, gap: true),
         DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
             hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu. " + DocumentsViewModel.RemovalRules : null),
-        CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKsef ? "Wróć do faktur z KSeF (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : IsDocumentFromEuSummary ? "Wróć do VAT-UE (Esc)" : "Zamknij dokument (Esc)")
+        CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKsef ? "Wróć do faktur z KSeF (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : IsDocumentFromEuSummary ? "Wróć do VAT-UE (Esc)" : IsDocumentFromLedgerVat ? "Wróć do kontroli (Esc)" : "Zamknij dokument (Esc)")
     ] : [
         DocumentOperation("Nowy (Ctrl+N)", "NewDocument", () => Fire(d.AddRow), () => d.CanAddRow,
             hint: "Dodaje wiersz na górze tabeli z fakturą sprzedaży (FS); zakup — zmień rodzaj na FZ. Przy sprzedaży wpisujesz kontrahenta, nazwę i kwotę, resztę uzupełnia program. Przy zakupie podajesz też numer i datę z faktury oraz wybierasz rejestr VAT i kategorię."),

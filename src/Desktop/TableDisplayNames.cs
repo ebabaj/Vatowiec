@@ -15,6 +15,7 @@ public static class TableDisplayNames
         "Users" => "Użytkownicy",
         "VatImports" => "Importy JPK",
         "Declarations" => "Deklaracje",
+        "LedgerVat" => "Księga a VAT",
         "TaxCalendar" => "Terminy podatkowe",
         "EuSummary" => "Informacja podsumowująca VAT-UE",
         "EuSummaryDocuments" => "VAT-UE — dokumenty kontrahenta",

@@ -414,6 +414,7 @@
     <desktop:AssetsView Name="AssetsScreen" IsVisible="{Binding IsAssetsScreen}"/>
     <desktop:JpkVatFileView x:Name="JpkVatScreen" IsVisible="{Binding IsJpkVatScreen}"/>
     <desktop:JpkLedgerView x:Name="JpkLedgerScreen" IsVisible="{Binding IsJpkLedgerScreen}"/>
+    <desktop:LedgerVatView x:Name="LedgerVatScreen" IsVisible="{Binding IsLedgerVatScreen}"/>
     <desktop:EuSummaryView x:Name="EuSummaryScreen" IsVisible="{Binding IsEuSummaryScreen}"/>
     <desktop:TaxCalendarView x:Name="TaxCalendarScreen" IsVisible="{Binding IsTaxCalendarScreen}"/>
     <desktop:LegacyImportView x:Name="LegacyImportScreen" IsVisible="{Binding IsLegacyImportScreen}"/>
@@ -1242,6 +1243,7 @@
         <Button Content="Terminy podatkowe" Click="TaxCalendarClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuTaxCalendar" desktop:SideMenu.Screen="TaxCalendar" desktop:SideMenu.Icon="Calendar"/>
         <Button Content="Deklaracje" Click="DeclarationsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDeclarations" desktop:SideMenu.Screen="Declarations" desktop:SideMenu.Icon="Send"/>
         <Button Content="Plik JPK__VAT" Click="JpkVatClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkV7" desktop:SideMenu.Screen="JpkVat" desktop:SideMenu.Icon="Document"/>
+        <Button Content="Księga a VAT" Click="LedgerVatClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuLedgerVat" desktop:SideMenu.Screen="LedgerVat" desktop:SideMenu.Icon="Swap"/>
         <Button Content="VAT-UE" Click="EuSummaryClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuEuSummary" desktop:SideMenu.Screen="EuSummary" desktop:SideMenu.Icon="Globe"/>
         <Button Content="Pliki JPK: księga, ryczałt, środki trwałe" Click="JpkLedgerClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkLedger" desktop:SideMenu.Screen="JpkLedger" desktop:SideMenu.Icon="Documents"/>
         <Separator/>

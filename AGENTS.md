@@ -560,6 +560,9 @@ Nowy obowiązek z terminem (deklaracja, plik) dopisz tam razem z przejściem w `
 Cyfry kontrolne rachunku wskazuje wspólny `IBankAccountValidator`, a NIP sprawdza `PolishNip`. Rachunek podatku dochodowego wynika z NIP właściciela w kontakcie „Właściciel” (`ContractorContacts.TaxId`); NIP firmy
 zastępuje go tylko w firmie jednej osoby fizycznej — wspólnika program nie zgaduje. Kodu QR bez znanej kwoty nie ma. Nowa wpłata do urzędu dostaje symbol w `TaxPayments` i termin w `TaxCalendar`, bez własnego panelu.
 
+**Księga a VAT ([ADR-102](docs/adr/ADR-102-kontrola-ksiega-a-vat.md)):** przyczyny różnic między przychodem a sprzedażą w ewidencji VAT ma wyłącznie `LedgerVatComparison` (Core.Application), dane czyta
+`LedgerVatService`. „Wyjaśnione” wolno napisać tylko wtedy, gdy przyczyna zgadza się co do kwoty; wszystko inne zostaje „do sprawdzenia”. Nowy sposób ujęcia sprzedaży w VAT albo w przychodach (np. nowa procedura) dopisz tam.
+
 **Poprawki interfejsu (2026-12-05):** właściciel podyktował zmiany w
 [docs/ui-poprawki-2026-12.md](docs/ui-poprawki-2026-12.md) (tytuł, menu, pulpit, tabele) i
 [docs/ui-kontrahenci-2026-12.md](docs/ui-kontrahenci-2026-12.md) (osobny etap) i zlecił wdrożenie

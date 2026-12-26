@@ -214,6 +214,17 @@ public static class TableCatalog
         new("Reason", "Powód niewykazania", "Text", 4, true, Width: 300, Hint: "Wpisany powód wyłącza dokument z informacji, wyczyszczony — przywraca go."),
         new("Problem", "Uwaga", "Text", 5, true, Width: 420)]);
 
+    // ADR-102: RAPORTY → Księga a VAT (lista w pamięci).
+    public static readonly TableDefinition LedgerVat = new("LedgerVat", "ViewDocuments", [
+        new("Number", "Numer", "Text", 0, true, CanHide: false, Width: 160),
+        new("IssueDate", "Data wystawienia", "Date", 1, true, Format: "dd.MM.yyyy", Width: 130),
+        new("Counterparty", "Kontrahent", "Text", 2, true, Width: 200),
+        new("Ledger", "Przychód", "Decimal", 3, true, Format: "N2", Width: 120, Hint: "Kwota wpisana w tym miesiącu w księdze przychodów i rozchodów albo w ewidencji przychodów."),
+        new("Vat", "Sprzedaż w VAT", "Decimal", 4, true, Format: "N2", Width: 130, Hint: "Kwota netto dokumentu w ewidencji VAT sprzedaży tego miesiąca, w wierszach do JPK_V7."),
+        new("Difference", "Różnica", "Decimal", 5, true, Format: "N2", Width: 110, Hint: "Przychód bez sprzedaży w VAT."),
+        new("State", "Stan", "Text", 6, true, Width: 130, Hint: "„Wyjaśnione” — program zna przyczynę i zgadza się ona co do kwoty. „Do sprawdzenia” — trzeba zajrzeć do dokumentu."),
+        new("Reason", "Przyczyna", "Text", 7, true, Width: 560)]);
+
     // ADR-100: RAPORTY → Terminy podatkowe (lista w pamięci).
     public static readonly TableDefinition TaxCalendar = new("TaxCalendar", "ViewDocuments", [
         new("Date", "Termin", "Date", 0, true, CanHide: false, Format: "dd.MM.yyyy", Width: 110, Hint: "Ostatni dzień terminu. Sobota, niedziela i święto przesuwają termin na najbliższy dzień roboczy."),
@@ -1003,6 +1014,7 @@ public static class TableCatalog
         "JpkLedgerChanges" => JpkLedgerChanges,
         "EuSummary" => EuSummary,
         "TaxCalendar" => TaxCalendar,
+        "LedgerVat" => LedgerVat,
         "EuSummaryDocuments" => EuSummaryDocuments,
         "LegacyFindings" => LegacyFindings,
         "LegacyYears" => LegacyYears,

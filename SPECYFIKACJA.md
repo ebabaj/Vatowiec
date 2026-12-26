@@ -692,6 +692,7 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | PIT-007 | Obliczenia okresowe i roczne, księga, podsumowania, zestawienie różnic i korekt | P1 |
 | PIT-009 | Kalendarz terminów podatkowych firmy z przesunięciem na dzień roboczy, stanem z danych programu i zapisem do pliku ICS — wdrożony: [ADR-100](docs/adr/ADR-100-kalendarz-terminow-podatkowych.md), [instrukcja](docs/terminy-podatkowe.md) | P1 |
 | PIT-010 | Numer mikrorachunku podatkowego, tytuł przelewu i kod QR wpłaty zaliczek, ryczałtu i VAT — wdrożone: [ADR-101](docs/adr/ADR-101-mikrorachunek-i-kod-qr.md) | P1 |
+| PIT-011 | Kontrola zgodności przychodu z księgi albo ewidencji przychodów ze sprzedażą w ewidencji VAT, z przyczyną każdej różnicy — wdrożona: [ADR-102](docs/adr/ADR-102-kontrola-ksiega-a-vat.md), [instrukcja](docs/ksiega-a-vat.md) | P1 |
 | PIT-008 | Obsługa stosownych rocznych formularzy PIT (np. PIT-36/PIT-36L) przez odrębne, wersjonowane adaptery | P1* |
 
 `PIT-006` (stan 2026-12-14, ADR-082 §8): spisy z natury z pozycjami, wyceną i arkuszem do podpisu są wdrożone; remanent

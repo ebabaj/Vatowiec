@@ -323,6 +323,9 @@ public interface IVatowiecApiClient : IDisposable
     Task<EuSummaryPreviewResponse> EuSummaryPreview(Guid companyId, EuSummaryRequest value) => throw new NotSupportedException();
     Task<EuSummaryGenerateResponse> GenerateEuSummary(Guid companyId, EuSummaryRequest value) => throw new NotSupportedException();
     Task DecideEuSummary(Guid companyId, EuSummaryDecisionRequest value) => throw new NotSupportedException();
+    // ADR-102: zgodność przychodu z ewidencją VAT.
+    Task<LedgerVatResponse> LedgerVat(Guid companyId, int period) => throw new NotSupportedException();
+    Task<DocumentMonthCount[]> LedgerVatMonths(Guid companyId, int from, int to) => throw new NotSupportedException();
     // ADR-100: kalendarz terminów podatkowych.
     Task<TaxCalendarResponse> TaxCalendar(Guid companyId, DateOnly from, DateOnly to) => throw new NotSupportedException();
     Task MarkTaxDeadline(Guid companyId, TaxDeadlineMarkRequest value) => throw new NotSupportedException();
@@ -696,6 +699,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<string> JpkLedgerPrint(Guid companyId, JpkLedgerRequest value) => PostText(JpkLedgerPath(companyId) + "/print", value);
     public Task<EuSummaryPreviewResponse> EuSummaryPreview(Guid companyId, EuSummaryRequest value) => Post<EuSummaryPreviewResponse>($"api/v1/companies/{companyId}/eu-summary/preview", value);
     public Task<EuSummaryGenerateResponse> GenerateEuSummary(Guid companyId, EuSummaryRequest value) => Post<EuSummaryGenerateResponse>($"api/v1/companies/{companyId}/eu-summary", value);
+    public Task<LedgerVatResponse> LedgerVat(Guid companyId, int period) => Get<LedgerVatResponse>($"api/v1/companies/{companyId}/ledger-vat/{period}");
+    public Task<DocumentMonthCount[]> LedgerVatMonths(Guid companyId, int from, int to) => Get<DocumentMonthCount[]>($"api/v1/companies/{companyId}/ledger-vat/{from}/months?to={to}");
     public Task<TaxCalendarResponse> TaxCalendar(Guid companyId, DateOnly from, DateOnly to) =>
         Get<TaxCalendarResponse>($"api/v1/companies/{companyId}/tax-calendar?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
     public async Task MarkTaxDeadline(Guid companyId, TaxDeadlineMarkRequest value)

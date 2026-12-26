@@ -87,6 +87,7 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when parkedRevenue != null => ("Revenue", OpenRevenue),
         ActiveScreen.DocumentArea when parkedAssets != null => ("Assets", OpenAssets),
         ActiveScreen.DocumentArea when parkedEuSummary != null => ("EuSummary", OpenEuSummary),
+        ActiveScreen.DocumentArea when parkedLedgerVat != null => ("LedgerVat", OpenLedgerVat),
         ActiveScreen.DocumentArea when documents != null => ("Documents", keptDocuments is { } list ? ReturnToDocuments(list) : documents.Contractor is { Id: { } id, Label: var name } ? () => OpenDocumentsOf(id, name) : OpenDocuments),
         ActiveScreen.DocumentArea when assets != null => ("Assets", OpenAssets),
         ActiveScreen.DocumentArea when ksef != null => ("Ksef", OpenKsef),
@@ -100,6 +101,7 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when jpkVat != null => ("JpkVat", OpenJpkVat),
         ActiveScreen.DocumentArea when jpkLedger != null => ("JpkLedger", ReopenJpkLedger),
         ActiveScreen.DocumentArea when euSummary != null => ("EuSummary", OpenEuSummary),
+        ActiveScreen.DocumentArea when ledgerVat != null => ("LedgerVat", OpenLedgerVat),
         ActiveScreen.DocumentArea when taxCalendar != null => ("TaxCalendar", OpenTaxCalendar),
         ActiveScreen.DocumentArea when legacyImport != null => (LegacyImportScreenKey, ReopenLegacyImport),
         ActiveScreen.DocumentArea when vatImport != null => ("VatImport", OpenVatImport),
@@ -148,7 +150,7 @@ public sealed partial class MainViewModel
     // ADR-079 §9–§10: liczba wierszy tabeli aktywnego ekranu — na pasku stanu okna (jedno miejsce dla wszystkich ekranów).
     private ICountedTable? CountedScreen => screen switch
     {
-        ActiveScreen.DocumentArea => new object?[] { documents, ksef, vatRegisters, declarations, socialContributions, incomeTax, kpir, lumpSum, revenue, assets, jpkLedger, euSummary, taxCalendar, legacyImport, vatImport, documentDictionaries }.OfType<ICountedTable>().FirstOrDefault(),
+        ActiveScreen.DocumentArea => new object?[] { documents, ksef, vatRegisters, declarations, socialContributions, incomeTax, kpir, lumpSum, revenue, assets, jpkLedger, euSummary, ledgerVat, taxCalendar, legacyImport, vatImport, documentDictionaries }.OfType<ICountedTable>().FirstOrDefault(),
         ActiveScreen.Contractors when IsBrowsingWorkspace => ContractorCount,
         ActiveScreen.Currencies => (object?)currencies as ICountedTable,
         ActiveScreen.Users => (object?)users as ICountedTable,
