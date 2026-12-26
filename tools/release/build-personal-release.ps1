@@ -10,6 +10,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+# Zamiana ścieżek źródeł na /_/ (PathMap) rozróżnia wielkość liter: „d:” i „D:” dałyby różne biblioteki w trzech programach.
+$repo = $repo.Substring(0, 1).ToUpperInvariant() + $repo.Substring(1)
 $releaseRoot = Join-Path $repo 'artifacts\personal-releases'
 $release = [IO.Path]::GetFullPath((Join-Path $releaseRoot $Version))
 $payload = Join-Path $release 'publish'
@@ -102,9 +104,10 @@ try {
             # ADR-091 §7: bez własnej kopii .NET — programy szukają .NET 10 wyłącznie w miejscu zarejestrowanym w systemie
             # (Global), nigdy obok siebie, więc pozostałości starszych wydań w katalogu programu nie zostaną użyte.
             # Tłumaczenia komunikatów bibliotek tylko po polsku (§8): bez kilkunastu katalogów językowych w katalogu programu.
+            # -nodeReuse:false: wcześniejsze procesy MSBuild pamiętają inny zapis ścieżki repozytorium.
             dotnet publish $item[0] -c Release -r win-x64 --self-contained false -p:AppHostDotNetSearch=Global -p:SatelliteResourceLanguages=pl -p:PublishTrimmed=false -p:PublishAot=false -p:PublishSingleFile=false `
                 -p:DebugType=embedded "-p:VatowiecBuildKind=$buildKind" "-p:VatowiecBugReportUrl=$BugReportUrl" "-p:Version=$Version" `
-                "-p:FileVersion=$fileVersion" "-p:AssemblyVersion=$fileVersion" -o $item[1]
+                "-p:FileVersion=$fileVersion" "-p:AssemblyVersion=$fileVersion" -nodeReuse:false -o $item[1]
             if ($LASTEXITCODE -ne 0) { throw "Publish failed: $($item[0])" }
             Get-ChildItem -LiteralPath $item[1] -Recurse -File | Where-Object { $_.Extension -eq '.pdb' -or $_.Name -like 'appsettings*' -or $_.Name -eq 'web.config' } | Remove-Item -Force
             foreach ($required in @(($item[3]+'.exe'),($item[3]+'.runtimeconfig.json'))) {
