@@ -4,6 +4,9 @@
     python tools/watch/watch_sources.py --issues   dodatkowo zakłada zgłoszenia na GitHub (gh)
     python tools/watch/watch_sources.py --save     zapisuje bieżący stan jako znany (po obejrzeniu zmian)
 
+Strony gov.pl nie odpowiadają serwerom GitHuba, więc bieg na GitHubie je pomija i wypisuje, czego nie sprawdził.
+Sprawdza je bieg na komputerze w Polsce (to samo polecenie z --issues).
+
 Każde źródło daje zbiór pozycji (akt, plik wzoru, wersja API, skrót operacji). Pozycja spoza `known.json` to zmiana,
 czyli jedno zgłoszenie. Źródło niedostępne albo w innym układzie daje ostrzeżenie i kod wyjścia 1, nigdy zgłoszenie:
 „nie udało się sprawdzić” to nie to samo co „nic się nie zmieniło”. Czujka niczego w programie nie zmienia.
@@ -30,6 +33,8 @@ HERE = Path(__file__).resolve().parent
 KNOWN = HERE / "known.json"
 SOURCES = HERE / "sources.json"
 LABEL = "czujka"
+# Serwery, które odrzucają połączenia z GitHub Actions (sprawdzone 2026-12-26: dwa biegi, brak odpowiedzi).
+CLOSED_TO_GITHUB = ("www.gov.pl", "crd.gov.pl")
 ELI = "https://api.sejm.gov.pl/eli/acts/"
 # Odnośniki aktu bazowego w ELI, które oznaczają zmianę prawa.
 LAW_LINKS = ("Akty zmieniające", "Inf. o tekście jednolitym", "Akty wykonawcze", "Akty uchylające")
@@ -152,6 +157,12 @@ def yearly(source, get):
 KINDS = {f.__name__: f for f in (law, titles, page, folder, changelog, file_hash, openapi, yearly)}
 
 
+def reachable(sources, on_github):
+    """Dzieli źródła na dostępne z tego miejsca i pominięte."""
+    skipped = [x for x in sources if on_github and urllib.parse.urlsplit(x.get("url", "")).hostname in CLOSED_TO_GITHUB]
+    return [x for x in sources if x not in skipped], skipped
+
+
 def check(sources, known, get=download):
     """Zwraca (zmiany, ostrzeżenia, stan). Zmiana: (źródło, {pozycja: opis})."""
     def read(source):
@@ -216,7 +227,8 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sources = json.loads(SOURCES.read_text(encoding="utf-8"))
     known = json.loads(KNOWN.read_text(encoding="utf-8")) if KNOWN.exists() else {}
-    changes, warnings, state = check(sources, known)
+    available, skipped = reachable(sources, os.environ.get("GITHUB_ACTIONS") == "true")
+    changes, warnings, state = check(available, known)
     if options.issues:
         try:
             for title in report(changes):
@@ -228,7 +240,11 @@ def main():
     for warning in warnings:
         print(f"OSTRZEŻENIE      {warning}")
         print("::warning::" + " ".join(warning.split()))
-    print(f"Źródła: {len(sources)}, zmiany: {len(changes)}, ostrzeżenia: {len(warnings)}.")
+    for source in skipped:
+        print(f"POMINIĘTE        {source['name']} (gov.pl nie odpowiada serwerom GitHuba — sprawdź z komputera w Polsce)")
+    if skipped:
+        print(f"::notice::Nie sprawdzono {len(skipped)} źródeł z gov.pl: " + ", ".join(x["name"] for x in skipped))
+    print(f"Źródła: {len(sources)}, sprawdzone: {len(available) - len(warnings)}, pominięte: {len(skipped)}, zmiany: {len(changes)}, ostrzeżenia: {len(warnings)}.")
     if options.save:
         # Źródło, którego nie udało się odczytać, zachowuje poprzedni stan.
         names = {x["name"] for x in sources}

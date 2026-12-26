@@ -42,6 +42,11 @@ class WatchTests(unittest.TestCase):
         found = w.check([source], {}, replies(wzory=b'<a href="http://crd.test/wzor/123/">JPK</a>'))[0]
         self.assertEqual(["123"], list(found[0][1]))
 
+    def test_github_skips_only_servers_closed_to_it(self):
+        sources = [LAW, {"name": "a", "url": "http://crd.gov.pl/wzor/1/schemat.xsd"}, {"name": "b", "url": "https://api.ksef.mf.gov.pl/openapi.json"}]
+        self.assertEqual((["ustawa", "b"], ["a"]), tuple([x["name"] for x in part] for part in w.reachable(sources, True)))
+        self.assertEqual([], w.reachable(sources, False)[1])
+
     def test_openapi_ignores_descriptions_but_follows_schemas(self):
         def spec(description, field):
             return {"paths": {"/x": {"get": {"description": description, "schema": {"$ref": "#/components/schemas/A"}}}},

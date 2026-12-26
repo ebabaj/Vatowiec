@@ -543,7 +543,7 @@ przepisów, wzorów MF i API KSeF na GitHub Actions, (2) kalendarz terminów z z
 faktur”); wysyłka jest **domyślnie wyłączona w każdej firmie** i włącza się ją w parametrach firmy. W tym zakresie agent sam robi commit i push po każdym punkcie, bez wydania. Właściciel ma certyfikat
 KSeF i sprawdzi nim pobieranie na produkcji. Kod przejęty z eLiczydła wymaga wpisu w `licenses/THIRD-PARTY-NOTICES.md`.
 **Czujka ([ADR-098](docs/adr/ADR-098-czujka-przepisow-i-wzorow.md)):** `tools/watch` w poniedziałki i czwartki sprawdza Dziennik Ustaw, wzory MF i API KSeF i zakłada zgłoszenia z etykietą `czujka`; nowy wzór, akt albo
-operację KSeF używaną przez program dopisz do `sources.json`, a po obejrzeniu zmian zapisz stan (`--save`). Nocna naprawa zgłoszeń pomija etykietę `czujka`.
+operację KSeF używaną przez program dopisz do `sources.json`, a po obejrzeniu zmian zapisz stan (`--save`). Nocna naprawa zgłoszeń pomija etykietę `czujka`. Stron gov.pl GitHub nie otworzy — 7 źródeł sprawdza tylko bieg na komputerze w Polsce (ADR §4).
 **Data i skrót faktury z KSeF (ADR-055 §13):** datę wystawienia faktury w skrzynce podaje sama faktura (`P_1`), nie metadane paczki; zgodność skrótu pliku liczy wyłącznie `KsefSync.HashMatches`.
 
 **Poprawki interfejsu (2026-12-05):** właściciel podyktował zmiany w
