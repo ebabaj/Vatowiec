@@ -424,6 +424,7 @@ Przed uruchomieniem wykonano próbę na prywatnym repozytorium, opublikowano inf
 | 17 | Informacja o prywatności krótka i proporcjonalna. Wymagania prawne oddzielone od dobrych praktyk, bez obowiązkowej konsultacji z prawnikiem |
 | 18 | Repozytorium `Vatowiec.Services` zostaje wyłącznie lokalne: bez repozytorium zdalnego i publikacji kodu, z zachowaną historią Git. Wdrożenie na IQhost wprost z lokalnych commitów |
 | 19 | Zgłoszenie mówi po polsku, gdzie był użytkownik: ekran, zakładka i sposób otwarcia formularza. Sama nazwa techniczna ekranu nie wystarcza |
+| 20 | Zgłoszenie samo zbiera drogę użytkownika do błędu, np. dokument → „Sprzedawca” → karta kontrahenta → „Edytuj” (2026-12-26, §18.3) |
 
 ## 16. Czego projekt nie obejmuje
 
@@ -479,5 +480,15 @@ Usługa jest w osobnym, wyłącznie lokalnym repozytorium `Vatowiec.Services`. O
 - **Miejsce w programie (2026-12-20, uwaga właściciela do pierwszego zgłoszenia):** pola `place` i `openedFrom` w kontrakcie, na początku treści Issue. Nowy ekran dopisuje się
   w `ReportPlaces`, a kompletność sprawdza `BugReportPlaceTests`. Usługa na serwerze musi mieć ten sam kontrakt, inaczej odrzuca zgłoszenia. Od 2026-12-20 ma kontrakt wydania 0.1.4: wzorcowe zgłoszenia dają na serwerze dokładnie oczekiwaną treść.
 - **Niesprawdzone:** zachowanie przy włączonym Bot Fight Mode, druga sieć, Security Events, dzienniki hostingu i pełne wydanie skryptem.
+
+### 18.3. Droga użytkownika do błędu (2026-12-26)
+
+Uwaga właściciela: ze zgłoszenia nie wynikało, co się stało. „Wszedłem z dokumentu, w sprzedawcę — to też nasz mechanizm powinien zbierać w zgłoszeniu automatycznie”.
+
+- `ReportTrail` pamięta 15 ostatnich kroków okna: ekran z zakładką (`ReportPlaces`), naciśnięty przycisk, zmienioną kolumnę tabeli i chwilę, w której program pokazał błąd. Tylko w pamięci.
+- Formularz wpisuje je do istniejącego pola „Kroki prowadzące do błędu”. Użytkownik widzi je w podglądzie i może zmienić. **Kontrakt i usługa zostają bez zmian.**
+- Wyłącznie nazwy z programu. Napis przycisku powiązany z danymi (`Binding`), napis z cyframi i nazwa pola własnego nie trafiają do kroków. Treści komunikatu w krokach nie ma.
+- Treść widocznego błędu albo ostrzeżenia można dołączyć także z menu POMOC, nie tylko dla błędów serwera. Nadal jest domyślnie niezaznaczona (decyzja 10).
+- Skrótów klawiszowych kroki nie pokazują. Widać tylko ich skutek, czyli zmianę ekranu albo komunikat.
 
 Instrukcja dla użytkownika: [docs/zglaszanie-bledow.md](../zglaszanie-bledow.md).

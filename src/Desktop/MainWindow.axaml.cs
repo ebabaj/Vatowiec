@@ -1,4 +1,6 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -23,6 +25,15 @@ public partial class MainWindow : Window, IProgramWindow
     { KsefNoticeStore = new FileKsefNoticeStore() })
     { }
 
+    // ADR-090 §18.3: przycisk trafia do drogi użytkownika, zanim wykona swoją operację. Napis powiązany z danymi (Binding) pomijamy.
+    static MainWindow() => Button.ClickEvent.AddClassHandler<Button>((button, e) =>
+    {
+        if (!ReferenceEquals(e.Source, button) || GetTopLevel(button)?.DataContext is not MainViewModel model || AutomationProperties.GetAutomationId(button) == "ReportShownError") return;
+        var label = button.DataContext is WorkspaceOperation operation && operation.Command == button.Command ? operation.Label
+            : button.Content is string text && BindingOperations.GetBindingExpressionBase(button, ContentProperty) is null ? text : null;
+        if (ReportTrail.Button(label, (button.DataContext as DocumentPartyBox)?.Title) is { } step) model.Trail.Action(step);
+    });
+
     public MainWindow(MainViewModel model)
     {
         this.model = model;
@@ -40,6 +51,7 @@ public partial class MainWindow : Window, IProgramWindow
         // ADR-057 krok 4: zatwierdzona komórka kartoteki — zapis pola w tle.
         AddHandler(TableCells.CellCommittedEvent, (_, e) =>
         {
+            model.Trail.Action(ReportTrail.Cell(e.Column.Id, e.Column.Label));
             if (e.Row is ContractorResponse row) Run(() => model.WriteContractorCell(row, e.Column.Id, e.Text));
             else if (e.Row is DetailTableRow detail) Run(() => model.Card?.WriteDetailCell(detail, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-060
             else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069

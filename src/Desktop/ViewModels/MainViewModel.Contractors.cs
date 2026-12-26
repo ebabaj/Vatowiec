@@ -93,17 +93,19 @@ public sealed partial class MainViewModel
     {
         if (card is not { CanStartContractorEdit: true } preview) return;
         var keep = keepTab || preview.PreviewTabChosen ? preview.Tab : 0;
-        await OpenContractor(false);
+        // Kontrahent z otwartej karty, nie z listy: karta z dokumentu albo z pulpitu pokazuje kontrahenta, którego lista
+        // może nie mieć, a wtedy sama czyści swoje zaznaczenie.
+        await Run(() => OpenContractorCore(false, preview.Editor?.Id));
         if (keep != 0 && card is { IsContractorReadOnly: false } open) await open.EnterTab(keep);
     }
     private Task OpenContractor(bool readOnly) => Run(() => OpenContractorCore(readOnly));
-    private async Task OpenContractorCore(bool readOnly)
+    private async Task OpenContractorCore(bool readOnly, int? contractorId = null)
     {
-        if (!CanViewContractors || api is null || profile is null || selectedContractor is null)
+        if (!CanViewContractors || api is null || profile is null || (contractorId ?? selectedContractor?.Id) is not { } id)
             throw new ArgumentException("Zaznacz kontrahenta do otwarcia.");
         if (!readOnly && !CanEditContractors) return;
         CancelContractorLoading();
-        var row = await api.Contractor(profile.CompanyId, selectedContractor.Id);
+        var row = await api.Contractor(profile.CompanyId, id);
         CheckContractorCompany(row);
         card ??= NewCard();
         await card.Open(row, readOnly);

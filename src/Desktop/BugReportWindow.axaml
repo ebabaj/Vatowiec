@@ -32,7 +32,8 @@
             <TextBlock Text="Opis problemu (wymagany)"/>
             <TextBox Text="{Binding Description, Mode=TwoWay}" MaxLength="{x:Static vm:BugReportViewModel.DescriptionLimit}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" MaxHeight="200" AutomationProperties.AutomationId="BugReportDescription"/>
             <TextBlock Text="Kroki prowadzące do błędu"/>
-            <TextBox Text="{Binding Steps, Mode=TwoWay}" MaxLength="{x:Static vm:BugReportViewModel.StepsLimit}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="200" AutomationProperties.AutomationId="BugReportSteps"/>
+            <TextBlock Classes="cardHint" TextWrapping="Wrap" IsVisible="{Binding HasTrail}" Text="Program wpisał ostatnie ekrany i przyciski, bez danych z dokumentów. Możesz je poprawić albo usunąć."/>
+            <TextBox Text="{Binding Steps, Mode=TwoWay}" MaxLength="{x:Static vm:BugReportViewModel.StepsLimit}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="260" AutomationProperties.AutomationId="BugReportSteps"/>
             <TextBlock Text="Oczekiwane działanie"/>
             <TextBox Text="{Binding Expected, Mode=TwoWay}" MaxLength="{x:Static vm:BugReportViewModel.ExpectedLimit}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="160" AutomationProperties.AutomationId="BugReportExpected"/>
             <StackPanel IsVisible="{Binding HasErrorMessage}" Spacing="6">

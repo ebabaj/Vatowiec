@@ -38,6 +38,7 @@ public sealed class DocumentUiTests
                     {
                         window.Show(); await Task.Delay(150);
                         await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await Task.Delay(100);
+                        await model.NavigateContractors(); await Task.Delay(200); // wczytana lista kartoteki — potrzebna próbie „Edytuj” niżej
                         await model.OpenDocuments(); await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<ListBox>(), x => x.Name == "DocumentRowsList" && x.ItemCount == 1 && x.IsVisible && x.DataContext is DocumentsViewModel);
                         // ADR-057 krok 5: wspólna tabela z kolumnami katalogu i okres „◀ miesiąc ▶”.
@@ -57,6 +58,27 @@ public sealed class DocumentUiTests
                         Assert.Contains(window.GetVisualDescendants().OfType<Button>(), x => x.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetAutomationId(x) == "ClearDocumentAttention");
                         Save(window, Path.Combine(output, "document-attention.png"));
                         api.OpenedDocument = null;
+                        // Uwaga właściciela 2026-12-26: „Edytuj” na karcie otwartej z dokumentu — kontrahenta nie ma na liście kartoteki.
+                        await model.Documents.OpenContractorCard(5, false); await Task.Delay(200);
+                        Assert.True(model.IsContractorReadOnly);
+                        var edit = window.GetVisualDescendants().OfType<Button>().Single(x => x.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetAutomationId(x) == "EditContractor");
+                        edit.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); edit.Command!.Execute(edit.CommandParameter); await Task.Delay(300);
+                        Assert.True(model is { IsCardFromDocument: true, IsContractorReadOnly: false }, model.Message);
+                        Assert.Equal(5, model.Card!.Editor!.Id);
+                        // ADR-090 §18.3: droga do karty i przycisk trafiają do zgłoszenia same, bez nazwy kontrahenta i numeru dokumentu.
+                        var trail = model.CreateBugReport(fromMessage: false).Steps;
+                        Assert.True(System.Text.RegularExpressions.Regex.IsMatch(trail, @"DOKUMENTY → Dokumenty[^\n]*\n[0-9]+\. DOKUMENTY → Dokumenty → formularz dokumentu[^\n]*\n(.*\n)*[0-9]+\. [^\n]*→ karta kontrahenta[^\n]*\n(.*\n)*[0-9]+\. Przycisk „Edytuj”"), trail);
+                        Assert.DoesNotContain(model.Card.Editor.Name, trail); Assert.DoesNotContain("FV 1/2026", trail);
+                        model.CancelEditor(); await Task.Delay(100);
+                        Assert.True(model.IsDocumentsScreen);
+                        // Przycisk w okienku strony: wiadomo, czy to sprzedawca, czy nabywca; napis powiązany z danymi nie trafia do zgłoszenia.
+                        var box = new Button { Content = "Karta kontrahenta", DataContext = new DocumentPartyBox("Sprzedawca") };
+                        var bound = new Button { DataContext = "Fikcyjna Alfa" }; bound.Bind(ContentControl.ContentProperty, new Avalonia.Data.Binding());
+                        var host = window.GetVisualDescendants().OfType<StackPanel>().First(x => x.IsEffectivelyVisible);
+                        host.Children.Add(box); host.Children.Add(bound); await Task.Delay(50);
+                        foreach (var x in new[] { bound, box }) x.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                        host.Children.Remove(box); host.Children.Remove(bound);
+                        Assert.EndsWith("Przycisk „Karta kontrahenta” w okienku „Sprzedawca”", model.Trail.Text); Assert.DoesNotContain("Alfa", model.Trail.Text);
                         model.CloseDocumentEditor(); await Task.Delay(100);
                         Assert.Null(model.Documents!.Editor);
                         // ADR-092 §11.18: nowy dokument — prosty formularz bez zakładek, kursor w numerze, kontrahent wybierany w polu.

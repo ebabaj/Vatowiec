@@ -74,7 +74,11 @@ public sealed partial class MainViewModel
 {
     // Zakładki formularzy zna tylko widok (TabControl); podaje nagłówek wybranej zakładki pod kluczem ekranu.
     private readonly Dictionary<string, string?> reportTabs = [];
-    public void RememberReportTab(string key, string? header) => reportTabs[key] = header;
+    public void RememberReportTab(string key, string? header)
+    {
+        reportTabs[key] = header;
+        if (key == ReportScreen) Trail.Place(ReportPlace);
+    }
 
     // Klucz ekranu z kodu programu — bez nazwy firmy, kontrahenta ani dokumentu.
     private string ReportScreen => IsLogin ? "Login" : IsOwnPasswordChange ? nameof(ActiveScreen.OwnPassword) : IsCompanySelection ? "CompanySelection"

@@ -119,6 +119,37 @@ public sealed partial class DesktopTests
         Assert.Contains("nie odpowiedziała", form.CopyText);
     }
 
+    // Polecenie właściciela 2026-12-26: zgłoszenie samo mówi, którędy użytkownik doszedł do błędu — z samych nazw programu.
+    [Fact]
+    public async Task Report_FillsStepsFromTrail_AndOffersShownErrorMessage()
+    {
+        var api = new FakeApi { ProfileError = new ApiException(409, "Nie można otworzyć firmy Przykład Testowy.") };
+        using var model = new MainViewModel(_ => api) { UserName = "operator" };
+        await model.Login("temporary"); model.SelectedCompany = model.Companies[0];
+        model.Trail.Action(ReportTrail.Button("Otwórz (Ctrl+O)")!);
+        await model.OpenCompany();
+        var form = model.CreateBugReport(fromMessage: false);
+        Assert.True(form.HasTrail); Assert.False(form.HasUnsavedText); // samych kroków z programu nie szkoda stracić
+        Assert.EndsWith("Wybór firmy\n3. Przycisk „Otwórz”\n4. " + ReportTrail.ErrorShown, form.Steps);
+        await form.Load(); form.ReportTitle = "Firma się nie otwiera"; form.Description = "Po wybraniu firmy jest czerwony komunikat.";
+        Assert.Contains("3. Przycisk „Otwórz”", form.Preview.Body); Assert.Empty(BugReportSchema.Validate(form.Report)); Assert.False(form.HasSuspicious);
+        // Treść zwykłego komunikatu też można dołączyć, ale nigdy sama z siebie.
+        Assert.True(form.HasErrorMessage); Assert.False(form.IncludeErrorMessage); Assert.DoesNotContain("Nie można otworzyć", form.CopyText);
+        form.Steps = ""; Assert.DoesNotContain("Przycisk", form.Preview.Body);
+    }
+
+    [Fact]
+    public void Trail_KeepsLastSteps_AndRejectsCaptionsWithData()
+    {
+        var trail = new ReportTrail();
+        for (var i = 0; i < 40; i++) { trail.Place(i % 2 == 0 ? "Pulpit" : "DOKUMENTY → Dokumenty"); trail.Error("ten sam"); trail.Error("ten sam"); }
+        Assert.Equal(ReportTrail.Limit, trail.Text.Split('\n').Length); Assert.DoesNotContain(ReportTrail.ErrorShown, trail.Text);
+        trail.Action("Przycisk „Zapisz”"); trail.Error("ten sam"); Assert.EndsWith(ReportTrail.ErrorShown, trail.Text);
+        Assert.Equal("Przycisk „Zapisz”", ReportTrail.Button("Zapisz (Ctrl+S)")); Assert.Equal("Przycisk „Wizualizacja PDF”", ReportTrail.Button("Wizualizacja PDF (3)"));
+        foreach (var label in new[] { null, "", "▾", "◀", "FV 1/2026", "31" }) Assert.Null(ReportTrail.Button(label));
+        Assert.Equal("Zmiana w kolumnie „Kod”", ReportTrail.Cell("Code", "Kod")); Assert.DoesNotContain("Poufne", ReportTrail.Cell("Own:x", "Poufne"));
+    }
+
     [Fact]
     public async Task ReportForm_WorksBeforeLogin_AndWithLastKnownServer()
     {

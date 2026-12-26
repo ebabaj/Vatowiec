@@ -12,6 +12,10 @@ danych i dostosowuje je do nowej wersji.
   albo najniższą. Wypełnij „Do miesiąca”, a doda składki za kilka miesięcy naraz. „Powiel” kopiuje zaznaczone składki na następny miesiąc.
 - **Wpłaty wprost w tabeli.** W „Ryczałcie” i „Zaliczkach na podatek dochodowy” wpisujesz kwotę i datę wpłaty od razu przy miesiącu, bez „Dodaj
   wpłatę”. Wpłata zapisuje się, gdy podasz obie. Po zapisie kursor zostaje w tabeli, więc następny miesiąc wpisujesz bez myszy.
+- **„Edytuj” na karcie otwartej z dokumentu.** Przycisk działa także wtedy, gdy kontrahenta nie ma na liście kartoteki. Dotąd program odpowiadał
+  „Zaznacz kontrahenta do otwarcia”.
+- **Zgłoszenie błędu samo opisuje drogę.** „Zgłoś błąd” wpisuje do kroków ostatnie ekrany, zakładki i przyciski, np. dokument → „Sprzedawca” → karta
+  kontrahenta → „Edytuj”. Nie ma w nich nazw ani numerów, a kroki możesz poprawić lub usunąć. Dołączysz też treść każdego widocznego komunikatu.
 - **Przyciski na mniejszym ekranie.** W niskim oknie przyciski po prawej są ciaśniejsze, więc „Zapisz do arkusza” i „Zamknij” na liście dokumentów nie
   znikają już pod dolną krawędzią.
 - **Terminy podatkowe.** RAPORTY → „Terminy podatkowe” pokazują, co i do kiedy trzeba zrobić: ZUS, zaliczki albo ryczałt, JPK_VAT i wpłatę VAT, VAT-UE,

@@ -451,6 +451,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private void Changed([CallerMemberName] string? name = null)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        FollowTrail(name);
         if (name != nameof(Message)) return;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MessageBrush)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsMessageBar)));

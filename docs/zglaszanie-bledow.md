@@ -15,7 +15,8 @@ Jeśli w formularzu nie ma przycisku **Wyślij zgłoszenie**, ta wersja programu
 
 ## Jak przygotować zgłoszenie
 
-1. Wpisz tytuł i opis problemu. Kroki i oczekiwane działanie bardzo pomagają, ale nie są wymagane.
+1. Wpisz tytuł i opis problemu. Kroki program wpisuje sam: ostatnie ekrany, zakładki i przyciski oraz chwile, w których pokazał błąd. Możesz je poprawić, uzupełnić albo
+   usunąć. Nie ma w nich nazw firm, kontrahentów ani numerów dokumentów. Oczekiwane działanie bardzo pomaga, ale nie jest wymagane.
 2. Sprawdź podgląd po prawej stronie. Dokładnie ta treść będzie publiczna.
 3. Zaznacz, że podgląd jest w porządku. Każda zmiana treści wymaga ponownego zaznaczenia.
 4. Wybierz **Wyślij zgłoszenie**. Program poda numer i adres, pod którym zobaczysz odpowiedzi.
@@ -49,7 +50,7 @@ ale bez niej błąd dużo trudniej znaleźć.
 
 Nie ma w nich nazwy firmy, loginu, nazwy komputera, adresu serwera ani danych z dokumentów.
 
-Treść komunikatu błędu jest osobno i domyślnie **niezaznaczona**, bo może zawierać nazwę kontrahenta albo numer faktury. Przed dołączeniem możesz ją poprawić.
+Treść komunikatu błędu albo ostrzeżenia widocznego na dole okna jest osobno i domyślnie **niezaznaczona**, bo może zawierać nazwę kontrahenta albo numer faktury. Przed dołączeniem możesz ją poprawić.
 
 ## Luki bezpieczeństwa
 

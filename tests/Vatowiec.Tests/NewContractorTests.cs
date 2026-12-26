@@ -168,6 +168,10 @@ public sealed class DocumentPartyRegisterTests
         var screen = Assert.IsType<DocumentsViewModel>(model.Documents);
         await screen.OpenContractorCard(5, false);
         Assert.True(model.IsContractorReadOnly); Assert.False(model.Card!.IsCodeRequired); Assert.True(model.IsCardFromDocument);
+        // Lista kartoteki czyści zaznaczenie kontrahenta, którego nie pokazuje; „Edytuj” dotyczy otwartej karty.
+        model.SelectedContractor = null;
+        await model.StartContractorEdit();
+        Assert.False(model.IsContractorReadOnly); Assert.Equal(5, model.Card!.Editor!.Id); Assert.True(model.IsCardFromDocument);
         model.CancelEditor();
         Assert.True(model.IsDocumentsScreen); Assert.Contains("Wrócono do dokumentu", model.Message);
     }

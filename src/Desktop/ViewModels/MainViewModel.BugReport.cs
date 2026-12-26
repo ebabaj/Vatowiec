@@ -34,7 +34,8 @@ public sealed partial class MainViewModel
         var captured = fromMessage && CanReportError ? capturedError : null;
         return new(new(ProductVersionInfo.Of(typeof(MainViewModel).Assembly), ReportScreen, captured, KnownReportValues(),
             api?.ServerVersion ?? lastServerVersion, () => ReadReportServer(captured?.Details.CorrelationId), ReportSender.Value,
-            ReportPlace, captured is not null ? BugReportOrigins.Message : IsLogin ? BugReportOrigins.Login : BugReportOrigins.Menu));
+            ReportPlace, captured is not null ? BugReportOrigins.Message : IsLogin ? BugReportOrigins.Login : BugReportOrigins.Menu,
+            Trail.Text, MessageTone == MessageTone.Info ? null : message));
     }
 
     // Wartości, które program zna i usuwa z tekstu użytkownika. Porównanie odbywa się tylko na tym komputerze.

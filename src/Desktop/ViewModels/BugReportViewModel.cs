@@ -14,7 +14,8 @@ public sealed record BugReportServerInfo(ServerAboutResponse? About = null, stri
 
 /// <summary>Wszystko, co formularz dostaje od programu. Bez firmy, dokumentu ani treści wyjątku.</summary>
 public sealed record BugReportSource(ProductVersionInfo Client, string? Screen, CapturedError? Error, string[] KnownValues,
-    ProductVersionInfo? LastKnownServer, Func<Task<BugReportServerInfo>> ReadServer, IBugReportSender? Sender = null, string? Place = null, string? OpenedFrom = null);
+    ProductVersionInfo? LastKnownServer, Func<Task<BugReportServerInfo>> ReadServer, IBugReportSender? Sender = null, string? Place = null, string? OpenedFrom = null,
+    string? Trail = null, string? ShownMessage = null);
 
 public sealed record BugReportLine(string Label, string Value);
 
@@ -43,8 +44,8 @@ public sealed class BugReportViewModel(BugReportSource source) : INotifyProperty
     private bool sending, unsettled;
     private BugReportSendResult? created;
     private BugReportServerInfo server = new();
-    private string title = "", description = "", steps = "", expected = "";
-    private string errorMessage = TextAnonymizer.Anonymize(source.Error?.Message, source.KnownValues).Text;
+    private string title = "", description = "", steps = source.Trail ?? "", expected = "";
+    private string errorMessage = TextAnonymizer.Anonymize(source.Error?.Message ?? source.ShownMessage, source.KnownValues).Text;
     private bool includeDiagnostics = true, includeErrorMessage, approved, loading, started;
     private string? copiedPreview;
 
@@ -55,7 +56,9 @@ public sealed class BugReportViewModel(BugReportSource source) : INotifyProperty
     public string Steps { get => steps; set { steps = value ?? ""; Rebuild(); } }
     public string Expected { get => expected; set { expected = value ?? ""; Rebuild(); } }
     public string ErrorMessage { get => errorMessage; set { errorMessage = value ?? ""; Rebuild(); } }
-    public bool HasErrorMessage => source.Error is not null;
+    public bool HasErrorMessage => source.Error is not null || source.ShownMessage is not null;
+    /// <summary>Kroki wpisane przez program z drogi użytkownika — do poprawienia albo usunięcia.</summary>
+    public bool HasTrail => !string.IsNullOrEmpty(source.Trail);
     public bool IncludeDiagnostics { get => includeDiagnostics; set { includeDiagnostics = value; Rebuild(); } }
     // Komunikat może zawierać nazwę kontrahenta albo numer faktury — dołącza go tylko świadoma decyzja użytkownika.
     public bool IncludeErrorMessage { get => includeErrorMessage; set { includeErrorMessage = value; Rebuild(); } }
@@ -103,7 +106,7 @@ public sealed class BugReportViewModel(BugReportSource source) : INotifyProperty
     public bool CanCopy => CanApprove && approved;
     public bool CanSend => HasSender && CanCopy && !sending && created is null;
     public string CopyText => Preview.Title + "\n\n" + Preview.Body;
-    public bool HasUnsavedText => created is null && copiedPreview != Preview.PreviewSha256 && new[] { title, description, steps, expected }.Any(x => x.Trim().Length > 0);
+    public bool HasUnsavedText => created is null && copiedPreview != Preview.PreviewSha256 && new[] { title, description, steps == source.Trail ? "" : steps, expected }.Any(x => x.Trim().Length > 0);
 
     // Działania okna podaje widok (schowek i zamknięcie należą do niego).
     public Func<string, Task<bool>>? CopyToClipboard { get; set; }

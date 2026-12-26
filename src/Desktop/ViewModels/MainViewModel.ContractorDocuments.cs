@@ -8,10 +8,13 @@ public sealed partial class MainViewModel
     private Func<Task>? contractorReturn;
 
     private WorkspaceOperation[] ContractorDocumentsOperation(bool gap) => !CanViewDocuments ? [] : [
-        new("Dokumenty kontrahenta", new WorkspaceCommand(() => Fire(OpenContractorDocuments), () => CanInteract && selectedContractor != null), "ContractorDocuments", gap,
+        new("Dokumenty kontrahenta", new WorkspaceCommand(() => Fire(OpenContractorDocuments), () => CanInteract && DocumentsOwner is not null), "ContractorDocuments", gap,
             "Pokazuje wszystkie dokumenty tego kontrahenta, ze wszystkich miesięcy, od najnowszych. „Zamknij” wraca do kontrahenta.")];
 
-    public Task OpenContractorDocuments() => selectedContractor is { } row ? OpenDocumentsOf(row.Id, row.Name) : Task.CompletedTask;
+    // Na karcie — kontrahent karty; zaznaczenie listy może być puste (karta spoza listy).
+    private (int Id, string Name)? DocumentsOwner => card is { HasSavedContractor: true, Editor: { } open } ? (open.Id, open.Name)
+        : selectedContractor is { } row ? (row.Id, row.Name) : null;
+    public Task OpenContractorDocuments() => DocumentsOwner is { } owner ? OpenDocumentsOf(owner.Id, owner.Name) : Task.CompletedTask;
 
     private Task OpenDocumentsOf(int id, string name, bool discard = false)
     {
