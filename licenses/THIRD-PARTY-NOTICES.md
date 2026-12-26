@@ -223,3 +223,12 @@ i ilustracja tła okna „O programie” (`src/Desktop/Assets/about-background.j
 wygenerowane przez ChatGPT na zlecenie autora projektu (potwierdzone przez autora
 2026-12-05). Ikonę przygotowano do programu: usunięto białe tło, przycięto obraz
 i zapisano rozmiary 16–256 px; ilustrację zmniejszono do 820 px.
+
+# eLiczydło (przejęte rozwiązania)
+
+Część rozwiązań VATowca powstała na podstawie otwartego programu **eLiczydło**, licencja **MIT**,
+Copyright (c) 2026 autorzy eLiczydła: [eLiczydlo/LICENSE.txt](eLiczydlo/LICENSE.txt).
+
+- Źródło: https://github.com/maciejdrazkowski/eliczydlo, commit `786310fa741796488ea1c00355f3c77f9773e8c2`
+- Przejęto: listę źródeł i sposób odczytu stron MF w czujce przepisów (`tools/watch`, ADR-098).
+  Kod napisano od nowa; tekst licencji dołączamy zgodnie z jej warunkami.

@@ -537,6 +537,15 @@ ADR-055 §11):** faktura ze skrzynki i jej dokument mają być powiązane. Regu�
 użytkownika („Powiąż z dokumentami”). Import bez numeru KSeF nigdy nie kasuje numeru, który dokument już ma. Żółta liczba w menu — `SideMenu.Badge`
 (ADR-092 §11.10); lista firm pokazuje tylko firmy z dostępem i prawem `ViewProfile`.
 
+**Punkty przejęte z eLiczydła (właściciel 2026-12-26: „Rób wszystkie punkty od 1 do 7, commituj i pushuj”):** po porównaniu z otwartym programem eLiczydło (MIT) wdrażamy: (1) czujkę
+przepisów, wzorów MF i API KSeF na GitHub Actions, (2) kalendarz terminów z zapisem ICS, (3) numer mikrorachunku i kod QR przelewu, (4) kontrolę księga ↔ VAT, (5) kontrolę skrótu pliku z KSeF,
+(6) zeznania PIT-36, PIT-36L i PIT-28, (7) logowanie certyfikatem KSeF i **wysyłkę faktur do KSeF — nie była wykluczona, tylko odłożona** (zastępuje „tylko pobieranie” z ADR-055 i „Vatowiec nie wystawia
+faktur”); wysyłka jest **domyślnie wyłączona w każdej firmie** i włącza się ją w parametrach firmy. W tym zakresie agent sam robi commit i push po każdym punkcie, bez wydania. Właściciel ma certyfikat
+KSeF i sprawdzi nim pobieranie na produkcji. Kod przejęty z eLiczydła wymaga wpisu w `licenses/THIRD-PARTY-NOTICES.md`.
+**Czujka ([ADR-098](docs/adr/ADR-098-czujka-przepisow-i-wzorow.md)):** `tools/watch` w poniedziałki i czwartki sprawdza Dziennik Ustaw, wzory MF i API KSeF i zakłada zgłoszenia z etykietą `czujka`; nowy wzór, akt albo
+operację KSeF używaną przez program dopisz do `sources.json`, a po obejrzeniu zmian zapisz stan (`--save`). Nocna naprawa zgłoszeń pomija etykietę `czujka`.
+**Data i skrót faktury z KSeF (ADR-055 §13):** datę wystawienia faktury w skrzynce podaje sama faktura (`P_1`), nie metadane paczki; zgodność skrótu pliku liczy wyłącznie `KsefSync.HashMatches`.
+
 **Poprawki interfejsu (2026-12-05):** właściciel podyktował zmiany w
 [docs/ui-poprawki-2026-12.md](docs/ui-poprawki-2026-12.md) (tytuł, menu, pulpit, tabele) i
 [docs/ui-kontrahenci-2026-12.md](docs/ui-kontrahenci-2026-12.md) (osobny etap) i zlecił wdrożenie

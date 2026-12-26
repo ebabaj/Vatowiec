@@ -1,0 +1,211 @@
+[
+ {
+  "kind": "law",
+  "name": "ustawa o VAT",
+  "act": "DU/2004/535",
+  "check": "Czy zmiana dotyczy stawek, progów, terminów albo wzorów w programie: zestawy reguł (Ustawienia instalacji → Reguły podatkowe), słowniki VAT, terminarz."
+ },
+ {
+  "kind": "law",
+  "name": "ustawa o PIT",
+  "act": "DU/1991/350",
+  "check": "Czy zmiana dotyczy stawek, progów, terminów albo wzorów w programie: zestawy reguł (Ustawienia instalacji → Reguły podatkowe), słowniki VAT, terminarz."
+ },
+ {
+  "kind": "law",
+  "name": "ustawa o ryczałcie",
+  "act": "DU/1998/930",
+  "check": "Czy zmiana dotyczy stawek, progów, terminów albo wzorów w programie: zestawy reguł (Ustawienia instalacji → Reguły podatkowe), słowniki VAT, terminarz."
+ },
+ {
+  "kind": "law",
+  "name": "Ordynacja podatkowa",
+  "act": "DU/1997/926",
+  "check": "Czy zmiana dotyczy stawek, progów, terminów albo wzorów w programie: zestawy reguł (Ustawienia instalacji → Reguły podatkowe), słowniki VAT, terminarz."
+ },
+ {
+  "kind": "law",
+  "name": "ustawa o systemie ubezpieczeń społecznych",
+  "act": "DU/1998/887",
+  "check": "Czy zmienia się odliczanie składek ZUS w zaliczkach albo termin ich zapłaty."
+ },
+ {
+  "kind": "law",
+  "name": "ustawa o świadczeniach opieki zdrowotnej",
+  "act": "DU/2004/2135",
+  "check": "Czy zmienia się odliczanie składki zdrowotnej (skala, podatek liniowy, ryczałt)."
+ },
+ {
+  "kind": "law",
+  "name": "rozporządzenie o KPiR",
+  "act": "DU/2025/1299",
+  "check": "Kolumny i zasady księgi: `IncomeTaxRules`, wydruk księgi, spis z natury."
+ },
+ {
+  "kind": "law",
+  "name": "rozporządzenie o ewidencji przychodów",
+  "act": "DU/2025/1294",
+  "check": "Kolumny ewidencji przychodów i jej wydruk."
+ },
+ {
+  "kind": "law",
+  "name": "rozporządzenie o korzystaniu z KSeF",
+  "act": "DU/2025/1815",
+  "check": "Sposoby logowania (token, certyfikat), wysyłka, tryb offline: ADR-055 i ADR-099."
+ },
+ {
+  "kind": "law",
+  "name": "rozporządzenie o wyłączeniach z KSeF",
+  "act": "DU/2025/1740",
+  "check": "Które faktury nie muszą być w KSeF."
+ },
+ {
+  "kind": "law",
+  "name": "rozporządzenie o JPK_VAT",
+  "act": "DU/2019/1988",
+  "check": "Pola K i P oraz oznaczenia: `JpkV7Fields`, mapa pól, definicje plików JPK."
+ },
+ {
+  "kind": "law",
+  "name": "rozporządzenie o przesyłaniu ksiąg",
+  "act": "DU/2016/932",
+  "check": "Wysyłka przez bramkę JPK i podpis (ADR-076)."
+ },
+ {
+  "kind": "titles",
+  "name": "limit odliczenia składki zdrowotnej",
+  "phrase": "kwoty składki na ubezpieczenie zdrowotne",
+  "check": "Limit na nowy rok w zestawie reguł podatku liniowego."
+ },
+ {
+  "kind": "titles",
+  "name": "odsetki za zwłokę",
+  "phrase": "odsetek za zwłokę",
+  "check": "Stawka odsetek podatkowych, jeśli program ją podaje."
+ },
+ {
+  "kind": "titles",
+  "name": "obniżone stawki VAT",
+  "phrase": "stawek podatku od towarów i usług",
+  "check": "Słownik stawek VAT i mapa pól."
+ },
+ {
+  "kind": "titles",
+  "name": "zwolnienia z przesyłania ksiąg i JPK_ST",
+  "phrase": "zwolnienia z obowiązku prowadzenia przy użyciu programów komputerowych",
+  "check": "Kogo i od kiedy obowiązują JPK_PKPIR, JPK_EWP i JPK_ST (ADR-088)."
+ },
+ {
+  "kind": "page",
+  "name": "strona MF: JPK_V7",
+  "url": "https://www.gov.pl/web/kas/struktury-jpk",
+  "pattern": "crd\\.gov\\.pl/wzor/\\d{4}/\\d{2}/\\d{2}/(\\d+)/",
+  "check": "Nowy wzór JPK_V7: dodaj definicję pliku (ADR-089) i sprawdź pola w `JpkV7Fields`."
+ },
+ {
+  "kind": "page",
+  "name": "strona MF: JPK podatku dochodowego",
+  "url": "https://www.gov.pl/web/kas/struktury-jpk-w-podatkach-dochodowych",
+  "pattern": "([\\w()\\-]+\\.xsd)\\b",
+  "check": "Nowy wzór JPK_PKPIR, JPK_EWP albo JPK_ST: dodaj definicję pliku (ADR-089)."
+ },
+ {
+  "kind": "folder",
+  "name": "KSeF: wzory faktur",
+  "url": "https://api.github.com/repos/CIRFMF/ksef-api/contents/faktury/schemy/FA",
+  "check": "Nowy wzór FA: odczyt `KsefFa`, zapis `KsefFaWriter`, słownik pól FA."
+ },
+ {
+  "kind": "folder",
+  "name": "KSeF: wzory UPO",
+  "url": "https://api.github.com/repos/CIRFMF/ksef-api/contents/faktury/upo/schemy",
+  "check": "Nowy wzór UPO faktury z KSeF."
+ },
+ {
+  "kind": "changelog",
+  "name": "KSeF: wersje API",
+  "url": "https://raw.githubusercontent.com/CIRFMF/ksef-api/main/api-changelog.md",
+  "page": "https://github.com/CIRFMF/ksef-api/blob/main/api-changelog.md",
+  "check": "Przeczytaj opis wersji: wycofywane adresy, zmiany błędów, terminy na środowisku produkcyjnym."
+ },
+ {
+  "kind": "openapi",
+  "name": "KSeF: używane operacje (produkcja)",
+  "url": "https://api.ksef.mf.gov.pl/docs/v2/openapi.json",
+  "operations": [
+   "POST /auth/challenge",
+   "POST /auth/ksef-token",
+   "POST /auth/xades-signature",
+   "GET /auth/rev2/{referenceNumber}",
+   "POST /auth/token/redeem",
+   "GET /security/public-key-certificates",
+   "POST /invoices/exports",
+   "GET /invoices/exports/{referenceNumber}",
+   "POST /sessions/online",
+   "POST /sessions/online/{referenceNumber}/invoices",
+   "POST /sessions/online/{referenceNumber}/close",
+   "GET /sessions/{referenceNumber}",
+   "GET /sessions/{referenceNumber}/invoices/{invoiceReferenceNumber}",
+   "GET /sessions/{referenceNumber}/invoices/{invoiceReferenceNumber}/upo"
+  ],
+  "check": "Porównaj klienta KSeF (`KsefClient`) z opisem operacji."
+ },
+ {
+  "kind": "openapi",
+  "name": "KSeF: używane operacje (środowisko testowe)",
+  "url": "https://api-test.ksef.mf.gov.pl/docs/v2/openapi.json",
+  "operations": [
+   "POST /auth/challenge",
+   "POST /auth/ksef-token",
+   "POST /auth/xades-signature",
+   "GET /auth/rev2/{referenceNumber}",
+   "POST /auth/token/redeem",
+   "GET /security/public-key-certificates",
+   "POST /invoices/exports",
+   "GET /invoices/exports/{referenceNumber}",
+   "POST /sessions/online",
+   "POST /sessions/online/{referenceNumber}/invoices",
+   "POST /sessions/online/{referenceNumber}/close",
+   "GET /sessions/{referenceNumber}",
+   "GET /sessions/{referenceNumber}/invoices/{invoiceReferenceNumber}",
+   "GET /sessions/{referenceNumber}/invoices/{invoiceReferenceNumber}/upo"
+  ],
+  "check": "Porównaj klienta KSeF (`KsefClient`) z opisem operacji."
+ },
+ {
+  "kind": "file_hash",
+  "name": "wzór FA(3)",
+  "url": "http://crd.gov.pl/wzor/2025/06/25/13775/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/FA3/schemat.xsd`."
+ },
+ {
+  "kind": "file_hash",
+  "name": "wzór JPK_V7K_3",
+  "url": "http://crd.gov.pl/wzor/2025/12/19/14089/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/JPKV7/JPK_V7K_3.xsd`."
+ },
+ {
+  "kind": "file_hash",
+  "name": "wzór JPK_V7M_3",
+  "url": "http://crd.gov.pl/wzor/2025/12/19/14090/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/JPKV7/JPK_V7M_3.xsd`."
+ },
+ {
+  "kind": "file_hash",
+  "name": "wzór VAT-UEK_5",
+  "url": "http://crd.gov.pl/wzor/2021/01/26/10316/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/VATUE/VAT-UEK_5.xsd`."
+ },
+ {
+  "kind": "file_hash",
+  "name": "wzór VAT-UE_5",
+  "url": "http://crd.gov.pl/wzor/2021/01/12/10293/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/VATUE/VAT-UE_5.xsd`."
+ },
+ {
+  "kind": "yearly",
+  "name": "wzory na nowy rok",
+  "what": "Centralnego Repozytorium Wzorów nie da się czytać skryptem.",
+  "check": "Czy są nowe wzory PIT-36, PIT-36L, PIT-28 i VAT-UE oraz obwieszczenia na nowy rok (składka zdrowotna, stawki VAT)."
+ }
+]

@@ -1,0 +1,39 @@
+# Czujka przepisów, wzorów MF i API KSeF (ADR-098). Czyta tylko publiczne źródła i zakłada zgłoszenie z etykietą „czujka”,
+# gdy pojawi się coś nowego. Czerwony bieg oznacza, że któregoś źródła nie udało się sprawdzić — nie, że coś się zmieniło.
+name: Czujka przepisów i wzorów
+
+on:
+  schedule:
+    - cron: "17 4 * * 1,4" # poniedziałek i czwartek, 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: czujka
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Dziennik Ustaw, wzory MF, KSeF
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Testy czujki
+        run: python3 -m unittest discover -s tools/watch
+
+      - name: Etykieta zgłoszeń
+        run: gh label create czujka --color 1D76DB --description "Nowy przepis, wzór MF albo wersja API KSeF" --force
+
+      - name: Sprawdzenie źródeł
+        run: python3 tools/watch/watch_sources.py --issues
