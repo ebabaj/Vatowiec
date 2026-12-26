@@ -85,7 +85,7 @@ public sealed partial class DesktopTests
             var status = await Shown<TextBlock>(window, "DataPortStatus");
             Assert.Equal("Nie skonfigurowano", status.Text);
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == model.CurrentCompany);
-            Assert.Contains("Brak tokenu KSeF", Find<TextBlock>(window, "KsefSettingsStatus").Text);
+            Assert.Contains("Brak certyfikatu i tokenu KSeF", Find<TextBlock>(window, "KsefSettingsStatus").Text);
             var environment = Find<ComboBox>(window, "KsefEnvironment");
             Assert.Equal(3, environment.ItemCount); Assert.Equal(0, environment.SelectedIndex);
             Find<TextBox>(window, "KsefInterval").Text = "30";

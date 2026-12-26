@@ -12,6 +12,8 @@ danych i dostosowuje je do nowej wersji.
   albo najniższą. Wypełnij „Do miesiąca”, a doda składki za kilka miesięcy naraz. „Powiel” kopiuje zaznaczone składki na następny miesiąc.
 - **Wpłaty wprost w tabeli.** W „Ryczałcie” i „Zaliczkach na podatek dochodowy” wpisujesz kwotę i datę wpłaty od razu przy miesiącu, bez „Dodaj
   wpłatę”. Wpłata zapisuje się, gdy podasz obie. Po zapisie kursor zostaje w tabeli, więc następny miesiąc wpisujesz bez myszy.
+- **Przyciski na mniejszym ekranie.** W niskim oknie przyciski po prawej są ciaśniejsze, więc „Zapisz do arkusza” i „Zamknij” na liście dokumentów nie
+  znikają już pod dolną krawędzią.
 - **Terminy podatkowe.** RAPORTY → „Terminy podatkowe” pokazują, co i do kiedy trzeba zrobić: ZUS, zaliczki albo ryczałt, JPK_VAT i wpłatę VAT, VAT-UE,
   pliki roczne, zeznania i spis z natury. Najbliższe terminy są też na pulpicie. Termin z soboty, niedzieli albo święta program przesuwa na dzień
   roboczy, a to, co już zrobione w programie, zaznacza sam. Terminy możesz zapisać do kalendarza w komputerze albo telefonie.

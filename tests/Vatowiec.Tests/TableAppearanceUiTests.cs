@@ -97,9 +97,12 @@ public sealed class TableAppearanceUiTests
                         Assert.Equal(100, model.Contractors.Count); Assert.Equal(0, api.LastSearch.Offset);
                         var contractorList = Find<ListBox>(window, "Contractors");
                         var rowsScroll = contractorList.GetVisualDescendants().OfType<ScrollViewer>().First(x => x.TemplatedParent == contractorList);
+                        // Druga porcja zaczyna się od ostatniego wczytanego wiersza (TableChunks).
+                        api.PendingSearch = Task.FromResult(Enumerable.Range(99, 51).Select(i =>
+                            new ContractorResponse(i + 1, WorkspaceTestApi.A, $"K{i:D3}", "Fikcyjny kontrahent " + i, "PL", RowVersion: "AAAAAAAAAAE=")).ToArray());
                         rowsScroll.Offset = new Vector(0, rowsScroll.Extent.Height);
-                        await Until(() => model.Contractors.Count == 200 && !model.IsContractorLoading);
-                        Assert.Equal(100, api.LastSearch.Offset); Assert.Equal(new[] { new TableSort(sorted, true) }, api.LastSearch.Sort);
+                        await Until(() => model.Contractors.Count == 150 && !model.IsContractorLoading);
+                        Assert.Equal(99, api.LastSearch.Offset); Assert.Equal(new[] { new TableSort(sorted, true) }, api.LastSearch.Sort);
                         SaveImage(window, Path.Combine(output, "contractors-sorted-scrolled.png"));
                         // ADR-057 krok 3: lejek otwiera autofiltr z listą wartości i liczbami.
                         var funnel = contractorTable.HeaderCells.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("tableFilterButton"));
@@ -161,6 +164,7 @@ public sealed class TableAppearanceUiTests
                         Assert.Contains(errorCell.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "ODRZUCONY");
                         SaveImage(window, Path.Combine(output, "contractors-cell-error.png"));
                         await model.OpenCurrencies(true); await Task.Delay(120);
+                        Find<CheckBox>(window, "ShowInactiveCurrencies").IsChecked = true; await Task.Delay(120); // domyślnie tylko waluty aktywne
                         var checks = window.GetVisualDescendants().OfType<CheckBox>().Where(x => x.DataContext is CurrencySelection).ToArray();
                         Assert.Equal(3, checks.Length);
                         var usd = checks.Single(x => ((CurrencySelection)x.DataContext!).Code == "USD");

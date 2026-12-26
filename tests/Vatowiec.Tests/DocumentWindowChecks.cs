@@ -54,6 +54,25 @@ internal static class DocumentWindowChecks
         }
     }
 
+    // Kolumna operacji w niskim oknie: przyciski są ciaśniejsze, a „Zapisz do arkusza” i „Zamknij” nie znikają pod dolną krawędzią.
+    // Gdy nie starcza nawet tego, kolumnę się przewija.
+    internal static Task OperationsFitLowWindow() => InWindow(async (window, model, api) =>
+    {
+        foreach (var (height, first, scrolls) in new[] { (1000, 0, false), (720, 1, false), (640, 2, false), (480, 2, true), (1000, 0, false) })
+        {
+            window.Height = height; await Settle();
+            var column = window.GetVisualDescendants().OfType<OperationColumn>().Single(x => x.IsEffectivelyVisible);
+            var buttons = column.GetVisualDescendants().OfType<Button>().Where(x => x.Classes.Contains("operation")).ToArray();
+            Assert.Equal(["DocumentsSheet", "CloseDocuments"], buttons[^2..].Select(AutomationProperties.GetAutomationId));
+            Assert.All(buttons, x => Assert.Equal((height, WorkScreenMetrics.OperationSizes[first].MinHeight), (height, x.MinHeight)));
+            Assert.All(buttons, x => Assert.Equal(WorkScreenMetrics.OperationColumnWidth, x.Bounds.Width, 1.0));
+            if (scrolls) { buttons[^1].BringIntoView(); await Settle(); }
+            var strip = window.GetVisualDescendants().OfType<MonthTabs>().Single(x => x.IsEffectivelyVisible).TranslatePoint(default, window)!.Value.Y;
+            foreach (var button in scrolls ? buttons[^1..] : buttons)
+                Assert.True(button.TranslatePoint(new Point(0, button.Bounds.Height), window)!.Value.Y <= strip, $"{height}: {AutomationProperties.GetAutomationId(button)} pod dolną krawędzią");
+        }
+    });
+
     // Zgłoszenie właściciela 2026-12-25: zapamiętany rejestr zakupu — pole wyboru pokazywało „Cała sprzedaż”, a tabela zakup.
     internal static Task RememberedVatRegisterIsShown() => InWindow(async (window, model, api) =>
     {

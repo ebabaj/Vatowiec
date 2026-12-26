@@ -328,3 +328,13 @@ Uwaga użytkownika starego programu: „Kwota” i „Kwota ogółem” nie mów
 - Te same nazwy mają tabele, formularz dokumentu, sumy pod pozycjami, komunikaty i arkusz XLSX. Nowa tabela z kwotami dokumentu ich używa.
 - Sama „Kwota” zostaje tam, gdzie jest tylko jedna (płatność, składka, wpłata podatku). Nazwy kolumn ustawowych (JPK_V7, KPiR, ryczałt) i wydruków
   bez zmian. Identyfikatory kolumn też się nie zmieniły, więc zapisane układy tabel działają dalej.
+
+## 15. Kolumna operacji w niskim oknie (2026-12-26)
+
+Lista dokumentów ma kilkanaście operacji. W oknie o wysokości 720 „Zapisz do arkusza” i „Zamknij” wypadały pod dolną krawędzią
+(polecenie właściciela: „Popraw okno, żeby przycisk zapisu był widoczny”).
+
+- Kolumna mierzy cały zestaw i bierze pierwszy rozmiar przycisków, przy którym wszystko się mieści: 36, 28 albo 24 punkty wysokości
+  (`WorkScreenMetrics.OperationSizes`). W wysokim oknie wygląd się nie zmienia.
+- Gdy nie mieszczą się nawet najciaśniejsze przyciski, kolumnę się przewija.
+- Pilnuje tego test `OperationsFitLowWindow`, uruchamiany także na GitHubie.

@@ -2,10 +2,13 @@ using System.Collections;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Vatowiec.Desktop.ViewModels;
 
 namespace Vatowiec.Desktop;
@@ -21,6 +24,9 @@ public static class WorkScreenMetrics
     // Odstęp między przyciskami i dodatkowy odstęp przed nową grupą operacji (WorkspaceOperation.Gap).
     public const double OperationSpacing = 8;
     public const double OperationGroupGap = 14;
+    // Przyciski operacji od zwykłych do najciaśniejszych: kolumna bierze pierwsze, przy których cały zestaw mieści się na ekranie.
+    public readonly record struct OperationSize(double MinHeight, double VerticalPadding, double Spacing, double GroupGap);
+    public static readonly OperationSize[] OperationSizes = [new(OperationButtonMinHeight, 8, OperationSpacing, OperationGroupGap), new(28, 3, 4, 8), new(24, 1, 2, 5)];
     public const double SectionSpacing = 8;
     public static readonly Thickness OperationColumnLeftMargin = new(OperationColumnGap, 0, 0, 0);
     public static readonly Thickness OperationMargin = new(0, 0, 0, OperationSpacing);
@@ -48,11 +54,15 @@ public sealed class OperationColumn : ItemsControl
     public IEnumerable? Operations { get => GetValue(OperationsProperty); set => SetValue(OperationsProperty, value); }
     private readonly Avalonia.Collections.AvaloniaList<Button> buttons = [];
 
-    // Wygląd (szablon) zwykłej listy elementów — bez tego kontrolka pochodna nie ma motywu i nic nie rysuje.
-    protected override Type StyleKeyOverride => typeof(ItemsControl);
-
     public OperationColumn()
     {
+        // Przewijanie dopiero wtedy, gdy na niskim ekranie nie mieszczą się nawet najciaśniejsze przyciski.
+        Template = new FuncControlTemplate<OperationColumn>((_, scope) => new ScrollViewer
+        {
+            Name = "PART_ScrollViewer",
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = new ItemsPresenter { Name = "PART_ItemsPresenter" }.RegisterInNameScope(scope)
+        }.RegisterInNameScope(scope));
         Width = WorkScreenMetrics.OperationColumnWidth;
         VerticalAlignment = VerticalAlignment.Top;
         AutomationProperties.SetAutomationId(this, "WorkspaceOperations");
@@ -82,7 +92,37 @@ public sealed class OperationColumn : ItemsControl
     protected override Size MeasureOverride(Size availableSize)
     {
         Show();
+        // Szerokość jest stała, więc wysokość zestawu zależy tylko od napisów — wystarczy zmierzyć każdy rozmiar raz.
+        var fitting = Array.FindIndex(heights, height => height <= availableSize.Height);
+        if (heights.Length == 0)
+        {
+            base.MeasureOverride(availableSize); // przyciski dostają styl dopiero w drzewie okna
+            heights = new double[WorkScreenMetrics.OperationSizes.Length];
+            for (var i = 0; i < heights.Length; i++)
+            {
+                Resize(i);
+                foreach (var button in buttons) button.Measure(new Size(Width, double.PositiveInfinity));
+                heights[i] = buttons.Sum(x => x.DesiredSize.Height);
+            }
+            fitting = Array.FindIndex(heights, height => height <= availableSize.Height);
+        }
+        Resize(fitting < 0 ? heights.Length - 1 : fitting);
+        // Zmiana rozmiaru przycisku nie unieważnia od razu panelu i przewijania nad nim.
+        for (Visual? above = ItemsPanelRoot; above is Layoutable layer && above != this; above = above.GetVisualParent()) layer.InvalidateMeasure();
         return base.MeasureOverride(availableSize);
+    }
+
+    private double[] heights = [];
+
+    private void Resize(int index)
+    {
+        var size = WorkScreenMetrics.OperationSizes[index];
+        foreach (var button in buttons)
+        {
+            button.MinHeight = size.MinHeight;
+            button.Padding = new Thickness(10, size.VerticalPadding);
+            button.Margin = new Thickness(0, button.DataContext is WorkspaceOperation { Gap: true } ? size.GroupGap : 0, 0, size.Spacing);
+        }
     }
 
     private void Show()
@@ -93,9 +133,11 @@ public sealed class OperationColumn : ItemsControl
             shown.AutomationId == operations[i].AutomationId && shown.Gap == operations[i].Gap).All(x => x);
         if (same)
         {
+            if (operations.Where((x, i) => ((WorkspaceOperation)buttons[i].DataContext!).Label != x.Label).Any()) heights = [];
             for (var i = 0; i < operations.Count; i++) buttons[i].DataContext = operations[i];
             return;
         }
+        heights = [];
         buttons.Clear();
         // Pierwsza operacja ekranu (np. „Nowy dokument”, „Zapisz”) jest główna — wypełniona akcentem.
         for (var i = 0; i < operations.Count; i++) buttons.Add(Create(operations[i], i == 0 && !operations[i].IsClose));
@@ -111,9 +153,7 @@ public sealed class OperationColumn : ItemsControl
             Content = text,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            MinHeight = WorkScreenMetrics.OperationButtonMinHeight,
-            Padding = new Thickness(10, 8)
+            VerticalContentAlignment = VerticalAlignment.Center
         };
         ToolTip.SetShowOnDisabled(button, true);
         button.Classes.Add("operation");

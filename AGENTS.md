@@ -559,6 +559,9 @@ składek z przyszłą datą zapłaty. Kwotę i datę zatwierdza użytkownik.
 `TaxYearViewModel.WritePayment`, gdy znane są kwota i data. Komórka edytowalna nigdy nie odsyła do przycisku — ma zapisać to, co wpisano, albo powiedzieć, którego pola jeszcze brakuje. Kursor po zapisie zostaje w tabeli
 (`MainWindow.ReturnToRow`), a zaznaczenie po ponownym odczycie całej listy oddaje `TableRows.Select`.
 
+**Kolumna operacji w niskim oknie (właściciel 2026-12-26: „Popraw okno, żeby przycisk zapisu był widoczny”, ADR-079 §15):** wszystkie operacje mają być widoczne. Rozmiar przycisków wybiera wyłącznie `OperationColumn`
+z `WorkScreenMetrics.OperationSizes`, a przewija dopiero wtedy, gdy nie mieszczą się nawet najciaśniejsze. Nie skracaj zestawu operacji z tego powodu.
+
 **Terminy podatkowe ([ADR-100](docs/adr/ADR-100-kalendarz-terminow-podatkowych.md)):** terminy firmy oblicza wyłącznie `TaxCalendar` (Core.Application), dane składa `TaxCalendarService`; dzień wpłaty
 zaliczek i ryczałtu podają zestawy reguł, pozostałe terminy z podstawą prawną są tylko w `TaxCalendar`. Dni wolne zna wyłącznie `PolishHolidays` (`NextWorkingDay`) — nie licz weekendów i świąt osobno.
 Nowy obowiązek z terminem (deklaracja, plik) dopisz tam razem z przejściem w `MainViewModel.OpenTaxDeadline`. Stan „zrobione” wynika z danych programu, a gdy ich nie ma — z oznaczenia użytkownika
