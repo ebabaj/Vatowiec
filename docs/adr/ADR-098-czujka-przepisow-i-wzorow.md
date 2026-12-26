@@ -45,5 +45,9 @@ Bieg na GitHubie pomija te 10 źródeł i wypisuje, czego nie sprawdził. To sam
 uruchomione na komputerze w Polsce sprawdza wszystkie 32:
 `python tools/watch/watch_sources.py --issues`.
 
+Od 2026-12-26 robi to co noc zadanie na komputerze właściciela, przed naprawą zgłoszeń
+(polecenie właściciela). Tytuł zgłoszenia jest wspólny, więc oba biegi nie zgłaszają tej samej
+zmiany dwa razy. Wynik jest w dzienniku nocnego zadania. Błąd czujki nie zatrzymuje naprawy.
+
 Testy: `python -m unittest discover -s tools/watch` (odpowiedzi fikcyjne, bez sieci).
 Lista źródeł i sposób odczytu stron MF pochodzą z eLiczydła (MIT).
