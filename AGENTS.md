@@ -556,6 +556,10 @@ zaliczek i ryczałtu podają zestawy reguł, pozostałe terminy z podstawą praw
 Nowy obowiązek z terminem (deklaracja, plik) dopisz tam razem z przejściem w `MainViewModel.OpenTaxDeadline`. Stan „zrobione” wynika z danych programu, a gdy ich nie ma — z oznaczenia użytkownika
 (`tax.DeadlineMarks`); ewidencja VAT inna niż w wysłanym pliku to „Sprawdź korektę” (`JpkVatFileService.ChangedSinceSent`), a gdy porównać się nie da, program niczego nie twierdzi.
 
+**Przelew podatkowy ([ADR-101](docs/adr/ADR-101-mikrorachunek-i-kod-qr.md)):** numer mikrorachunku, symbol, okres i tytuł podaje wyłącznie `TaxPayments` (Core.Application), treść kodu QR — `TransferQr` (Desktop).
+Cyfry kontrolne rachunku wskazuje wspólny `IBankAccountValidator`, a NIP sprawdza `PolishNip`. Rachunek podatku dochodowego wynika z NIP właściciela w kontakcie „Właściciel” (`ContractorContacts.TaxId`); NIP firmy
+zastępuje go tylko w firmie jednej osoby fizycznej — wspólnika program nie zgaduje. Kodu QR bez znanej kwoty nie ma. Nowa wpłata do urzędu dostaje symbol w `TaxPayments` i termin w `TaxCalendar`, bez własnego panelu.
+
 **Poprawki interfejsu (2026-12-05):** właściciel podyktował zmiany w
 [docs/ui-poprawki-2026-12.md](docs/ui-poprawki-2026-12.md) (tytuł, menu, pulpit, tabele) i
 [docs/ui-kontrahenci-2026-12.md](docs/ui-kontrahenci-2026-12.md) (osobny etap) i zlecił wdrożenie

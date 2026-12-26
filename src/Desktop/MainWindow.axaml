@@ -989,6 +989,7 @@
                   </WrapPanel>
                   <!-- ADR-084 §5.1: właściciel jako podatnik PIT — urząd skarbowy, udział i opodatkowanie od miesiąca. -->
                   <StackPanel IsVisible="{Binding Card.IsOwnerContact}" AutomationProperties.AutomationId="OwnerTaxForm">
+                    <StackPanel Classes="field"><TextBlock Text="NIP właściciela" ToolTip.Tip="Do numeru rachunku, na który właściciel wpłaca podatek dochodowy. Gdy firma to jedna osoba fizyczna, możesz zostawić puste pole — program weźmie NIP firmy."/><TextBox Text="{Binding Card.DetailEditor.TaxId, Mode=TwoWay}" MaxLength="15" Width="160" HorizontalAlignment="Left" AutomationProperties.AutomationId="OwnerTaxId"/></StackPanel>
                     <StackPanel Classes="field"><TextBlock Text="Urząd skarbowy właściciela (PIT)"/>
                       <WrapPanel>
                         <TextBox Text="{Binding Card.OwnerTaxOfficeSearch, Mode=TwoWay}" PlaceholderText="szukaj" Width="160" Margin="0,0,8,0" AutomationProperties.AutomationId="OwnerTaxOfficeSearch"/>

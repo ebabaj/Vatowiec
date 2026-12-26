@@ -181,17 +181,18 @@ public sealed class TaxProfileSqlTests
 
         // ADR-084 §5.1: kontakt „Właściciel” — urząd skarbowy i udziały od miesiąca zapisywane z kontaktem (wersja, audyt).
         var partner = Contact("Wspólnik", ContactPosition.OwnerId);
-        partner = partner with { Data = partner.Data with { TaxOfficeCode = "1210", OwnerTerms = [new(202701, 1, 2), new(202601, 1, 3, IncomeTaxForms.Linear, AdvancePaymentModes.Quarterly)] } };
+        partner = partner with { Data = partner.Data with { TaxId = "PL 111-111-11-11", TaxOfficeCode = "1210", OwnerTerms = [new(202701, 1, 2), new(202601, 1, 3, IncomeTaxForms.Linear, AdvancePaymentModes.Quarterly)] } };
         Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PostAsJsonAsync(contacts, partner with { Data = partner.Data with { TaxOfficeCode = "9999" } }, Web)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PostAsJsonAsync(contacts, partner with { Data = partner.Data with { OwnerTerms = [new(202601, 4, 3)] } }, Web)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PostAsJsonAsync(contacts, partner with { Data = partner.Data with { OwnerTerms = [new(202601, 1, 3), new(202601, 1, 2)] } }, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PostAsJsonAsync(contacts, partner with { Data = partner.Data with { TaxId = "1111111112" } }, Web)).StatusCode); // zła cyfra kontrolna
         using var partnerAdded = await ownerClient.PostAsJsonAsync(contacts, partner, Web);
         Assert.Equal(HttpStatusCode.Created, partnerAdded.StatusCode);
         var saved1 = (await partnerAdded.Content.ReadFromJsonAsync<DetailResponse>(Web))!;
         Assert.Equal(HttpStatusCode.OK, (await ownerClient.PostAsJsonAsync(contacts, partner, Web)).StatusCode); // ponowienie tej samej operacji
         db.ChangeTracker.Clear();
         var read = (await ownerClient.GetFromJsonAsync<DetailResponse>(contacts + $"/{saved1.Id}", Web))!;
-        Assert.Equal("1210", read.Data.TaxOfficeCode);
+        Assert.Equal(("1210", "1111111111"), (read.Data.TaxOfficeCode, read.Data.TaxId));
         Assert.Equal([new(202601, 1, 3, IncomeTaxForms.Linear, AdvancePaymentModes.Quarterly), new(202701, 1, 2)], read.Data.OwnerTerms!);
         // Zmiana samego udziału podnosi wersję kontaktu; zapis na starej wersji to konflikt.
         var changedTerms = read.Data with { OwnerTerms = [new(202601, 1, 4), new(202801, 0, 1)] };

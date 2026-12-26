@@ -27,6 +27,8 @@
              Link="licenses/Figtree/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(MSBuildThisFileDirectory)licenses/MicroCom/LICENSE.txt"
              Link="licenses/MicroCom/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)licenses/QrCodeGenerator/LICENSE.txt"
+             Link="licenses/QrCodeGenerator/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(MSBuildThisFileDirectory)licenses/Tmds.DBus/LICENSE.txt"
              Link="licenses/Tmds.DBus/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Biblioteki natywne Avalonii: SkiaSharp i HarfBuzzSharp (ten sam tekst MIT) ze składnikami innych projektów,

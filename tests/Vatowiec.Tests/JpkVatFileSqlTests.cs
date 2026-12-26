@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure;
 using Vatowiec.Core.Infrastructure.Operations;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.Core.Infrastructure.Persistence.Files;
@@ -176,6 +177,11 @@ public sealed class JpkVatFileSqlTests
         await Silent(sent, DocumentFields.VatPeriod, "202610", "202611");
         Assert.Equal(TaxDeadlineStates.Done, (await Deadline(TaxDeadlineKinds.JpkVat)).State);
         Assert.Equal((23m, true), ((await Deadline(TaxDeadlineKinds.VatPayment)).Amount, (await Deadline(TaxDeadlineKinds.VatPayment)).IsPending));
+        // ADR-101: rachunek z NIP firmy, sprawdzony wspólnym walidatorem, i tytuł przelewu.
+        var payment = (await Deadline(TaxDeadlineKinds.VatPayment)).Payment!;
+        Assert.Equal(("JPK-V7M 26M10 / NIP 1234563218", "2222123456321800", (string?)null), (payment.Title, payment.Account![10..], payment.Problem));
+        Assert.Equal(BankAccountStatus.ValidIban, new IbanNetBankAccountValidator().Validate(payment.Account!).Status);
+        Assert.Null((await Deadline(TaxDeadlineKinds.JpkVat)).Payment);
         for (var i = 0; i < 2; i++) // ponowienie niczego nie zmienia
             using (var marked = await client.PostAsJsonAsync(root + "/tax-calendar/marks", new TaxDeadlineMarkRequest(TaxDeadlineKinds.VatPayment, 202610, null, true))) Assert.Equal(HttpStatusCode.NoContent, marked.StatusCode);
         Assert.Equal(TaxDeadlineStates.Marked, (await Deadline(TaxDeadlineKinds.VatPayment)).State);

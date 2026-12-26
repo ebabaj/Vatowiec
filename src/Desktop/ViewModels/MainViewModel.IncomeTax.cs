@@ -52,6 +52,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Zapisz rozliczenie", "IncomeTaxSave", () => Fire(t.Save), () => t.CanSave, hint: t.SaveHint),
         DocumentOperation("Dodaj wpłatę", "IncomeTaxPay", () => Fire(t.PayCurrent), () => t.CanEdit && t.HasDetails,
             hint: "Wpłata zaliczki za zaznaczony okres — kwotę i datę sprawdzasz przed zapisem."),
+        DocumentOperation("Przelew do urzędu", "IncomeTaxTransfer", () => Fire(() => OpenTaxPayment(TaxDeadlineKinds.IncomeTax, t.ShownPeriod!.Value, t.ContactId)), () => t.ShownPeriod != null,
+            hint: "Numer rachunku podatkowego, tytuł przelewu i kod QR za zaznaczony okres. „Zamknij” wraca do zaliczek."),
         .. t.HasVariant ? new[] { DocumentOperation(t.VariantOperation, "IncomeTaxVariant", () => Fire(t.SwitchVariant), () => true,
             hint: "Spis z natury na koniec roku domyślnie nie wchodzi do zaliczki za ostatni okres — pod tabelą widać obie kwoty.") } : [],
         DocumentOperation("Korekty i odliczenia", "IncomeTaxAdjustments", () => Fire(() => t.Open(IncomeTaxViewModel.Adjustments)), () => true, gap: true,

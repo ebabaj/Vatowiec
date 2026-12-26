@@ -19,6 +19,19 @@ zobaczysz w szczegółach pod listą.
 
 Zrobione terminy są ukryte. Zaznacz „Pokaż także zrobione”, żeby je zobaczyć.
 
+## Przelew do urzędu
+
+Przy zaliczce, ryczałcie, VAT i dopłacie z zeznania pod listą zobaczysz numer rachunku,
+tytuł przelewu i kod QR. Zeskanuj kod w aplikacji banku albo użyj „Kopiuj rachunek”
+i „Kopiuj tytuł”. Przed wysłaniem przelewu sprawdź dane w banku.
+
+- Kod QR pojawia się, gdy program zna kwotę: po zakończeniu okresu, a przy VAT po
+  wytworzeniu pliku JPK_VAT.
+- Rachunek podatku dochodowego należy do właściciela. Gdy firma ma kilku właścicieli,
+  wpisz NIP każdego na karcie Twojej firmy, w kontakcie „Właściciel”.
+- To samo miejsce otwiera „Przelew do urzędu” na ekranach zaliczek, ryczałtu i deklaracji.
+- Rachunku ZUS program nie podaje. Każda firma ma własny numer, nadany przez ZUS.
+
 ## Co możesz zrobić
 
 - **Przejdź do** (Ctrl+O albo podwójne kliknięcie) otwiera ekran, na którym załatwia się termin.

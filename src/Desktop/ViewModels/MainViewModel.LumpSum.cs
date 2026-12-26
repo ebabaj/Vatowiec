@@ -161,6 +161,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Zapisz rozliczenie", "LumpSumSave", () => Fire(t.Save), () => t.CanSave, hint: t.SaveHint),
         DocumentOperation("Dodaj wpłatę", "LumpSumPay", () => Fire(t.PayCurrent), () => t.CanEdit && t.HasPeriod,
             hint: "Wpłata ryczałtu za zaznaczony okres — kwotę i datę sprawdzasz przed zapisem."),
+        DocumentOperation("Przelew do urzędu", "LumpSumTransfer", () => Fire(() => OpenTaxPayment(TaxDeadlineKinds.LumpSum, t.ShownPeriod!.Value, t.ContactId)), () => t.ShownPeriod != null,
+            hint: "Numer rachunku podatkowego, tytuł przelewu i kod QR za zaznaczony okres. „Zamknij” wraca do ryczałtu."),
         DocumentOperation("Obliczenie według stawek", "LumpSumRates", () => Fire(t.OpenRates), () => t.HasPeriod, gap: true,
             hint: "Przychody, odliczenia i ryczałt każdej stawki do zaznaczonego okresu."),
         DocumentOperation("Zestawienie roczne (PIT-28)", "LumpSumYearSummary", () => Fire(t.OpenYearSummary), () => t.HasYearSummary,

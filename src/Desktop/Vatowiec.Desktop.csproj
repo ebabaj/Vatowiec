@@ -19,5 +19,6 @@
     <ProjectReference Include="../SharedContracts/Vatowiec.SharedContracts.csproj" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
   </ItemGroup>
 </Project>

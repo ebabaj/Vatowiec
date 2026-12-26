@@ -259,6 +259,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     // --- Widoki ---
 
     protected abstract int? CurrentPeriod { get; }
+    public int? ShownPeriod => CurrentPeriod;
 
     public Task Open(string target)
     {

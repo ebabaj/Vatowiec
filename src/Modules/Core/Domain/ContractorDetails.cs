@@ -96,6 +96,8 @@ public sealed class ContractorContact
     public DateOnly? BirthDate { get; set; }
     // ADR-084 §5.1: właściciel jako podatnik PIT — urząd skarbowy i udział z opodatkowaniem od miesiąca.
     public string? TaxOfficeCode { get; set; }
+    // ADR-101: NIP właściciela (10 cyfr) — jego mikrorachunek podatkowy.
+    public string? TaxId { get; set; }
     public List<ContactOwnerTerm> OwnerTerms { get; private set; } = [];
     public string? Email { get; set; }
     public string? Phone { get; set; }

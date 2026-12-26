@@ -71,6 +71,7 @@ internal sealed class ContractorContactConfiguration : IEntityTypeConfiguration<
         {
             t.HasCheckConstraint("CK_ContractorContacts_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
             t.HasCheckConstraint("CK_ContractorContacts_TaxOffice", "[TaxOfficeCode] IS NULL OR ([TaxOfficeCode] NOT LIKE '%[^0-9]%' AND LEN([TaxOfficeCode]) = 4)");
+            t.HasCheckConstraint("CK_ContractorContacts_TaxId", "[TaxId] IS NULL OR ([TaxId] NOT LIKE '%[^0-9]%' AND LEN([TaxId]) = 10)");
         });
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).UseIdentityColumn();
@@ -78,6 +79,7 @@ internal sealed class ContractorContactConfiguration : IEntityTypeConfiguration<
         b.Property(x => x.FirstName).HasMaxLength(100);
         b.Property(x => x.BirthDate).HasColumnType("date");
         b.Property(x => x.TaxOfficeCode).HasColumnType("char(4)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.TaxId).HasColumnType("char(10)").UseCollation(DocumentModel.Bin2);
         // ADR-084 §5.1: udział i opodatkowanie właściciela od miesiąca — wczytywane i zapisywane z kontaktem.
         b.OwnsMany(x => x.OwnerTerms, t =>
         {

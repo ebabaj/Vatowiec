@@ -63,14 +63,16 @@ public sealed class TaxCalendarViewModel : INotifyPropertyChanged, ICountedTable
     private TaxDeadlineRow? current;
     private int year;
     private bool showsDone;
+    private string? wanted; // termin wskazany przez inny ekran — zaznaczany po pierwszym odczycie, także gdy jest już zrobiony
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public TaxCalendarViewModel(IVatowiecApiClient api, Guid companyId, string companyName, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
-        Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<DateTimeOffset>? now = null, int? year = null)
+        Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<DateTimeOffset>? now = null, int? year = null, string? wanted = null)
     {
         (this.api, this.companyId, this.companyName, this.canEdit, this.run, this.report, this.sort, this.filters) = (api, companyId, companyName, canEdit, run, report, sort, filters);
         this.now = now ?? (() => DateTimeOffset.Now);
         this.year = year ?? Today.Year;
+        this.wanted = wanted;
         Years = [.. Enumerable.Range(TaxCalendarLimits.First.Year, Today.Year + 2 - TaxCalendarLimits.First.Year)];
         reading = new(run, () => this.year, Read, () => Abandoned?.Invoke() == true);
     }
@@ -105,6 +107,31 @@ public sealed class TaxCalendarViewModel : INotifyPropertyChanged, ICountedTable
     public string CurrentNote => current?.Item.Note ?? "";
     public string CurrentSource => current?.Item.Source ?? "";
 
+    // --- Przelew do urzędu (ADR-101) ---
+
+    private TaxPayment? Payment => current?.Item.Payment;
+    public bool HasPayment => Payment is not null;
+    public bool HasPaymentAccount => Payment?.Account is not null;
+    public string PaymentAccount => PaymentAccountText(Payment?.Account);
+    public string PaymentRecipient => Payment?.Recipient ?? "Urząd Skarbowy";
+    public string PaymentTitle => Payment?.Title ?? "";
+    public string PaymentRemark => string.Join(" ", new[] { Payment?.Problem, Payment?.Note, HasPaymentAccount && PaymentQr is null ? "Kod QR pojawi się, gdy będzie znana kwota." : null }.Where(x => x is not null));
+    public string? PaymentQr => Payment is { } x ? TransferQr.Text(x.Account, current!.Item.Amount, PaymentRecipient, x.Title) : null;
+    public bool HasPaymentQr => PaymentQr is not null;
+    public Func<string, Task<bool>>? CopyToClipboard { get; set; }
+
+    public static string PaymentAccountText(string? account) => account is not { Length: 26 } ? ""
+        : account[..2] + " " + string.Join(" ", Enumerable.Range(0, 6).Select(x => account.Substring(2 + 4 * x, 4)));
+
+    public Task CopyAccount() => Copy(Payment?.Account, "numer rachunku");
+    public Task CopyTitle() => Copy(Payment?.Title, "tytuł przelewu");
+
+    private async Task Copy(string? text, string what)
+    {
+        if (text is null || CopyToClipboard is not { } copy) return;
+        report(await copy(text) ? $"Skopiowano {what}: {text}" : "Nie udało się skopiować — schowek jest zajęty przez inny program. Zaznacz tekst pod listą i skopiuj go klawiszami Ctrl+C.");
+    }
+
     public bool CanMark => canEdit && current?.Item.IsPending == true;
     public bool CanUnmark => canEdit && current?.Item.State == TaxDeadlineStates.Marked;
 
@@ -117,8 +144,14 @@ public sealed class TaxCalendarViewModel : INotifyPropertyChanged, ICountedTable
         var asked = year;
         var result = await api.TaxCalendar(companyId, new(asked, 1, 1), new(asked, 12, 31));
         if (asked != year) return;
-        var key = current?.Item.Key;
+        var key = wanted ?? current?.Item.Key;
         all = [.. result.Deadlines.Select(x => new TaxDeadlineRow(x))];
+        if (wanted is not null)
+        {
+            if (all.FirstOrDefault(x => x.Item.Key == wanted) is not { } found) report("Tego terminu nie ma w kalendarzu. Sprawdź ustawienia podatkowe firmy za ten okres.");
+            else showsDone |= !found.Item.IsPending;
+            wanted = null;
+        }
         Remarks = result.Remarks;
         Arrange(key);
     }

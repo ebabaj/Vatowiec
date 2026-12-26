@@ -23,6 +23,8 @@ public sealed record DetailValues
     // ADR-084 §5.1: kontakt „Właściciel” — urząd skarbowy (PIT) i udział z opodatkowaniem od miesiąca.
     public string? TaxOfficeCode { get; init; }
     public OwnerTaxTerms[]? OwnerTerms { get; init; }
+    // ADR-101: NIP właściciela — do numeru jego mikrorachunku podatkowego.
+    public string? TaxId { get; init; }
     public string? Email { get; init; }
     public string? Phone { get; init; }
     public string? Notes { get; init; }
@@ -92,6 +94,7 @@ public static class DetailValidation
                 errors["BirthDate"] = ["Data urodzenia: od 1900 roku do dziś."];
             if (value.TaxOfficeCode?.Trim() is { Length: > 0 } office && (office.Length != 4 || !office.All(char.IsAsciiDigit)))
                 errors["TaxOfficeCode"] = ["Urząd skarbowy: wybierz z listy."];
+            if (PolishNip.Digits(value.TaxId) is { } nip && !PolishNip.IsValid(nip)) errors["TaxId"] = ["NIP właściciela: 10 cyfr z poprawną cyfrą kontrolną."];
             if (OwnerTaxRules.Validate(value.OwnerTerms) is { } terms) errors["OwnerTerms"] = [terms];
             Length("Email", value.Email, 256, "E-mail");
             Length("Phone", value.Phone, 100, "Telefon");

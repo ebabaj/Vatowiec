@@ -26,6 +26,9 @@
       <SolidColorBrush x:Key="AppStripHoverBrush">#D7E1DC</SolidColorBrush>
       <SolidColorBrush x:Key="AppHoverBrush">#EEF4F1</SolidColorBrush>
       <SolidColorBrush x:Key="AppSelectionBrush">#DCEFE8</SolidColorBrush>
+      <!-- Kod QR — czarny na białym, bo tak czytają go telefony. -->
+      <SolidColorBrush x:Key="AppQrDarkBrush">#000000</SolidColorBrush>
+      <SolidColorBrush x:Key="AppQrLightBrush">#FFFFFF</SolidColorBrush>
       <!-- Tekst -->
       <SolidColorBrush x:Key="AppTextBrush">#1B2622</SolidColorBrush>
       <SolidColorBrush x:Key="AppMutedTextBrush">#56645E</SolidColorBrush>

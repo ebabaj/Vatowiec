@@ -41,7 +41,7 @@ internal sealed class TaxItemStore(CompanyDbContext db, TimeProvider clock)
         [.. (await db.ContractorContacts.AsNoTracking().Where(x => x.ContractorId == 0 && x.PositionId == ContactPosition.OwnerId).OrderBy(x => x.Id).ToListAsync(ct))
             .Select(x => new IncomeTaxOwner(x.Id, string.Join(" ", new[] { x.FirstName, x.Name }.Where(p => !string.IsNullOrWhiteSpace(p))),
                 [.. x.OwnerTerms.OrderBy(t => t.FromPeriod).Select(t => new OwnerTaxTerms(t.FromPeriod, t.ShareNumerator, t.ShareDenominator, t.IncomeTaxForm, t.AdvancePayments))],
-                x.TaxOfficeCode))];
+                x.TaxOfficeCode, x.TaxId))];
 
     public async Task<IncomeTaxFirmTerms[]> Firm(CancellationToken ct) =>
         [.. (await db.TaxYearSettings.AsNoTracking().Select(x => new { x.Year, x.FromMonth, x.IncomeTaxForm, x.AdvancePayments }).ToListAsync(ct))

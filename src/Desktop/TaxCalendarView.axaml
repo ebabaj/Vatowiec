@@ -43,7 +43,11 @@
       </desktop:ConfigurableTable>
       <Border Grid.Row="2" Classes="surfaceCard" AutomationProperties.AutomationId="TaxCalendarDetails">
         <ScrollViewer>
-          <StackPanel Margin="16,12" Spacing="8">
+          <Grid ColumnDefinitions="*,Auto" Margin="16,12" ColumnSpacing="16">
+          <desktop:QrCodeView Grid.Column="1" Width="200" Height="200" VerticalAlignment="Top" Text="{Binding PaymentQr}" IsVisible="{Binding HasPaymentQr}"
+                              Dark="{DynamicResource AppQrDarkBrush}" Light="{DynamicResource AppQrLightBrush}" ToolTip.Tip="Zeskanuj w aplikacji banku, żeby wypełnić przelew."
+                              AutomationProperties.AutomationId="TaxCalendarQr" AutomationProperties.Name="Kod QR przelewu"/>
+          <StackPanel Spacing="8">
             <SelectableTextBlock Text="{Binding CurrentTitle}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap" AutomationProperties.AutomationId="TaxCalendarCurrentTitle"/>
             <WrapPanel>
               <StackPanel Margin="0,0,28,4"><TextBlock Text="Za okres" Classes="previewLabel"/><SelectableTextBlock Text="{Binding CurrentPeriod}" Classes="previewValue"/></StackPanel>
@@ -52,9 +56,16 @@
               <StackPanel Margin="0,0,28,4"><TextBlock Text="Stan" Classes="previewLabel"/><SelectableTextBlock Text="{Binding CurrentState}" Classes="previewValue" AutomationProperties.AutomationId="TaxCalendarCurrentState"/></StackPanel>
             </WrapPanel>
             <SelectableTextBlock Text="{Binding CurrentNote}" TextWrapping="Wrap" IsVisible="{Binding CurrentNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <WrapPanel IsVisible="{Binding HasPaymentAccount}" AutomationProperties.AutomationId="TaxCalendarPayment">
+              <StackPanel Margin="0,0,28,4"><TextBlock Text="Rachunek do wpłaty" Classes="previewLabel"/><SelectableTextBlock Text="{Binding PaymentAccount}" Classes="previewValue" AutomationProperties.AutomationId="TaxCalendarAccount"/></StackPanel>
+              <StackPanel Margin="0,0,28,4"><TextBlock Text="Tytuł przelewu" Classes="previewLabel"/><SelectableTextBlock Text="{Binding PaymentTitle}" Classes="previewValue" AutomationProperties.AutomationId="TaxCalendarTransferTitle"/></StackPanel>
+              <StackPanel Margin="0,0,28,4"><TextBlock Text="Odbiorca" Classes="previewLabel"/><SelectableTextBlock Text="{Binding PaymentRecipient}" Classes="previewValue"/></StackPanel>
+            </WrapPanel>
+            <SelectableTextBlock Text="{Binding PaymentRemark}" TextWrapping="Wrap" IsVisible="{Binding PaymentRemark, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="TaxCalendarPaymentRemark"/>
             <SelectableTextBlock Text="{Binding CurrentStatutory}" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedTextBrush}" IsVisible="{Binding CurrentStatutory, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
             <SelectableTextBlock Text="{Binding CurrentSource, StringFormat='Podstawa: {0}'}" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedTextBrush}"/>
           </StackPanel>
+          </Grid>
         </ScrollViewer>
       </Border>
     </desktop:ListDetailsGrid>

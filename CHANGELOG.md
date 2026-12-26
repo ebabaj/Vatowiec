@@ -11,6 +11,8 @@ danych i dostosowuje je do nowej wersji.
 - **Terminy podatkowe.** RAPORTY → „Terminy podatkowe” pokazują, co i do kiedy trzeba zrobić: ZUS, zaliczki albo ryczałt, JPK_VAT i wpłatę VAT, VAT-UE,
   pliki roczne, zeznania i spis z natury. Najbliższe terminy są też na pulpicie. Termin z soboty, niedzieli albo święta program przesuwa na dzień
   roboczy, a to, co już zrobione w programie, zaznacza sam. Terminy możesz zapisać do kalendarza w komputerze albo telefonie.
+- **Przelew do urzędu z kodem QR.** Przy zaliczce, ryczałcie i VAT program podaje numer Twojego rachunku podatkowego, tytuł przelewu i kod QR do
+  zeskanowania w aplikacji banku. Gdy firma ma kilku właścicieli, wpisz ich NIP na karcie Twojej firmy, w kontaktach „Właściciel”.
 - **Święta w terminach wpłat.** Zaliczki i ryczałt mają termin przesunięty także wtedy, gdy wypada w święto. Dotąd program uwzględniał tylko weekendy.
 - **Wysyłanie faktur do KSeF.** Po włączeniu w Ustawieniach firmy → Integracje zewnętrzne zaznaczasz faktury na liście dokumentów i wybierasz „Wyślij do
   KSeF…”. Program sprawdza dane, pyta o potwierdzenie, wpisuje numer KSeF i zapisuje UPO. Domyślnie wysyłka jest wyłączona.

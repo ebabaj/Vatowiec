@@ -17,21 +17,30 @@ public sealed partial class MainViewModel
     public TableSort[] TaxCalendarSort => SortOf(TaxCalendarViewModel.TableId);
     public TableFilter[] TaxCalendarFilters => FiltersOf(TaxCalendarViewModel.TableId);
 
-    public async Task OpenTaxCalendar()
+    public Task OpenTaxCalendar() => OpenTaxCalendar(null, null);
+
+    private async Task OpenTaxCalendar(int? year, string? wanted)
     {
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return;
-        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenTaxCalendar(); }); return; }
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenTaxCalendar(year, wanted); }); return; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         var opened = taxCalendar = new TaxCalendarViewModel(api, selectedCompany.CompanyId, CurrentCompany, CanEditDocuments, Run, Report, () => TaxCalendarSort, () => TaxCalendarFilters,
-            () => PolishTime.Local(clock.GetUtcNow()), taxCalendarChoice is { } last && last.Company == selectedCompany.CompanyId ? last.Year : null)
-        { Abandoned = ListAbandoned() };
+            () => PolishTime.Local(clock.GetUtcNow()), year ?? (taxCalendarChoice is { } last && last.Company == selectedCompany.CompanyId ? last.Year : null), wanted)
+        { Abandoned = ListAbandoned(), CopyToClipboard = CopyText };
         WatchScreen(opened, () => taxCalendar == opened, nameof(TaxCalendarOperations));
         ChangedAll();
         await ReadTableView(TaxCalendarViewModel.TableId);
         ChangedAll();
         if (taxCalendar == opened) await opened.Load();
     }
+
+    // Schowek podaje okno (MainWindow).
+    public Func<string, Task<bool>>? CopyText { get; set; }
+
+    // ADR-101: „Przelew do urzędu” z ekranu zaliczek, ryczałtu albo deklaracji — ten sam termin w kalendarzu, z rachunkiem, tytułem i kodem QR.
+    private Task OpenTaxPayment(string kind, int period, int? contactId) =>
+        OpenTaxCalendar(period % 100 == 12 ? period / 100 + 1 : period / 100, new TaxDeadline(kind, period, contactId, default, default, "", "", null, null, "", null, "").Key);
 
     private void CloseTaxCalendar()
     {
@@ -41,6 +50,9 @@ public sealed partial class MainViewModel
 
     public WorkspaceOperation[] TaxCalendarOperations => taxCalendar is not { } t ? [] : [
         DocumentOperation("Przejdź do (Ctrl+O)", "TaxCalendarOpen", OpenTaxDeadline, () => t.HasCurrent, hint: "Otwiera ekran, na którym załatwia się zaznaczony termin."),
+        .. t.HasPaymentAccount ? new[] {
+            DocumentOperation("Kopiuj rachunek", "TaxCalendarCopyAccount", () => Fire(t.CopyAccount), () => t.HasPaymentAccount, gap: true, hint: "Numer rachunku podatkowego do wklejenia w banku."),
+            DocumentOperation("Kopiuj tytuł", "TaxCalendarCopyTitle", () => Fire(t.CopyTitle), () => t.HasPaymentAccount, hint: "Tytuł przelewu z symbolem, okresem i NIP.") } : [],
         DocumentOperation("Oznacz jako zrobione", "TaxCalendarMark", () => Fire(t.Mark), () => t.CanMark, gap: true,
             hint: "Gdy obowiązek załatwiono poza programem, np. zeznanie złożone w e-Urzędzie albo składki zapłacone przez biuro."),
         DocumentOperation("Cofnij oznaczenie", "TaxCalendarUnmark", () => Fire(t.Unmark), () => t.CanUnmark),

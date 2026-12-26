@@ -137,6 +137,7 @@ public sealed class DetailEditor : System.ComponentModel.INotifyPropertyChanged
     }
     // ADR-084 §5.1: urząd skarbowy i udziały właściciela; OwnerTerms — wartość wierszy formularza (kopiowana jak inne pola).
     public string? TaxOfficeCode { get; set; }
+    public string? TaxId { get; set; }
     public System.Collections.ObjectModel.ObservableCollection<OwnerTermRow> OwnerTermRows { get; } = [];
     public OwnerTaxTerms[]? OwnerTerms
     {
@@ -191,5 +192,5 @@ public sealed class DetailEditor : System.ComponentModel.INotifyPropertyChanged
         };
         return new(Id, data, RowVersion, Id == 0 ? OperationId : null);
     }
-    public string Summary() => $"Nazwa: {Name}\nAdres: {Street} {BuildingNo}/{ApartmentNo}, {PostalCode} {City}, {Region} {CountryCode}\nRodzaj: {AddressTypeId}; preferowany: {IsDefault}; aktywny: {IsActive}\nKontakt: {FirstName} {Name} · stanowisko {PositionId} · {Email} · {Phone}\nWłaściciel: urząd {TaxOfficeCode} · udział {string.Join("; ", OwnerTermRows.Select(x => $"od {x.From} — {x.Share}, {x.Form.Label}, {x.Advance.Label}"))}\nRachunek: {AccountNumber} · {BankName} · {Bic} · {CurrencyCode ?? "bez waluty"} · {AccountHolderName}\nUwagi: {Notes}";
+    public string Summary() => $"Nazwa: {Name}\nAdres: {Street} {BuildingNo}/{ApartmentNo}, {PostalCode} {City}, {Region} {CountryCode}\nRodzaj: {AddressTypeId}; preferowany: {IsDefault}; aktywny: {IsActive}\nKontakt: {FirstName} {Name} · stanowisko {PositionId} · {Email} · {Phone}\nWłaściciel: NIP {TaxId} · urząd {TaxOfficeCode} · udział {string.Join("; ", OwnerTermRows.Select(x => $"od {x.From} — {x.Share}, {x.Form.Label}, {x.Advance.Label}"))}\nRachunek: {AccountNumber} · {BankName} · {Bic} · {CurrencyCode ?? "bez waluty"} · {AccountHolderName}\nUwagi: {Notes}";
 }

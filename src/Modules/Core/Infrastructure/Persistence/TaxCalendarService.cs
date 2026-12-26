@@ -8,7 +8,7 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Core.Infrastructure.Persistence;
 
 // ADR-100: składa dane firmy dla kalendarza terminów (oblicza TaxCalendar) i zapisuje oznaczenia „zrobione”.
-public sealed class TaxCalendarService(CompanyDbContext db, CompanyFileStorage files, TimeProvider clock, TaxRuleBook book, JpkDefinitionBook definitions)
+public sealed class TaxCalendarService(CompanyDbContext db, SystemDbContext system, CompanyFileStorage files, TimeProvider clock, TaxRuleBook book, JpkDefinitionBook definitions, IBankAccountValidator accounts)
 {
     private const string MarkKind = "DeadlineMark";
     private static readonly string[] EuFields = ["K_12", "K_21", "K_23"], EuMarkers = ["TT_D", "TT_WNT"];
@@ -24,7 +24,7 @@ public sealed class TaxCalendarService(CompanyDbContext db, CompanyFileStorage f
         // Zeznanie za rok składa się do 30 kwietnia, więc okresy sięgają do początku poprzedniego roku.
         var (first, last) = ((from.Year - 1) * 100 + 1, to.Year * 100 + to.Month);
         var settings = (await db.TaxYearSettings.AsNoTracking().ToListAsync(ct)).Select(x => new TaxCalendarSetting(x.Period, x.IncomeTaxForm, x.AdvancePayments, x.VatStatus)).ToArray();
-        var profile = await db.CompanyProfiles.AsNoTracking().Select(x => x.JpkVatForm).SingleAsync(ct);
+        var profile = await db.CompanyProfiles.AsNoTracking().Select(x => new { x.JpkVatForm, x.VatTaxOfficeCode, x.IncomeTaxOfficeCode }).SingleAsync(ct);
         var owners = await store.Owners(ct);
         var years = await db.LumpSumYears.AsNoTracking().Select(x => new { x.ContactId, x.Year, x.Mode }).ToListAsync(ct);
         var changed = await new JpkVatFileService(db, files, clock, definitions).ChangedSinceSent(TablePeriods.Of(from.AddMonths(-2)), last, ct);
@@ -45,9 +45,18 @@ public sealed class TaxCalendarService(CompanyDbContext db, CompanyFileStorage f
             .Select(x => new TaxCalendarContribution(x.Period, x.ContactId, x.Amount)).ToArrayAsync(ct);
         var inventories = await db.KpirInventories.AsNoTracking().Select(x => x.Date).ToArrayAsync(ct);
         var marks = await db.DeadlineMarks.AsNoTracking().Where(x => x.Period >= first && x.Period <= last).Select(x => new TaxCalendarMark(x.Kind, x.Period, x.ContactId, x.ActorName)).ToArrayAsync(ct);
-        var source = new TaxCalendarSource(today, settings, profile?.ToString(),
-            [.. owners.Select(x => new TaxCalendarOwner(x.ContactId, x.Name, x.Terms, years.Where(y => y.ContactId == x.ContactId).ToDictionary(y => (int)y.Year, y => y.Mode)))],
-            await Advances(settings, owners, from, to, today, ct), newest, eu, contributions, inventories, marks);
+        // ADR-101: rachunek i odbiorca przelewu podatkowego.
+        var company = await db.Contractors.AsNoTracking().Where(x => x.Id == 0).Select(x => new { x.TaxId, x.LegalFormId }).SingleOrDefaultAsync(ct);
+        string?[] codes = [profile.VatTaxOfficeCode, profile.IncomeTaxOfficeCode, .. owners.Select(x => x.TaxOfficeCode)];
+        var offices = await system.TaxOffices.AsNoTracking().Where(x => codes.Contains(x.Code)).ToDictionaryAsync(x => x.Code, x => x.Name, ct);
+        string? Office(string? code) => code is null ? null : offices.GetValueOrDefault(code);
+        TaxPayer Payer(string? taxId, string? office) => TaxPayments.Owner(taxId, company?.TaxId, company?.LegalFormId == LegalForm.NaturalPersonId, owners.Length,
+            Office(office ?? profile.IncomeTaxOfficeCode), accounts);
+        var source = new TaxCalendarSource(today, settings, profile.JpkVatForm?.ToString(),
+            [.. owners.Select(x => new TaxCalendarOwner(x.ContactId, x.Name, x.Terms, years.Where(y => y.ContactId == x.ContactId).ToDictionary(y => (int)y.Year, y => y.Mode),
+                Payer(x.TaxId, x.TaxOfficeCode)))],
+            await Advances(settings, owners, from, to, today, ct), newest, eu, contributions, inventories, marks,
+            TaxPayments.Company(company?.TaxId, Office(profile.VatTaxOfficeCode), accounts), Payer(null, null));
         var (deadlines, remarks) = TaxCalendar.Build(source, book, from, to);
         return new(from, to, deadlines, remarks);
     }

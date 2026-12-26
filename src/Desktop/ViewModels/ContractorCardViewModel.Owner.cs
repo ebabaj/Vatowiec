@@ -45,7 +45,7 @@ public sealed partial class ContractorCardViewModel
     // Pola widać przy stanowisku „Właściciel”; po zmianie stanowiska zostają widoczne, dopóki są w nich dane — program
     // ich nie kasuje, a użytkownik musi je widzieć, żeby mógł je usunąć.
     public bool IsOwnerContact => IsContactsTab && detailEditor is { } draft
-        && (IsOwnerPosition(draft.PositionId) || draft.TaxOfficeCode is { Length: > 0 } || draft.OwnerTermRows.Count > 0);
+        && (IsOwnerPosition(draft.PositionId) || draft.TaxOfficeCode is { Length: > 0 } || draft.TaxId is { Length: > 0 } || draft.OwnerTermRows.Count > 0);
 
     public string OwnerTaxOfficeSearch
     {

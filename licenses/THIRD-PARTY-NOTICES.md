@@ -224,6 +224,15 @@ wygenerowane przez ChatGPT na zlecenie autora projektu (potwierdzone przez autor
 2026-12-05). Ikonę przygotowano do programu: usunięto białe tło, przycięto obraz
 i zapisano rozmiary 16–256 px; ilustrację zmniejszono do 820 px.
 
+# Net.Codecrete.QrCodeGenerator
+
+Klient VATowca rysuje kod QR przelewu podatkowego (ADR-101) niezmodyfikowanym pakietem NuGet
+**Net.Codecrete.QrCodeGenerator 3.2.1**. Copyright (c) Manuel Bleichenbacher. Licencja **MIT**:
+[QrCodeGenerator/LICENSE.txt](QrCodeGenerator/LICENSE.txt).
+
+- Pakiet: https://www.nuget.org/packages/Net.Codecrete.QrCodeGenerator/3.2.1
+- Źródło: https://github.com/manuelbl/QrCodeGenerator, commit `6d9546ee4c8fd514e9aa4a5a65ea7133ab9c19e4`
+
 # eLiczydło (przejęte rozwiązania)
 
 Część rozwiązań VATowca powstała na podstawie otwartego programu **eLiczydło**, licencja **MIT**,
@@ -231,5 +240,6 @@ Copyright (c) 2026 autorzy eLiczydła: [eLiczydlo/LICENSE.txt](eLiczydlo/LICENSE
 
 - Źródło: https://github.com/maciejdrazkowski/eliczydlo, commit `786310fa741796488ea1c00355f3c77f9773e8c2`
 - Przejęto: listę źródeł i sposób odczytu stron MF w czujce przepisów (`tools/watch`, ADR-098); zestawienie
-  terminów i świąt oraz zasady pliku ICS w kalendarzu terminów podatkowych (ADR-100).
+  terminów i świąt oraz zasady pliku ICS w kalendarzu terminów podatkowych (ADR-100); budowę numeru
+  mikrorachunku, tytuły przelewów i treść kodu QR (ADR-101).
   Kod napisano od nowa; tekst licencji dołączamy zgodnie z jej warunkami.

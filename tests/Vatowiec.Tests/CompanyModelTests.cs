@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(34, system.Database.GetMigrations().Count());
         Assert.EndsWith("_ArchiveManifestSha", system.Database.GetMigrations().Last());
-        Assert.Equal(58, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_DeadlineMarksAdr100", company.Database.GetMigrations().Last());
+        Assert.Equal(59, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_OwnerTaxIdAdr101", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
@@ -175,6 +175,8 @@ public sealed class CompanyModelTests
         var ownerSql = Script("_ContactOwnerTaxAdr084");
         Assert.Contains("CREATE TABLE [core].[ContactOwnerTerms]", ownerSql); Assert.Contains("ADD [TaxOfficeCode]", ownerSql);
         Assert.DoesNotContain("DROP ", ownerSql); Assert.DoesNotContain("UPDATE [core].[ContractorContacts]", ownerSql);
+        var ownerTaxIdSql = Script("_OwnerTaxIdAdr101");
+        Assert.Contains("ADD [TaxId] char(10)", ownerTaxIdSql); Assert.DoesNotContain("DROP ", ownerTaxIdSql); Assert.DoesNotContain("UPDATE [core].[ContractorContacts]", ownerTaxIdSql);
         // ADR-084 §6: zaliczki — nowe tabele i dwie kolumny składek; przebudowane są tylko CHECK sposobu zaliczek.
         var incomeTaxSql = Script("_IncomeTaxAdr084");
         Assert.Contains("CREATE TABLE [tax].[IncomeTaxCalculations]", incomeTaxSql); Assert.Contains("TR_IncomeTaxCalculations_Immutable", incomeTaxSql);

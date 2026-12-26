@@ -51,6 +51,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Pokaż UPO", "DeclarationOpenUpo", () => Fire(d.OpenUpo), () => d.CanOpenUpo),
         DocumentOperation("Wyślij do MF…", "DeclarationSubmit", () => Fire(d.OpenSubmission), () => d.CanOpenSubmission, gap: true,
             hint: d.Selected?.IsEuSummary == true ? "VAT-UE wysyła się na stronie Ministerstwa Finansów — zobacz RAPORTY → VAT-UE." : "Wysyłka deklaracji do bramki JPK Ministerstwa Finansów — podpisem (profil zaufany albo kwalifikowany) albo danymi autoryzującymi"),
+        DocumentOperation("Przelew do urzędu", "DeclarationTransfer", () => Fire(() => OpenTaxPayment(TaxDeadlineKinds.VatPayment, d.Selected!.Item.Period!.Value, null)), () => d.CanPay,
+            hint: "Numer rachunku podatkowego, tytuł przelewu i kod QR wpłaty VAT z zaznaczonej deklaracji. „Zamknij” wraca do deklaracji."),
         DocumentOperation("Usuń niewysłaną", "DeclarationDelete", () => Fire(d.Delete), () => d.CanDelete),
         DocumentOperation("Otwórz folder", "DeclarationFolder", d.OpenFolder, () => true, gap: true, hint: d.Folder),
         DocumentOperation("Odśwież", "DeclarationRefresh", () => Fire(d.Refresh), () => true),

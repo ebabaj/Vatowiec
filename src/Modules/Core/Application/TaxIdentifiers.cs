@@ -22,13 +22,7 @@ public interface IIdentifierChecksum
 public sealed class PolishNipChecksum : IIdentifierChecksum
 {
     public string Key => "pl-nip-mod11-v1";
-    public bool IsValid(string value)
-    {
-        if (!Regex.IsMatch(value, "^[0-9]{10}$", RegexOptions.CultureInvariant)) return false;
-        int[] weights = [6, 5, 7, 2, 3, 4, 5, 6, 7];
-        var sum = Enumerable.Range(0, 9).Sum(i => (value[i] - '0') * weights[i]) % 11;
-        return sum != 10 && sum == value[9] - '0';
-    }
+    public bool IsValid(string value) => Vatowiec.SharedContracts.PolishNip.IsValid(value);
 }
 
 public sealed class TaxIdentifierValidator(IEnumerable<IIdentifierChecksum> checksums)

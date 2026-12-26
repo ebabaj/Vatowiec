@@ -118,6 +118,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     public bool CanOpenFile => selected?.Item.FileName is not null || selected?.Item.FileAvailable == true;
     public bool CanOpenUpo => selected?.Item.UpoPdfFileName is not null || selected?.Item.UpoFileName is not null;
     // ADR-076: wysyłka do bramki MF — deklaracja z plikiem w bazie plików; prawo i blokady sprawdza serwer (panel je pokazuje).
+    public bool CanPay => selected is { IsLedger: false, IsEuSummary: false, Item: { Period: not null, TaxDue: > 0 } };
     public bool CanOpenSubmission => selected is { IsEuSummary: false, Item.FileAvailable: true };
     public DeclarationSubmissionViewModel? Submission => submission;
     public bool HasSubmission => submission is not null;

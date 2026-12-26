@@ -27,7 +27,7 @@ public static class ContractorChangeText
             ("IsDefault", "Preferowany"), ("IsActive", "Status")],
         ["ContractorContact"] = [("FirstName", "Imię"), ("Name", "Nazwisko / nazwa kontaktu"), ("PositionId", "Stanowisko"), ("Email", "E-mail"), ("Phone", "Telefon"),
             ("BirthDate", "Data urodzenia"), ("Street", "Ulica"), ("BuildingNo", "Nr domu"), ("ApartmentNo", "Nr lokalu"), ("PostalCode", "Kod pocztowy"),
-            ("City", "Miejscowość"), ("CountryCode", "Kraj"), ("TaxOfficeCode", "Urząd skarbowy (PIT)"), ("OwnerTerms", "Udział i opodatkowanie"), ("Notes", "Uwagi")],
+            ("City", "Miejscowość"), ("CountryCode", "Kraj"), ("TaxOfficeCode", "Urząd skarbowy (PIT)"), ("TaxId", "NIP właściciela"), ("OwnerTerms", "Udział i opodatkowanie"), ("Notes", "Uwagi")],
         ["ContractorBankAccount"] = [("AccountNumber", "Numer rachunku"), ("CurrencyCode", "Waluta"), ("BankName", "Bank"), ("Bic", "BIC/SWIFT"),
             ("AccountHolderName", "Właściciel"), ("Name", "Nazwa"), ("IsDefault", "Domyślny"), ("IsActive", "Status"), ("Notes", "Uwagi")],
         ["ContractorTradeTerms"] = [("PaymentDays", "Termin płatności (dni)"), ("PaymentMethodCode", "Sposób płatności"), ("CurrencyCode", "Waluta"),

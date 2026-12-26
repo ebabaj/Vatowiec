@@ -5,7 +5,7 @@ namespace Vatowiec.Core.Application;
 public sealed record TaxCalendarSetting(int FromPeriod, string Form, string? AdvancePayments, string? VatStatus);
 
 // LumpSumModes — sposób wpłat ryczałtu wybrany przez właściciela na rok (ADR-085); brak roku — jak w ustawieniach firmy.
-public sealed record TaxCalendarOwner(int ContactId, string Name, OwnerTaxTerms[] Terms, IReadOnlyDictionary<int, string?>? LumpSumModes = null);
+public sealed record TaxCalendarOwner(int ContactId, string Name, OwnerTaxTerms[] Terms, IReadOnlyDictionary<int, string?>? LumpSumModes = null, TaxPayer? Payer = null);
 
 // Obliczenie zaliczki albo ryczałtu za okres: Problem — pierwsza uwaga, która je wstrzymuje.
 public sealed record TaxCalendarAdvance(int ContactId, int Period, bool IsLumpSum, decimal? ToPay, decimal Paid, bool MaySkipPayment, string? Problem);
@@ -17,8 +17,9 @@ public sealed record TaxCalendarContribution(int Period, int? ContactId, decimal
 
 public sealed record TaxCalendarMark(string Kind, int Period, int? ContactId, string By);
 
+// Company — firma jako podatnik VAT; Unnamed — podatnik PIT, gdy firma nie ma kontaktu „Właściciel”.
 public sealed record TaxCalendarSource(DateOnly Today, TaxCalendarSetting[] Settings, string? JpkVatForm, TaxCalendarOwner[] Owners, TaxCalendarAdvance[] Advances,
-    TaxCalendarFile[] Files, int[] EuMonths, TaxCalendarContribution[] Contributions, DateOnly[] Inventories, TaxCalendarMark[] Marks);
+    TaxCalendarFile[] Files, int[] EuMonths, TaxCalendarContribution[] Contributions, DateOnly[] Inventories, TaxCalendarMark[] Marks, TaxPayer? Company = null, TaxPayer? Unnamed = null);
 
 // ADR-100 §3: terminy firmy z jej ustawień i danych. Dni i podstawy prawne terminów, których nie mają zestawy reguł (ADR-086), są wyłącznie tutaj;
 // terminy wpłat zaliczek i ryczałtu podaje zestaw reguł. Program nie zgaduje obowiązku: bez formy opodatkowania albo rodzaju JPK_VAT mówi, czego brakuje.
@@ -34,19 +35,22 @@ public static class TaxCalendar
     private const string LedgerSource = "art. 24a ust. 1e ustawy o PIT, art. 15 ust. 12 ustawy o ryczałcie; Dz.U. 2021 poz. 2105 art. 66";
     private const string InventorySource = "rozporządzenie o prowadzeniu KPiR (Dz.U. 2025 poz. 1299)";
 
+    private const string PeselNote = "Właściciel niezarejestrowany do VAT może mieć w urzędzie identyfikator PESEL. Wpłatę na rachunek z NIP urząd też zaksięguje.";
+
     public static (TaxDeadline[] Deadlines, string[] Remarks) Build(TaxCalendarSource source, TaxRuleBook book, DateOnly from, DateOnly to)
     {
         var all = new List<TaxDeadline>();
         TaxCalendarSetting? Setting(int period) => TaxYearSettingRules.EffectiveFor(source.Settings, x => x.FromPeriod, period);
         void Add(string kind, int period, int? contact, DateOnly statutory, string title, string name, string law, string? person = null, decimal? amount = null,
-            bool done = false, string? note = null, bool correction = false, bool moves = true)
+            bool done = false, string? note = null, bool correction = false, bool moves = true, TaxPayment? payment = null)
         {
             var date = moves ? PolishHolidays.NextWorkingDay(statutory) : statutory;
             if (date < from || date > to) return;
             var mark = source.Marks.FirstOrDefault(x => x.Kind == kind && x.Period == period && x.ContactId == contact);
             var state = correction ? TaxDeadlineStates.Correction : done ? TaxDeadlineStates.Done : mark is not null ? TaxDeadlineStates.Marked
                 : date < source.Today ? TaxDeadlineStates.Overdue : TaxDeadlineStates.Open;
-            all.Add(new(kind, period, contact, date, statutory, title, name, person, amount, state, note, law, state == TaxDeadlineStates.Marked ? mark!.By : null));
+            all.Add(new(kind, period, contact, date, statutory, title, name, person, amount, state, note, law, state == TaxDeadlineStates.Marked ? mark!.By : null,
+                state == TaxDeadlineStates.Done || amount == 0 ? null : payment));
         }
 
         // Okres poprzedza termin najwyżej o kilkanaście miesięcy (zeznanie za rok do 30 kwietnia).
@@ -67,6 +71,10 @@ public static class TaxCalendar
         }
         return ([.. all.OrderBy(x => x.Date).ThenBy(x => Array.IndexOf(TaxDeadlineKinds.All, x.Kind)).ThenBy(x => x.Period).ThenBy(x => x.ContactId)], [.. Remarks(source, Setting)]);
 
+        TaxCalendarOwner[] Owners() => source.Owners.Length > 0 ? source.Owners : [new(0, "", [], Payer: source.Unnamed)];
+        // Osoba niezarejestrowana do VAT (firma zwolniona, wspólnik spółki) ma według MF identyfikator PESEL, ale wpłatę na rachunek z NIP urząd też księguje.
+        TaxPayment? Payment(TaxCalendarOwner owner, TaxCalendarSetting setting, string symbol, string period) => owner.Payer is not { } payer ? null
+            : TaxPayments.Create(payer, symbol, period, payer.Account is not null && (setting.VatStatus == VatStatuses.Exempt || source.Owners.Length > 1) ? PeselNote : null);
         static DateOnly Day(DateOnly month, int day) => new(month.Year, month.Month, day);
         TaxCalendarFile? File(string form, int period) => source.Files.FirstOrDefault(x => x.FormCode == form && x.Period == period);
 
@@ -90,7 +98,9 @@ public static class TaxCalendar
                 });
             if (!settles) return;
             Add(TaxDeadlineKinds.VatPayment, period, null, due, "Wpłata VAT", quarterly ? Quarter(period) : name, law, amount: sent?.TaxDue, done: sent?.TaxDue == 0,
-                note: sent?.TaxDue == 0 ? "Z deklaracji nie wynika wpłata." : sent?.TaxDue is null ? "Kwota będzie znana po wytworzeniu pliku JPK_VAT z deklaracją." : null);
+                note: sent?.TaxDue == 0 ? "Z deklaracji nie wynika wpłata." : sent?.TaxDue is null ? "Kwota będzie znana po wytworzeniu pliku JPK_VAT z deklaracją." : null,
+                payment: source.Company is null ? null : quarterly ? TaxPayments.Create(source.Company, TaxPayments.VatQuarterly, TaxPayments.Quarter(period))
+                    : TaxPayments.Create(source.Company, TaxPayments.VatMonthly, TaxPayments.Month(period)));
         }
 
         void Social(int period, DateOnly next, string name)
@@ -107,7 +117,7 @@ public static class TaxCalendar
         void Advances(int period, TaxCalendarSetting setting)
         {
             // Bez kontaktu „Właściciel” termin jest znany, a podatnik i kwota — nie.
-            foreach (var owner in source.Owners.Length > 0 ? source.Owners : [new TaxCalendarOwner(0, "", [])])
+            foreach (var owner in Owners())
             {
                 if (source.Owners.Length > 0 && OwnerTaxRules.ShareFor(owner.Terms, source.Owners.Length, period).Numerator == 0) continue;
                 var form = OwnerForm(owner, setting, period);
@@ -133,7 +143,9 @@ public static class TaxCalendar
                         { MaySkipPayment: true } => "Tak małej kwoty nie trzeba wpłacać — przechodzi na następny okres.",
                         { Paid: > 0 } => "Wpisana wpłata nie pokrywa całej kwoty; kwota obok to reszta.",
                         _ => null
-                    });
+                    },
+                    payment: Payment(owner, setting, lump ? TaxPayments.LumpSum : form == IncomeTaxForms.Linear ? TaxPayments.Linear : TaxPayments.Scale,
+                        mode == AdvancePaymentModes.Quarterly ? TaxPayments.Quarter(period) : TaxPayments.Month(period)));
             }
         }
 
@@ -143,14 +155,15 @@ public static class TaxCalendar
             var (last, label) = (year * 100 + 12, $"{year} r.");
             var april = new DateOnly(year + 1, 4, 30);
             var forms = Enumerable.Range(1, 12).Select(x => (Period: year * 100 + x, Setting: Setting(year * 100 + x))).Where(x => x.Setting is not null).ToArray();
-            foreach (var owner in source.Owners.Length > 0 ? source.Owners : [new TaxCalendarOwner(0, "", [])])
+            foreach (var owner in Owners())
                 foreach (var form in forms.Where(x => source.Owners.Length == 0 || OwnerTaxRules.ShareFor(owner.Terms, source.Owners.Length, x.Period).Numerator > 0)
                     .Select(x => OwnerForm(owner, x.Setting!, x.Period)).Distinct())
                 {
                     var (kind, code) = ReturnOf(form);
                     if (code.Length == 0) continue;
                     Add(kind, last, owner.ContactId == 0 ? null : owner.ContactId, april, $"Zeznanie {code} i wpłata podatku", label,
-                        form == IncomeTaxForms.LumpSum ? LumpSumReturnSource : ReturnSource, Person(owner), note: "Zeznanie składa się od 15 lutego.");
+                        form == IncomeTaxForms.LumpSum ? LumpSumReturnSource : ReturnSource, Person(owner), note: "Zeznanie składa się od 15 lutego.",
+                        payment: Payment(owner, forms[^1].Setting!, code, TaxPayments.Year(year)));
                 }
             var (kpir, revenue) = (forms.Any(x => IncomeTaxForms.KeepsKpir(x.Setting!.Form)), forms.Any(x => x.Setting!.Form == IncomeTaxForms.LumpSum));
             // Za 2026 r. pliki roczne składają firmy z JPK_V7M, pozostałe pierwszy raz za 2027 r. (ADR-088 §1).

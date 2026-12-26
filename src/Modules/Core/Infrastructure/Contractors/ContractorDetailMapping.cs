@@ -66,6 +66,7 @@ public static class ContractorDetailMapping
             {
                 value = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
                 if (property.Name is "CountryCode" or "Bic") value = ((string?)value)?.ToUpperInvariant();
+                if (property.Name == nameof(DetailValues.TaxId)) value = PolishNip.Digits(text);
             }
             target.SetValue(entity, value);
         }

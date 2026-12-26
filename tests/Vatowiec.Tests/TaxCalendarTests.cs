@@ -1,4 +1,5 @@
 using Vatowiec.Core.Application;
+using Vatowiec.Core.Infrastructure;
 using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
@@ -125,6 +126,49 @@ public sealed class TaxCalendarTests
         var next = Year(source, 2027);
         Assert.Equal(5, One(next, TaxDeadlineKinds.ReturnScale, 202612).ContactId); Assert.Equal(6, One(next, TaxDeadlineKinds.ReturnLinear, 202612).ContactId);
         Assert.Equal(items.Length, items.Select(x => x.Key).Distinct().Count());
+    }
+
+    // Dwa wzorce sprawdzone w generatorze Ministerstwa Finansów (z testów eLiczydła) — NIP wymyślone.
+    [Theory]
+    [InlineData("1111111111", "74101000712222111111111100")]
+    [InlineData("213-456-78-90", "77101000712222213456789000")]
+    [InlineData("2134567891", null)] // zła cyfra kontrolna
+    [InlineData("PL 111 111 11 11", "74101000712222111111111100")]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Account_FollowsMinistryFormula(string? taxId, string? expected) =>
+        Assert.Equal(expected, TaxPayments.Account(PolishNip.Digits(taxId), new IbanNetBankAccountValidator()));
+
+    [Fact]
+    public void Owner_UsesCompanyTaxIdOnlyWhenFirmIsOnePerson()
+    {
+        var accounts = new IbanNetBankAccountValidator();
+        Assert.Equal("1111111111", TaxPayments.Owner(null, "111-111-11-11", true, 1, null, accounts).TaxId);
+        Assert.Equal("1111111111", TaxPayments.Owner("1111111111", "1234563218", false, 2, null, accounts).TaxId);
+        foreach (var missing in new[] { TaxPayments.Owner(null, "1111111111", false, 1, null, accounts), TaxPayments.Owner(null, "1111111111", true, 2, null, accounts) })
+            Assert.Equal((null, true), (missing.Account, missing.Problem!.Contains("kontakcie „Właściciel”")));
+        Assert.Contains("karcie Twojej firmy", TaxPayments.Owner(null, null, true, 1, null, accounts).Problem);
+    }
+
+    [Fact]
+    public void Payments_HaveSymbolAndPeriodOfDeadline()
+    {
+        var payer = new TaxPayer("1111111111", "74101000712222111111111100", "Urząd");
+        TaxCalendarSource With(TaxCalendarSource x) => x with { Company = payer, Owners = [Owner with { Payer = payer }] };
+        string? Title(TaxCalendarSource source, string kind, int period, int year = 2026) => One(Year(With(source), year), kind, period).Payment?.Title;
+        Assert.Equal("PIT 26M10 / NIP 1111111111", Title(Source(), TaxDeadlineKinds.IncomeTax, 202610));
+        Assert.Equal("PPL 26K03 / NIP 1111111111", Title(Source(IncomeTaxForms.Linear, AdvancePaymentModes.Quarterly), TaxDeadlineKinds.IncomeTax, 202609));
+        Assert.Equal("PPE 26M10 / NIP 1111111111", Title(Source(IncomeTaxForms.LumpSum), TaxDeadlineKinds.LumpSum, 202610));
+        Assert.Equal("JPK-V7M 26M10 / NIP 1111111111", Title(Source(), TaxDeadlineKinds.VatPayment, 202610));
+        Assert.Equal("JPK-V7K 26K03 / NIP 1111111111", Title(Source(jpk: JpkVatForms.Quarterly), TaxDeadlineKinds.VatPayment, 202609));
+        Assert.Equal("PIT-36 26R / NIP 1111111111", Title(Source(), TaxDeadlineKinds.ReturnScale, 202612, 2027));
+        Assert.Equal("PIT-28 26R / NIP 1111111111", Title(Source(IncomeTaxForms.LumpSum), TaxDeadlineKinds.ReturnLumpSum, 202612, 2027));
+        Assert.Null(Title(Source(), TaxDeadlineKinds.Social, 202610)); // ZUS ma własne rachunki
+        Assert.Null(One(Year(With(Source())), TaxDeadlineKinds.IncomeTax, 202610).Payment!.Note);
+        Assert.Contains("PESEL", One(Year(With(Source(vat: VatStatuses.Exempt, jpk: null))), TaxDeadlineKinds.IncomeTax, 202610).Payment!.Note);
+        // Bez wpłaty nie ma przelewu.
+        Assert.Null(One(Year(With(Source()) with { Files = [new(JpkV7Forms.Monthly, 202610, true, 0)] }), TaxDeadlineKinds.VatPayment, 202610).Payment);
+        Assert.Null(One(Year(With(Source()) with { Advances = [new(5, 202610, false, 300, 300, false, null)] }), TaxDeadlineKinds.IncomeTax, 202610).Payment);
     }
 
     [Fact]

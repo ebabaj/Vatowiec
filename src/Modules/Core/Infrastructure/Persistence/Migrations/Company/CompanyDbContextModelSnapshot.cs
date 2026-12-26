@@ -1172,6 +1172,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("TaxId")
+                        .HasColumnType("char(10)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("TaxOfficeCode")
                         .HasColumnType("char(4)")
                         .UseCollation("Latin1_General_100_BIN2");
@@ -1189,6 +1193,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("ContractorContacts", "core", t =>
                         {
                             t.HasCheckConstraint("CK_ContractorContacts_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
+
+                            t.HasCheckConstraint("CK_ContractorContacts_TaxId", "[TaxId] IS NULL OR ([TaxId] NOT LIKE '%[^0-9]%' AND LEN([TaxId]) = 10)");
 
                             t.HasCheckConstraint("CK_ContractorContacts_TaxOffice", "[TaxOfficeCode] IS NULL OR ([TaxOfficeCode] NOT LIKE '%[^0-9]%' AND LEN([TaxOfficeCode]) = 4)");
                         });

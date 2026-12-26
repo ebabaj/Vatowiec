@@ -5,7 +5,7 @@ namespace Vatowiec.SharedContracts;
 // ADR-084 §6: dane przesyłane między serwerem a klientem — zaliczki na podatek dochodowy.
 
 // Podatnik: kontakt „Właściciel” własnej firmy z udziałem i opodatkowaniem od miesiąca.
-public sealed record IncomeTaxOwner(int ContactId, string Name, OwnerTaxTerms[] Terms, string? TaxOfficeCode = null);
+public sealed record IncomeTaxOwner(int ContactId, string Name, OwnerTaxTerms[] Terms, string? TaxOfficeCode = null, string? TaxId = null);
 
 internal static class IncomeTaxText
 {

@@ -94,7 +94,7 @@ public sealed class TaxProfileTests
     {
         var columns = TableCatalog.ContractorContacts.Columns.Select(x => x.Id).ToArray();
         Assert.Equal(["Name", "FirstName", "Position", "Email", "Phone", "Street", "BuildingNo", "ApartmentNo", "PostalCode", "City",
-            "CountryCode", "BirthDate", "Notes", "OwnerShare", "TaxOfficeCode"], columns);
+            "CountryCode", "BirthDate", "Notes", "OwnerShare", "TaxOfficeCode", "TaxId"], columns);
         Assert.Equal("Nazwisko / nazwa kontaktu", TableCatalog.ContractorContacts.Columns[0].Label);
         // Kolumna „Position” pokazuje nazwę ze słownika (PositionId), „OwnerShare” — udział na dziś (OwnerTerms); pozostałe to pola DetailValues.
         Assert.All(columns.Where(x => x is not ("Position" or "OwnerShare")), x => Assert.NotNull(typeof(DetailValues).GetProperty(x)));

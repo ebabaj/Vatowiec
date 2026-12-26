@@ -879,7 +879,8 @@ public static class TableCatalog
         new("City", "Miejscowość", "Text", 9, true, Width: 150), new("CountryCode", "Kraj", "Text", 10, Width: 64),
         new("BirthDate", "Data urodzenia", "Date", 11, Format: "dd.MM.yyyy", Width: 115),
         new("Notes", "Uwagi", "Text", 12, true, Width: 220),
-        new("OwnerShare", "Udział właściciela", "Text", 13, Width: 120), new("TaxOfficeCode", "Urząd skarbowy (PIT)", "Text", 14, Width: 220)]);
+        new("OwnerShare", "Udział właściciela", "Text", 13, Width: 120), new("TaxOfficeCode", "Urząd skarbowy (PIT)", "Text", 14, Width: 220),
+        new("TaxId", "NIP właściciela", "Text", 15, Width: 120)]);
     public static readonly TableDefinition ContractorBankAccounts = new("ContractorBankAccounts", "ViewContractors", [
         new("AccountNumber", "Numer rachunku", "Text", 0, true, CanHide: false, Width: 280),
         new("CurrencyCode", "Waluta", "Text", 1, true, Width: 70), new("BankName", "Bank", "Text", 2, true, Width: 200),
