@@ -45,9 +45,7 @@ function Text($process, [string]$id, [string]$value) {
         $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($value)
     } else {
         # Only a known fixture window is focused. This fictional test password is never persisted by the script.
-        $null = [PersonalVerificationWindows]::SetForegroundWindow($process.MainWindowHandle)
-        $element.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('^a')
-        [System.Windows.Forms.SendKeys]::SendWait($value)
+        Send-OwnKeys $process $element @('^a', $value)
     }
 }
 function StartFixture {
@@ -104,11 +102,7 @@ function CloseFixture($desktop) {
     $null = $desktop.CloseMainWindow()
     $null = Until {
         if ($desktop.HasExited) { return $true }
-        $condition = [System.Windows.Automation.AndCondition]::new(
-            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $desktop.Id),
-            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Zamykanie VATowca'))
-        $warning = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
-        if ($warning) { $warning.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() }
+        Close-OwnWindow $desktop 'Zamykanie VATowca'
         return $false
     } 'desktop graceful close' 100
 }

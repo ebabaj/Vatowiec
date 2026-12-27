@@ -32,6 +32,7 @@ $checks=[Collections.Generic.List[string]]::new()
 $owned=[Collections.Generic.List[Diagnostics.Process]]::new()
 $completed=$false
 New-Item -ItemType Directory -Path $results -Force | Out-Null
+. (Join-Path $PSScriptRoot 'Own-Windows.ps1')
 . (Join-Path $PSScriptRoot 'Personal-UiTestHelpers.ps1')
 function Compile([string]$version) {
     $out=Join-Path $results ('Installer-'+$version)
