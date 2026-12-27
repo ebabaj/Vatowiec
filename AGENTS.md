@@ -557,6 +557,10 @@ i ich stan zmienia tylko `KsefSubmissions`, wysyła `KsefSubmissionService` (Ope
 (`KsefSubmissions.Locked`, kod `document_sending`) — nowa ścieżka zapisu dokumentu też musi to sprawdzić. Numer dostaje dokument tylko z produkcji. Panel klienta: `KsefSendViewModel`.
 **Data i skrót faktury z KSeF (ADR-055 §13):** datę wystawienia faktury w skrzynce podaje sama faktura (`P_1`), nie metadane paczki; zgodność skrótu pliku liczy wyłącznie `KsefSync.HashMatches`.
 
+**SMS przez iPhone (właściciel 2026-12-27: „Akceptuję ADR-104, nie wdrażaj jeszcze”, [ADR-104](docs/adr/ADR-104-wysylka-sms-przez-iphone.md)):** próba wysyłki przez Bluetooth MAP się udała, ale w programie nic nie wdrożono —
+nie dodawaj `ISmsProvider` ani kodu Bluetooth bez polecenia wdrożenia. Decyzje z 2026-12-27: zaczynamy od Bluetooth, zamknięcie Phone Link na czas wysyłki jest do przyjęcia,
+a SMS służy do poinformowania właściciela firmy o podatkach do zapłaty (kwota i termin z kalendarza ADR-100). Źródła próby są w nieśledzonym `artifacts/sms-poc`; numeru testowego i adresów urządzeń nie wpisuj do repozytorium.
+
 **Kwoty składek ZUS (właściciel 2026-12-26: „Męczy mnie to klepanie”, [ADR-081](docs/adr/ADR-081-profil-podatkowy-okresy-i-skladki.md) §2.3a):** podpowiada je wyłącznie `ZusContributions`
 z ogłoszonych wielkości; rok bez ogłoszenia nie ma podpowiedzi. Kwoty społeczne są zawsze bez Funduszu Pracy, bo się go nie odlicza. „Powiel” i dodawanie kilku miesięcy pomijają miesiące z wpisem i nie dodają
 składek z przyszłą datą zapłaty. Kwotę i datę zatwierdza użytkownik.
