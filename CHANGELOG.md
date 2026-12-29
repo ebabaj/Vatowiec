@@ -17,6 +17,10 @@ danych i dostosowuje je do nowej wersji.
 - **Ctrl+C w tabelach.** Skrót kopiuje zaznaczoną komórkę w każdej tabeli, także tylko do odczytu; dotąd w schowku zostawała poprzednia wartość. Kwota
   kopiuje się bez odstępów między tysiącami, więc arkusz rozpoznaje ją jako liczbę. To samo robi „Kopiuj wartość” pod prawym przyciskiem myszy. Gdy
   schowek jest zajęty, program mówi, że nie skopiował.
+- **Wszystkie miesiące w zaliczkach na podatek dochodowy.** Ekran pokazuje 12 miesięcy roku także wtedy, gdy zaliczki wpłacasz co kwartał: przychody, koszty
+  i dochód albo stratę za każdy miesiąc oraz od początku roku. Przy zaliczkach kwartalnych są też wyróżnione podsumowania kwartałów, a zaliczka i wpłata są
+  tylko przy nich. Miesiąc bez obrotów albo z inną formą opodatkowania jest opisany. Kwoty zaliczek się nie zmieniają.
+- **„Zamknij” zawsze widoczne.** Na ekranie, na którym w trakcie pracy przybywało przycisków po prawej, ostatni z nich był ucięty.
 
 ## 0.2.6 — 27 grudnia 2026
 

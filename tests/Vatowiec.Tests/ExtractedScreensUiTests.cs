@@ -349,7 +349,26 @@ public sealed partial class DesktopTests
             Click(window, "IncomeTaxUnpaidApply");
             await Until(() => api.IncomeTax.Items.Count == 2 && rows.ItemCount == 1);
             Click(window, "IncomeTaxBack");
-            await Until(() => model.IncomeTax.IsPeriods);
+            await Until(() => model.IncomeTax.IsPeriods && rows.ItemCount == 12);
+
+            // §11.7: przy zaliczkach kwartalnych te same 12 miesięcy i wyróżnione kwartały; z miesiąca przechodzi się do obliczenia kwartału.
+            api.IncomeTax.Mode = AdvancePaymentModes.Quarterly;
+            api.IncomeTax.LastMonth = 8;
+            Click(window, "IncomeTaxRefresh");
+            await Until(() => rows.ItemCount == 15 && model.StatusCountText == "Miesiące: 12 · kwartały: 3");
+            model.IncomeTax.Current = model.IncomeTax.Rows[0];
+            await Until(() => Find<Border>(window, "IncomeTaxDetails").IsEffectivelyVisible && Find<ItemsControl>(window, "IncomeTaxSteps").ItemCount == model.IncomeTax.Steps.Length);
+            Assert.False(Find<Button>(window, "IncomeTaxSave").IsEffectivelyEnabled);
+            // Przybyła operacja „Obliczenie kwartału” — „Zamknij” nadal mieści się w kolumnie.
+            await Until(() => Find<Button>(window, "IncomeTaxClose") is { Bounds.Height: > 0 } close && close.FindAncestorOfType<OperationColumn>() is { } column &&
+                close.TranslatePoint(new Point(0, close.Bounds.Height), column)!.Value.Y <= column.Bounds.Height);
+            Snapshot(window, "zaliczki-kwartalne-miesiac");
+            StackPanel Row(int index) => rows.ContainerFromIndex(index)!.GetVisualDescendants().OfType<StackPanel>().First(x => x is not TableCells);
+            Assert.Equal((false, true), (Row(0).Classes.Contains("tableSummary"), Row(3).Classes.Contains("tableSummary")));
+            Click(window, "IncomeTaxQuarter");
+            await Until(() => model.IncomeTax.Current == model.IncomeTax.Rows[3] && rows.SelectedIndex == 3);
+            Assert.True(Find<Button>(window, "IncomeTaxSave").IsEffectivelyEnabled);
+            Snapshot(window, "zaliczki-kwartalne");
             Click(window, "IncomeTaxClose");
             await Until(() => model.IsDashboard);
         });

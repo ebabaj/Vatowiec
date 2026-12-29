@@ -24,6 +24,26 @@ public static class IncomeTaxSetup
         ?? inventories.Where(x => x.Date.Year == year && x.Reason is KpirInventoryReasons.BusinessStart or KpirInventoryReasons.LumpSumLoss)
             .OrderBy(x => x.Date).ThenBy(x => x.Id).LastOrDefault(x => x.Date.Year == year);
 
+    public static int[] MonthsOf(int year) => [.. Enumerable.Range(1, 12).Select(x => year * 100 + x)];
+
+    // Forma i sposób wpłat właściciela w miesiącu: jego wpis, a bez niego ustawienie firmy.
+    private static IncomeTaxFirmTerms? Firm(IncomeTaxSource source, int month) => TaxYearSettingRules.EffectiveFor(source.Firm, x => x.FromPeriod, month);
+
+    public static string? FormFor(IncomeTaxSource source, IncomeTaxOwner owner, int month) => Firm(source, month)?.Form is { } firm
+        ? IncomeTaxForms.KeepsKpir(firm) ? OwnerTaxRules.EffectiveFor(owner.Terms, month)?.IncomeTaxForm ?? firm : firm : null;
+
+    // Miesiące, które obejmują zaliczki: pierwszy nieprzerwany ciąg miesięcy na skali albo podatku liniowym.
+    public static int[] ActiveMonths(IncomeTaxSource source, IncomeTaxOwner owner) => [.. MonthsOf(source.Year)
+        .SkipWhile(x => !IncomeTaxForms.KeepsKpir(FormFor(source, owner, x))).TakeWhile(x => IncomeTaxForms.KeepsKpir(FormFor(source, owner, x)))];
+
+    // Kwoty księgi tych miesięcy z udziałem właściciela — także miesiące bez wpisów, do ostatniego rozliczanego.
+    public static IncomeTaxMonth[] Ledger(IncomeTaxSource source, IncomeTaxOwner owner, int[] active) => [.. active.Where(x => x <= source.LastPeriod).Select(period =>
+    {
+        var row = source.Ledger.SingleOrDefault(x => x.Period == period);
+        var (n, d) = OwnerTaxRules.ShareFor(owner.Terms, source.Owners.Length, period);
+        return new IncomeTaxMonth(period, row?.Revenue ?? 0, row?.Costs ?? 0, n, d);
+    })];
+
     public static (string? Problem, IncomeTaxInput? Input) Build(TaxRuleBook book, IncomeTaxSource source)
     {
         var year = source.Year;
@@ -32,16 +52,12 @@ public static class IncomeTaxSetup
         if (source.Owners.SingleOrDefault(x => x.ContactId == source.ContactId) is not { } owner)
             return ("Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null);
 
-        // Forma i sposób wpłat właściciela w miesiącu: jego wpis, a bez niego ustawienie firmy.
-        var months = Enumerable.Range(1, 12).Select(x => year * 100 + x).ToArray();
-        IncomeTaxFirmTerms? Firm(int month) => TaxYearSettingRules.EffectiveFor(source.Firm, x => x.FromPeriod, month);
-        string? Form(int month) => Firm(month)?.Form is { } firm
-            ? IncomeTaxForms.KeepsKpir(firm) ? OwnerTaxRules.EffectiveFor(owner.Terms, month)?.IncomeTaxForm ?? firm : firm : null;
-        string? Mode(int month) => OwnerTaxRules.EffectiveFor(owner.Terms, month)?.AdvancePayments ?? Firm(month)?.AdvancePayments;
+        string? Form(int month) => FormFor(source, owner, month);
+        string? Mode(int month) => OwnerTaxRules.EffectiveFor(owner.Terms, month)?.AdvancePayments ?? Firm(source, month)?.AdvancePayments;
 
-        var active = months.SkipWhile(x => !IncomeTaxForms.KeepsKpir(Form(x))).TakeWhile(x => IncomeTaxForms.KeepsKpir(Form(x))).ToArray();
+        var active = ActiveMonths(source, owner);
         if (active.Length == 0)
-            return (Form(months[11]) is { } other
+            return (Form(year * 100 + 12) is { } other
                 ? $"W {year} r. forma opodatkowania to „{IncomeTaxForms.Label(other)}”. Ten ekran liczy zaliczki na skali i podatku liniowym."
                 : $"Nie ustalono formy opodatkowania na {year} r. (Ustawienia firmy → Podatki).", null);
         var first = active[0];
@@ -69,12 +85,7 @@ public static class IncomeTaxSetup
         if (active.Where(x => x <= last && !OwnerTaxRules.IsWhole(all, x)).Select(x => (int?)x).FirstOrDefault() is { } wrong)
             problems.Add(new(wrong, $"Udziały właścicieli w {ClosedPeriodAreas.Month(wrong)} nie dają razem 100% — uzupełnij je na karcie własnej firmy (Kontakty → Właściciel)."));
         (int Numerator, int Denominator) Share(IncomeTaxOwner person, int month) => OwnerTaxRules.ShareFor(person.Terms, source.Owners.Length, month);
-        var ledger = active.Where(x => x <= last).Select(period =>
-        {
-            var row = source.Ledger.SingleOrDefault(x => x.Period == period);
-            var (n, d) = Share(owner, period);
-            return new IncomeTaxMonth(period, row?.Revenue ?? 0, row?.Costs ?? 0, n, d);
-        }).ToArray();
+        var ledger = Ledger(source, owner, active);
 
         // Składki: wskazany właściciel albo — gdy jest tylko jeden wspólnik — on; inaczej nie wiadomo, czyja.
         var form = Form(first)!;

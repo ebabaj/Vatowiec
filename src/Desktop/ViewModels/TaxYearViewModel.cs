@@ -18,6 +18,7 @@ public sealed class IncomeTaxTableRow(string view, object item, Func<string, obj
     public bool HasCheck => item is IncomeTaxUnpaidCandidate;
     public string Name => item is IncomeTaxUnpaidCandidate x ? x.Number ?? $"dokument {x.DocumentId}" : "";
     public string View => view;
+    public bool IsSummary { get; init; } // podsumowanie kwartału — wyróżnione, poza sumą miesięcy
     public object Item => item; // ID rekordu na pasku stanu
     public string? RowVersion => rowVersion;
     public object? Cell(string column) => cell(column);
@@ -41,8 +42,16 @@ public sealed class IncomeTaxTableRow(string view, object item, Func<string, obj
         IncomeTaxUnpaidCandidate x => $"{view}:{x.DocumentId}:{x.DueDate:yyyyMMdd}",
         LumpSumRow x => $"{view}:{x.Source}:{x.Rate}",
         TaxOwnCell x => $"{view}:{x.Name}:{x.Month}",
+        IncomeTaxMonthSummary x => $"{view}:M:{x.Period}",
         _ => $"{view}:{Id ?? (item as IncomeTaxRow)?.Values.Period ?? (item as LumpSumPeriodRow)?.Values.Period}"
     };
+}
+
+// Okres w tabeli: nazwa do pokazania, kolejność według kalendarza (miesiące, a po nich podsumowanie ich kwartału).
+public sealed record PeriodCell(int Order, string Text) : IComparable
+{
+    public int CompareTo(object? other) => other is PeriodCell x ? Order.CompareTo(x.Order) : 1;
+    public override string ToString() => Text;
 }
 
 // ADR-086 §6: wielkość z reguł podatkowych do wpisania — na cały rok (Month puste) albo na miesiąc; Saved — wpisana wartość.
@@ -137,7 +146,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     public IncomeTaxTableRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
     public string PartLabel => CountName;
     protected abstract string CountName { get; }
-    public string CountText => TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false)
+    public virtual string CountText => TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false)
         + (all.Count(x => x.Selected) is > 0 and var marked ? $" · zaznaczone: {marked}" : "");
     public string CountHint => TableCounts.Hint(CountName, $"za {year} r.", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
 
@@ -225,12 +234,14 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
         var key = current?.Key;
         rows = LocalTable.Apply(all, Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
         // Po odczycie okresów — ostatnio wskazany, a bez niego pierwszy do zapisania.
-        current = all.FirstOrDefault(x => x.Key == key) ?? (IsPeriods ? all.FirstOrDefault(x => !IsSaved(x)) ?? all.LastOrDefault() : null);
+        current = all.FirstOrDefault(x => x.Key == key) ?? (IsPeriods ? all.FirstOrDefault(x => IsSettled(x) && !IsSaved(x)) ?? all.LastOrDefault(IsSettled) : null);
         ChangedAll();
         TableRows.Select(rows, current);
     }
 
     protected abstract bool IsSaved(IncomeTaxTableRow period);
+    // Wiersz okresu, za który liczy się zaliczkę (przy kwartalnych miesiące są tylko zestawieniem).
+    protected virtual bool IsSettled(IncomeTaxTableRow period) => true;
 
     public Task Arrange() { ArrangeRows(); return Task.CompletedTask; }
 

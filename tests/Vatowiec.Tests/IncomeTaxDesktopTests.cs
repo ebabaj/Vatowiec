@@ -26,11 +26,11 @@ public sealed class IncomeTaxDesktopTests
     {
         var (model, api, messages) = Create();
         await model.Load();
-        Assert.Equal((2027, 2, "Okresy: 2"), (model.Year, model.Rows.Length, model.CountText));
+        Assert.Equal((2027, 12, "Miesiące: 12"), (model.Year, model.Rows.Length, model.CountText));
         Assert.False(model.HasManyOwners);
         Assert.Equal("Zasady ogólne (skala) · zaliczki: miesięcznie", model.TermsText);
         var row = model.Current!;
-        Assert.Equal(("01.2027", 60_000m, 3_600m, "nie zapisano"), (row.Cell("Period"), row.Cell("Income"), row.Cell("ToPay"), row.Cell("State")));
+        Assert.Equal(("01.2027", 60_000m, 3_600m, "nie zapisano"), (row.Cell("Period")!.ToString(), row.Cell("Income"), row.Cell("ToPay"), row.Cell("State")));
         Assert.Equal(new DateOnly(2027, 2, 22), row.Cell("DueDate")); // 20 lutego 2027 to sobota
         Assert.Contains(model.Steps, x => x.Label == "Do wpłaty do 22.02.2027" && Plain(x.Amount) == "3 600,00 zł" && x.IsResult);
         Assert.DoesNotContain(model.Steps, x => x.Label.Contains("Strata z lat")); // kroków bez kwoty nie pokazujemy
@@ -53,7 +53,97 @@ public sealed class IncomeTaxDesktopTests
         Assert.Equal(("IncomeTaxHistory", 202702), (model.TableId, api.HistoryPeriod));
         Assert.Equal(1, Assert.Single(model.Rows).Cell("Version"));
         await model.Back();
-        Assert.Equal("02.2027", model.Current!.Cell("Period"));
+        Assert.Equal("02.2027", model.Current!.Cell("Period")!.ToString());
+    }
+
+    // §11.7: przy zaliczkach kwartalnych widać 12 miesięcy i podsumowania kwartałów; zaliczka, wpłata i zapis są tylko przy kwartale.
+    [Fact]
+    public async Task QuarterlyYear_ShowsTwelveMonths_AndQuarterSummaries()
+    {
+        var (model, api, messages) = Create();
+        api.Mode = AdvancePaymentModes.Quarterly;
+        api.LastMonth = 5;
+        await model.Load();
+        string[] names = [.. model.Rows.Select(x => x.Cell("Period")!.ToString()!)];
+        Assert.Equal(["01.2027", "02.2027", "03.2027", "1. kwartał 2027", "04.2027", "05.2027", "06.2027", "2. kwartał 2027", "07.2027", "08.2027", "09.2027", "10.2027", "11.2027", "12.2027"], names);
+        Assert.Equal("Miesiące: 12 · kwartały: 2", model.CountText);
+        Assert.Equal([3, 7], model.Rows.Select((x, i) => (x, i)).Where(x => x.x.IsSummary).Select(x => x.i));
+        Assert.Equal("1. kwartał 2027", model.Current!.Cell("Period")!.ToString()); // pierwszy okres do zapisania, nie miesiąc
+
+        // Styczeń 60 000 zł dochodu, potem bez obrotów; kwartał ma sumę swoich miesięcy, a zaliczka jest tylko przy nim.
+        var (january, february, first, second) = (model.Rows[0], model.Rows[1], model.Rows[3], model.Rows[7]);
+        Assert.Equal((100_000m, 40_000m, 60_000m, 60_000m), (january.Cell("PeriodRevenue"), january.Cell("PeriodCosts"), january.Cell("PeriodIncome"), january.Cell("Income")));
+        Assert.Equal((0m, 60_000m, "bez obrotów"), (february.Cell("PeriodIncome"), february.Cell("Income"), february.Cell("State")));
+        Assert.Equal((60_000m, 60_000m, 3_600m), (first.Cell("PeriodIncome"), first.Cell("Income"), first.Cell("ToPay")));
+        Assert.Equal((0m, 60_000m, 0m), (second.Cell("PeriodIncome"), second.Cell("Income"), second.Cell("Due")));
+        foreach (var month in model.Rows.Where(x => !x.IsSummary))
+            Assert.All(new[] { "Due", "ToPay", "DueDate", "Tax", "TaxBase", "Paid", "PaidOn", "Remaining" }, column => Assert.Null(month.Cell(column)));
+        Assert.Equal((null, "jeszcze nie rozliczany"), (model.Rows[8].Cell("Income"), model.Rows[8].Cell("State")));
+
+        // Zaznaczony miesiąc: własne kwoty, księga tego miesiąca, bez zapisu i wpłaty; przejście do obliczenia kwartału.
+        model.Current = january;
+        Assert.Equal((false, false, true, (202701, 202701)), (model.CanSave, model.HasDetails, model.ShowsDetails, model.LedgerRange));
+        Assert.Contains(model.Steps, x => x.Label == "Dochód za miesiąc" && Plain(x.Amount) == "60 000,00 zł" && x.IsResult);
+        Assert.Contains("1. kwartał 2027", model.InfoText);
+        Assert.Contains("1. kwartał 2027", model.CellLock(january, "Paid"));
+        Assert.Null(model.CellLock(first, "Paid"));
+        await Assert.ThrowsAsync<ArgumentException>(() => model.WriteCell(january, "Paid", "100"));
+        Assert.Empty(api.Items);
+        model.ShowQuarter();
+        Assert.Same(first, model.Current);
+        Assert.Contains(model.Steps, x => x.Label.StartsWith("Do wpłaty do", StringComparison.Ordinal) && Plain(x.Amount) == "3 600,00 zł");
+        Assert.Equal((202701, 202703), model.LedgerRange);
+
+        await model.WriteCell(first, "Paid", "3600");
+        await model.WriteCell(model.Rows[3], "PaidOn", "20.04.2027");
+        Assert.Equal(202703, Assert.IsType<IncomeTaxWriteRequest<IncomeTaxPaymentDraft>>(Assert.Single(api.Items).Request).Value!.Period);
+        Assert.Contains("1. kwartał 2027", messages[^1]);
+        model.Current = model.Rows[3];
+        await model.Save();
+        Assert.Equal(202703, api.Saved!.Period);
+
+        // Arkusz: suma liczy miesiące, bez kwartałów; same kwartały (filtr) dają tę samą kwotę.
+        var columns = TableCatalog.Find("IncomeTaxPeriods")!.Columns;
+        var (totals, label) = IncomeTaxViewModel.SheetTotals(columns, [.. model.Rows]);
+        Assert.Equal(("Razem (miesiące)", 100_000m, 40_000m, 60_000m), (label, totals!["PeriodRevenue"], totals["PeriodCosts"], totals["PeriodIncome"]));
+        Assert.DoesNotContain("Income", totals.Keys);
+        Assert.DoesNotContain("Due", totals.Keys);
+        Assert.Equal(60_000m, IncomeTaxViewModel.SheetTotals(columns, [.. model.Rows.Where(x => x.IsSummary)]).Totals!["PeriodIncome"]);
+        Assert.Null(IncomeTaxViewModel.SheetTotals([.. columns.Where(x => x.Id == "Due")], [.. model.Rows]).Totals);
+        Assert.NotEmpty(Vatowiec.Desktop.TableSheets.Build("Zaliczki", columns, model.Rows, totals, label));
+    }
+
+    // Kolejność według kalendarza także po sortowaniu; filtr według nazwy okresu.
+    [Fact]
+    public async Task Periods_AreSortedByCalendar()
+    {
+        var api = new IncomeTaxFakeApi { Mode = AdvancePaymentModes.Quarterly, LastMonth = 12 };
+        TableFilter[] filter = [];
+        var model = new IncomeTaxViewModel(api, Company, true, action => action(), _ => { }, _ => [new("Period", true)], _ => filter, 2027);
+        await model.Load();
+        Assert.Equal(["4. kwartał 2027", "12.2027", "11.2027", "10.2027", "3. kwartał 2027"], model.Rows.Take(5).Select(x => x.Cell("Period")!.ToString()));
+        Assert.Contains(model.ColumnValues("Period", null, []).Values, x => x.Value == "1. kwartał 2027");
+    }
+
+    // Wstrzymane zaliczki i miesiące ryczałtu: rok nadal widać, a stan mówi, dlaczego miesiąca nie ma w zaliczkach.
+    [Fact]
+    public async Task MonthsOutsideAdvances_ExplainWhy()
+    {
+        var (model, api, _) = Create();
+        api.LumpSumTo = 202701;
+        await model.Load();
+        Assert.Equal(12, model.Rows.Length);
+        Assert.Equal((null, null), (model.Rows[0].Cell("PeriodIncome"), model.Rows[0].Cell("Income")));
+        Assert.StartsWith("poza zaliczkami: ", model.Rows[0].Cell("State")!.ToString());
+        Assert.Equal("nie zapisano", model.Rows[1].Cell("State"));
+        model.Current = model.Rows[0];
+        Assert.Null(model.LedgerRange);
+        Assert.Contains("nie wchodzi do zaliczek", model.InfoText);
+        api.Problem = "Nie ustalono, jak właściciel wpłaca zaliczki.";
+        await model.Refresh();
+        Assert.Equal((12, api.Problem, ""), (model.Rows.Length, model.Problem, model.ListStatus));
+        Assert.All(model.Rows, x => Assert.Null(x.Cell("Due")));
+        Assert.Null(model.ShownPeriod);
     }
 
     [Fact]
@@ -238,6 +328,8 @@ internal sealed class IncomeTaxFakeApi : IVatowiecApiClient
     public IncomeTaxOwner? Partner;
     public bool Broken;
     public bool CanEditLosses = true, Stale, December, YearEndInventory;
+    public string Mode = AdvancePaymentModes.Monthly;
+    public int LastMonth = 2, LumpSumTo;
     public string? Problem;
     public int Reads, HistoryPeriod;
     private readonly List<IncomeTaxPaymentItem> payments = [];
@@ -247,15 +339,19 @@ internal sealed class IncomeTaxFakeApi : IVatowiecApiClient
     {
         Reads++;
         YearEndInventory = yearEndInventory == true;
-        var last = December ? 12 : 2;
-        var input = new IncomeTaxInput(year, IncomeTaxForms.Scale, AdvancePaymentModes.Monthly, year * 100 + 1, year * 100 + last,
-            [.. Enumerable.Range(1, last).Select(m => December ? new IncomeTaxMonth(year * 100 + m, 10_000, 0) : new IncomeTaxMonth(year * 100 + m, m == 1 ? 100_000 : 0, m == 1 ? 40_000 : 0))],
+        var last = December ? 12 : LastMonth;
+        var start = LumpSumTo > 0 ? LumpSumTo + 1 : year * 100 + 1;
+        var input = new IncomeTaxInput(year, IncomeTaxForms.Scale, Mode, start, year * 100 + last,
+            [.. Enumerable.Range(1, last).Where(m => year * 100 + m >= start).Select(m => December ? new IncomeTaxMonth(year * 100 + m, 10_000, 0) : new IncomeTaxMonth(year * 100 + m, m == 1 ? 100_000 : 0, m == 1 ? 40_000 : 0))],
             [], [], [.. payments.Select(x => new IncomeTaxPaymentAmount(x.Value.Period, x.Value.Amount!.Value))], 0, 1_000,
             December ? [new(year * 100 + 12, KpirInventoryReasons.YearEnd, 11_000)] : null, YearEndInventory);
+        IncomeTaxFirmTerms[] firm = [.. LumpSumTo > 0 ? new IncomeTaxFirmTerms[] { new(year * 100 + 1, IncomeTaxForms.LumpSum, null) } : [], new(start, IncomeTaxForms.Scale, Mode)];
+        var months = IncomeTaxMonths.Build(new(year, year * 100 + last, 7, [new(7, "Jan Fikcyjny", [])], firm, input.Months, [], [], [], 0, [], [], false),
+            Problem is null ? IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, input) : []);
         var rows = Problem is null ? IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, input).Select(x => new IncomeTaxRow(x, "T" + x.Period, versions.GetValueOrDefault(x.Period), false, false)).ToArray() : [];
         return Task.FromResult(new IncomeTaxYearResponse(year, [new(7, "Jan Fikcyjny", []), .. Partner is { } p ? new[] { p } : []], contactId ?? 7, Problem is null ? input.Form : null, Problem is null ? input.Mode : null,
             "PIT-2027-1", "źródło", rows, Problem, Adjustments, [.. payments], [], Losses, CanEditLosses)
-        { Rules = [TaxRuleBook.BuiltIn.For(IncomeTaxForms.Scale, year * 100 + 1)!], Years = [2026, 2027] });
+        { Rules = [TaxRuleBook.BuiltIn.For(IncomeTaxForms.Scale, year * 100 + 1)!], Years = [2026, 2027], Months = months });
     }
 
     public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value)
@@ -263,7 +359,7 @@ internal sealed class IncomeTaxFakeApi : IVatowiecApiClient
         if (Stale) throw new ApiException(409, "Dane rozliczenia zmieniły się.") { Code = "income_tax_stale" };
         Saved = value;
         var rows = IncomeTaxYear(companyId, value.Period / 100, 7, value.YearEndInventory).Result.Periods;
-        return Task.FromResult(versions[value.Period] = new(1, 1, IncomeTaxForms.Scale, AdvancePaymentModes.Monthly, "PIT-2027-1",
+        return Task.FromResult(versions[value.Period] = new(1, 1, IncomeTaxForms.Scale, Mode, "PIT-2027-1",
             rows.Single(x => x.Values.Period == value.Period).Values, "Jan Fikcyjny", DateTimeOffset.UtcNow));
     }
 

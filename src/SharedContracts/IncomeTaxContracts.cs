@@ -103,6 +103,25 @@ public sealed record IncomeTaxInput(int Year, string Form, string Mode, int Firs
 // Drugi wariant ostatniego okresu roku: ze spisem na 31 grudnia albo bez niego (ADR-084 §4, decyzja właściciela 2026-12-19).
 public sealed record IncomeTaxVariant(bool YearEndInventory, decimal Income, decimal TaxBase, decimal Tax, decimal Due, decimal ToPay);
 
+// Miesiąc roku w zestawieniu: liczony, bez obrotów, jeszcze nierozliczany, w innej formie opodatkowania albo bez formy, bez udziału podatnika.
+public static class IncomeTaxMonthStates
+{
+    public const string Counted = "Counted";
+    public const string NoTurnover = "NoTurnover";
+    public const string Later = "Later";
+    public const string OtherForm = "OtherForm";
+    public const string NoForm = "NoForm";
+    public const string NoShare = "NoShare";
+}
+
+// Kwoty w udziale podatnika. InventoryDifference — różnica spisów z natury, tylko w kwotach od początku roku.
+public sealed record IncomeTaxMonthAmounts(decimal Revenue, decimal Costs, decimal OtherRevenue, decimal OtherCosts, decimal InventoryDifference, decimal Income);
+
+// ADR-084 §11.7: miesiąc roku niezależnie od sposobu wpłacania zaliczek — kwoty za miesiąc (Values) i od początku roku (ToDate); puste,
+// gdy miesiąc nie wchodzi do zaliczek (State mówi dlaczego).
+public sealed record IncomeTaxMonthSummary(int Period, string State, string? Form = null, IncomeTaxMonthAmounts? Values = null, IncomeTaxMonthAmounts? ToDate = null,
+    int ShareNumerator = 0, int ShareDenominator = 1);
+
 // Obliczenie okresu — kwoty od początku roku. Due i ToPay puste, gdy okres jest wstrzymany (Blocking).
 public sealed record IncomeTaxPeriod(int Period, decimal Revenue, decimal Costs, decimal OtherRevenue, decimal OtherCosts,
     decimal InventoryDifference, bool YearEndInventory, decimal Income, decimal LossDeduction, decimal SocialDeduction, decimal HealthDeduction,

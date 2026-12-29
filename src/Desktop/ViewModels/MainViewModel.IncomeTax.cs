@@ -54,6 +54,8 @@ public sealed partial class MainViewModel
             hint: "Wpłata zaliczki za zaznaczony okres — kwotę i datę sprawdzasz przed zapisem."),
         DocumentOperation("Przelew do urzędu", "IncomeTaxTransfer", () => Fire(() => OpenTaxPayment(TaxDeadlineKinds.IncomeTax, t.ShownPeriod!.Value, t.ContactId)), () => t.ShownPeriod != null,
             hint: "Numer rachunku podatkowego, tytuł przelewu i kod QR za zaznaczony okres. „Zamknij” wraca do zaliczek."),
+        .. t.IsQuarterly ? new[] { DocumentOperation("Obliczenie kwartału", "IncomeTaxQuarter", t.ShowQuarter, () => t.QuarterRow != null,
+            hint: "Przechodzi z miesiąca do podsumowania jego kwartału — tam jest obliczenie zaliczki krok po kroku i wpłata.") } : [],
         .. t.HasVariant ? new[] { DocumentOperation(t.VariantOperation, "IncomeTaxVariant", () => Fire(t.SwitchVariant), () => true,
             hint: "Spis z natury na koniec roku domyślnie nie wchodzi do zaliczki za ostatni okres — pod tabelą widać obie kwoty.") } : [],
         DocumentOperation("Korekty i odliczenia", "IncomeTaxAdjustments", () => Fire(() => t.Open(IncomeTaxViewModel.Adjustments)), () => true, gap: true,
@@ -67,8 +69,8 @@ public sealed partial class MainViewModel
         .. t.HasOwnData ? new[] { DocumentOperation("Własne dane", "IncomeTaxOwn", () => Fire(() => t.Open(TaxYearViewModel.OwnData)), () => true,
             hint: "Kwoty, których wymagają reguły podatkowe tego roku, a program sam ich nie zna.") } : [],
         DocumentOperation("Historia wersji", "IncomeTaxHistory", () => Fire(() => t.Open(IncomeTaxViewModel.History)), () => t.HasDetails),
-        DocumentOperation("Pokaż księgę", "IncomeTaxLedger", () => Fire(() => OpenIncomeTaxLedger(t)), () => t.HasDetails, gap: true,
-            hint: "Księga od początku roku do zaznaczonego okresu. „Zamknij” wraca do zaliczek."),
+        DocumentOperation("Pokaż księgę", "IncomeTaxLedger", () => Fire(() => OpenIncomeTaxLedger(t)), () => t.LedgerRange != null, gap: true,
+            hint: "Księga od początku roku do zaznaczonego okresu, a przy miesiącu kwartału — księga tego miesiąca. „Zamknij” wraca do zaliczek."),
         DocumentOperation("Drukuj (HTML)", "IncomeTaxPrint", () => Fire(() => PrintIncomeTax(t)), () => t.Rows.Length > 0 && t.Problem.Length == 0,
             hint: "Rozliczenie całego roku wybranego właściciela według szablonu instalacji — otwiera się w przeglądarce."),
         DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
@@ -105,9 +107,9 @@ public sealed partial class MainViewModel
 
     private async Task OpenIncomeTaxLedger(IncomeTaxViewModel screen)
     {
-        if (busy || screen.Current?.Item is not IncomeTaxRow row) return;
+        if (busy || screen.LedgerRange is not { } range) return;
         RememberIncomeTaxChoice();
-        workingPeriod = (row.Values.Period / 100 * 100 + 1, row.Values.Period);
+        workingPeriod = range;
         await OpenKpir();
     }
 

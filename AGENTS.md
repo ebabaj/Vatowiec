@@ -576,6 +576,9 @@ składek z przyszłą datą zapłaty. Kwotę i datę zatwierdza użytkownik.
 `TaxYearViewModel.WritePayment`, gdy znane są kwota i data. Komórka edytowalna nigdy nie odsyła do przycisku — ma zapisać to, co wpisano, albo powiedzieć, którego pola jeszcze brakuje. Kursor po zapisie zostaje w tabeli
 (`MainWindow.ReturnToRow`), a zaznaczenie po ponownym odczycie całej listy oddaje `TableRows.Select`.
 
+**Miesiące w zaliczkach na podatek dochodowy (właściciel 2026-12-29, ADR-084 §11.7):** ekran zawsze pokazuje 12 miesięcy, także przy rozliczeniu kwartalnym; liczy je wyłącznie `IncomeTaxMonths`. Zaliczka, wpłata
+i zapis należą tylko do okresu rozliczenia (przy kwartalnych — wiersz kwartału, `IsSummary`), a w sumach i liczbie wierszy kwartał nigdy nie liczy się drugi raz obok miesięcy. Kwot narastających się nie sumuje.
+
 **Kolumna operacji w niskim oknie (właściciel 2026-12-26: „Popraw okno, żeby przycisk zapisu był widoczny”, ADR-079 §15):** wszystkie operacje mają być widoczne. Rozmiar przycisków wybiera wyłącznie `OperationColumn`
 z `WorkScreenMetrics.OperationSizes`, a przewija dopiero wtedy, gdy nie mieszczą się nawet najciaśniejsze. Nie skracaj zestawu operacji z tego powodu.
 

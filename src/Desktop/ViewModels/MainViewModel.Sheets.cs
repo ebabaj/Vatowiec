@@ -100,6 +100,7 @@ public sealed partial class MainViewModel
     private (IReadOnlyDictionary<string, decimal>? Totals, string Label) SheetTotals(string tableId, TableColumn[] columns, object[] rows)
     {
         if (tableId is KpirViewModel.TableId or RevenueViewModel.TableId) return (TableSheets.Sum(columns, rows), "Razem");
+        if (tableId == IncomeTaxViewModel.TableOf(IncomeTaxViewModel.Periods)) return IncomeTaxViewModel.SheetTotals(columns, rows);
         if (!IsVatEntryTable(tableId) || vatRegisters?.Totals is not { } sums) return (null, "");
         var totals = VatEntryTable.Fields(tableId == VatEntryTable.SaleTableId).ToDictionary(field => field, field => sums.Amounts.FirstOrDefault(x => x.Field == field)?.Amount ?? 0m);
         totals[VatEntryTable.TaxTotal] = sums.TaxTotal; totals[VatEntryTable.RateNet] = sums.RateNet; totals[VatEntryTable.RateVat] = sums.RateVat;

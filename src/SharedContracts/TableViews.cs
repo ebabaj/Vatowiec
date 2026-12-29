@@ -415,12 +415,12 @@ public static class TableCatalog
         new(id, label, "Decimal", order, visible, Format: "#,##0.00", Width: 115, Hint: hint);
 
     private static TableColumn[] IncomeTaxAmounts(int from, bool history) => [
-        TaxAmount("Revenue", "Przychody", from, true, "Udział podatnika w przychodach z księgi od początku roku."),
-        TaxAmount("Costs", "Koszty", from + 1, true, "Udział podatnika w kosztach z księgi od początku roku."),
-        TaxAmount("OtherRevenue", "Inne przychody", from + 2, false, "Przychody spoza tej firmy i dane otwarcia (Korekty i odliczenia)."),
-        TaxAmount("OtherCosts", "Inne koszty", from + 3, false, "Koszty spoza tej firmy i dane otwarcia (Korekty i odliczenia)."),
+        TaxAmount("Revenue", "Przychody narastająco", from, true, "Udział podatnika w przychodach z księgi od początku roku.") with { Width = 195 },
+        TaxAmount("Costs", "Koszty narastająco", from + 1, true, "Udział podatnika w kosztach z księgi od początku roku.") with { Width = 170 },
+        TaxAmount("OtherRevenue", "Inne przychody narastająco", from + 2, false, "Przychody spoza tej firmy i dane otwarcia (Korekty i odliczenia) od początku roku.") with { Width = 225 },
+        TaxAmount("OtherCosts", "Inne koszty narastająco", from + 3, false, "Koszty spoza tej firmy i dane otwarcia (Korekty i odliczenia) od początku roku.") with { Width = 205 },
         TaxAmount("InventoryDifference", "Różnica spisów", from + 4, false, "Różnica spisu z natury na koniec okresu i na początek roku (art. 24 ust. 2 ustawy o PIT)."),
-        TaxAmount("Income", "Dochód", from + 5, true, "Dochód od początku roku; strata ze znakiem minus."),
+        TaxAmount("Income", "Dochód narastająco", from + 5, true, "Dochód od początku roku, razem z różnicą spisów z natury; strata ze znakiem minus.") with { Width = 180 },
         TaxAmount("LossDeduction", "Strata z lat ubiegłych", from + 6, true, "Odliczona w tym roku (art. 9 ust. 3 ustawy o PIT)."),
         TaxAmount("SocialDeduction", "Składki społeczne", from + 7, true, "Zapłacone od początku roku i odliczone od dochodu."),
         TaxAmount("HealthDeduction", "Składka zdrowotna", from + 8, true, "Odliczona od dochodu — od 2022 r. tylko przy podatku liniowym, do rocznego limitu."),
@@ -436,17 +436,23 @@ public static class TableCatalog
         TaxAmount("ToPay", "Do wpłaty", from + 18, true, "Podatek od początku roku pomniejszony o wpłaty za wcześniejsze okresy.")];
 
     public static readonly TableDefinition IncomeTaxPeriods = new("IncomeTaxPeriods", "ViewDocuments", [
-        new("Period", "Okres", "Text", 0, true, Width: 90, Hint: "Miesiąc, a przy zaliczkach kwartalnych — ostatni miesiąc kwartału. Kwoty są liczone od początku roku."),
-        .. IncomeTaxAmounts(1, false),
-        new("DueDate", "Termin", "Date", 20, true, Format: "dd.MM.yyyy", Width: 100, Hint: "20. dzień następnego miesiąca; sobota i niedziela przesuwa się na poniedziałek. Świąt program nie uwzględnia."),
-        TaxAmount("Paid", "Wpłacono", 21, true, "Wpłaty za ten okres. Wpisz kwotę i datę wpłaty; kilka wpłat za jeden okres poprawisz w widoku „Wpłaty”."),
-        new("PaidOn", "Data wpłaty", "Date", 22, true, Format: "dd.MM.yyyy", Width: 105),
-        TaxAmount("Remaining", "Pozostaje", 23, false, "Do wpłaty po odjęciu wpłat za ten okres."),
-        new("State", "Stan", "Text", 24, true, Width: 170, Hint: "Nie zapisano, zapisano, zmieniło się po zapisie albo wstrzymane."),
-        new("Version", "Wersja", "Integer", 25, false, Width: 75, Hint: "Numer obowiązującej zapisanej wersji."),
-        new("SavedAt", "Zapisano", "DateTime", 26, false, Format: "dd.MM.yyyy HH:mm", Width: 130),
-        new("IsClosed", "Okres zamknięty", "Boolean", 27, false, Width: 110),
-        new("PaymentNotes", "Uwagi do wpłaty", "Text", 28, false, Width: 200)]);
+        new("Period", "Okres", "Text", 0, true, Width: 125, Hint: "Wszystkie miesiące roku. Przy zaliczkach kwartalnych po każdym kwartale jest jego podsumowanie z zaliczką."),
+        TaxAmount("PeriodRevenue", "Przychody za okres", 1, true, "Udział podatnika w przychodach z księgi za ten miesiąc; w podsumowaniu — za kwartał.") with { Width = 175 },
+        TaxAmount("PeriodCosts", "Koszty za okres", 2, true, "Udział podatnika w kosztach z księgi za ten miesiąc; w podsumowaniu — za kwartał.") with { Width = 150 },
+        TaxAmount("PeriodOtherRevenue", "Inne przychody za okres", 3, false, "Przychody spoza tej firmy i dane otwarcia wpisane w tym miesiącu (Korekty i odliczenia).") with { Width = 205 },
+        TaxAmount("PeriodOtherCosts", "Inne koszty za okres", 4, false, "Koszty spoza tej firmy i dane otwarcia wpisane w tym miesiącu (Korekty i odliczenia).") with { Width = 180 },
+        TaxAmount("PeriodIncome", "Dochód za okres", 5, true, "Przychody minus koszty tego miesiąca albo kwartału; strata ze znakiem minus. Różnica spisów z natury jest tylko w kwotach narastająco.") with { Width = 155 },
+        new("Share", "Udział podatnika", "Text", 6, false, Width: 155, Hint: "Udział w przychodach i kosztach firmy w tym miesiącu (karta własnej firmy → Kontakty → Właściciel)."),
+        .. IncomeTaxAmounts(7, false),
+        new("DueDate", "Termin", "Date", 26, true, Format: "dd.MM.yyyy", Width: 100, Hint: "20. dzień następnego miesiąca; sobota i niedziela przesuwa się na poniedziałek. Świąt program nie uwzględnia."),
+        TaxAmount("Paid", "Wpłacono", 27, true, "Wpłaty za ten okres. Wpisz kwotę i datę wpłaty; kilka wpłat za jeden okres poprawisz w widoku „Wpłaty”."),
+        new("PaidOn", "Data wpłaty", "Date", 28, true, Format: "dd.MM.yyyy", Width: 105),
+        TaxAmount("Remaining", "Pozostaje", 29, false, "Do wpłaty po odjęciu wpłat za ten okres."),
+        new("State", "Stan", "Text", 30, true, Width: 170, Hint: "Rozliczenie: nie zapisano, zapisano, zmieniło się po zapisie albo wstrzymane. Miesiąc bez własnej zaliczki: dlaczego jej nie ma."),
+        new("Version", "Wersja", "Integer", 31, false, Width: 75, Hint: "Numer obowiązującej zapisanej wersji."),
+        new("SavedAt", "Zapisano", "DateTime", 32, false, Format: "dd.MM.yyyy HH:mm", Width: 130),
+        new("IsClosed", "Okres zamknięty", "Boolean", 33, false, Width: 110),
+        new("PaymentNotes", "Uwagi do wpłaty", "Text", 34, false, Width: 200)]);
 
     public static readonly TableDefinition IncomeTaxAdjustments = new("IncomeTaxAdjustments", "ViewDocuments", [
         new("Period", "Okres", "Text", 0, true, Width: 90, Hint: "Miesiąc, od którego kwota wchodzi do sumy od początku roku."),

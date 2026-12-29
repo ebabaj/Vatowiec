@@ -5,7 +5,7 @@
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.IncomeTaxView" x:DataType="vm:MainViewModel">
   <!-- ADR-084 §7, ADR-079 §10: DOKUMENTY → Zaliczki na podatek dochodowy — rok i podatnik nad tabelą, jedna tabela zależna od
-       widoku, pod nią obliczenie zaznaczonego okresu i uwagi (wstrzymujące pomarańczowe, informacje zielone). -->
+       widoku (wszystkie miesiące roku, przy zaliczkach kwartalnych z wyróżnionymi podsumowaniami kwartałów), pod nią obliczenie zaznaczonego okresu i uwagi (wstrzymujące pomarańczowe, informacje zielone). -->
   <desktop:WorkScreen DataContext="{Binding IncomeTax}" x:DataType="vm:IncomeTaxViewModel" Title="Zaliczki na podatek dochodowy" AutomationProperties.AutomationId="IncomeTaxScreen"
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxOperations}">
     <desktop:WorkScreen.Toolbar>
@@ -40,13 +40,14 @@
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:IncomeTaxTableRow">
-              <StackPanel Orientation="Horizontal">
+              <StackPanel Orientation="Horizontal" Classes.tableSummary="{Binding IsSummary}">
                 <CheckBox Width="20" Margin="0,0,8,0" IsVisible="{Binding HasCheck}" IsChecked="{Binding Selected, Mode=TwoWay}"
                           IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CanEditView, FallbackValue=False}"
                           AutomationProperties.AutomationId="IncomeTaxUnpaidCheck" AutomationProperties.Name="{Binding Name}"/>
                 <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxColumns}"
                                     CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CellStates}"
                                     EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.EditableColumns, FallbackValue={x:Null}}"
+                                    CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CellLock, FallbackValue={x:Null}}"
                                     CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CellEditor, FallbackValue={x:Null}}"/>
               </StackPanel>
             </DataTemplate>
@@ -55,7 +56,7 @@
       </desktop:ConfigurableTable>
 
       <!-- Obliczenie zaznaczonego okresu (albo zapisanej wersji) krok po kroku. -->
-      <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding HasDetails}" AutomationProperties.AutomationId="IncomeTaxDetails">
+      <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding ShowsDetails}" AutomationProperties.AutomationId="IncomeTaxDetails">
         <ScrollViewer>
           <StackPanel Spacing="6">
             <TextBlock Text="{Binding DetailsTitle}" Classes="cardSection"/>

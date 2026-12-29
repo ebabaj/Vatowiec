@@ -116,6 +116,10 @@
   <Style Selector="ListBoxItem:selected TextBlock.tableCell">
     <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
   </Style>
+  <!-- ADR-084 §11.7: wiersz podsumowania między zwykłymi wierszami (kwartał w zaliczkach na podatek dochodowy). -->
+  <Style Selector="StackPanel.tableSummary"><Setter Property="Background" Value="{DynamicResource AppStripBrush}"/></Style>
+  <Style Selector="ListBoxItem:selected StackPanel.tableSummary"><Setter Property="Background" Value="{DynamicResource AppSelectionBrush}"/></Style>
+  <Style Selector="StackPanel.tableSummary TextBlock.tableCell"><Setter Property="FontWeight" Value="SemiBold"/></Style>
   <!-- ADR-092 §11.17: odsyłacz w komórce (np. do wpisu w księdze). -->
   <Style Selector="Border.tableGridCell TextBlock.tableCell.tableCellLink">
     <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/>

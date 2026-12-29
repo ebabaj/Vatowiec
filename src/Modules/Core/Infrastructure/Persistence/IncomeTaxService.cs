@@ -26,13 +26,13 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock, Ta
 
     private sealed record Loaded(IncomeTaxOwner[] Owners, int? ContactId, string? Problem, IncomeTaxInput? Input, IncomeTaxPeriod[] Periods,
         List<TaxAdjustment> Adjustments, List<IncomeTaxPayment> Payments, List<TaxSimplifiedBase> Bases, List<TaxLoss> Losses, List<IncomeTaxCalculation> Saved,
-        TaxOwnValueItem[] Own);
+        TaxOwnValueItem[] Own, IncomeTaxMonthSummary[] Months);
 
     private async Task<Loaded> Load(int year, int? contactId, bool? yearEndInventory, CancellationToken ct)
     {
         var owners = await _store.Owners(ct);
         if (TaxItemStore.Taxpayer(year, contactId, owners) is not { } id)
-            return new(owners, null, "Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null, [], [], [], [], [], [], []);
+            return new(owners, null, "Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null, [], [], [], [], [], [], [], []);
         var (january, december) = (year * 100 + 1, year * 100 + 12);
         var ledger = await db.KpirEntries.AsNoTracking().Where(x => x.Period >= january && x.Period <= december).GroupBy(x => x.Period)
             .Select(g => new
@@ -54,12 +54,14 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock, Ta
         var last = _store.LastPeriod(year, ledger.Select(x => x.Key).Concat(adjustments.Select(x => x.Period)).Concat(bases.Select(x => x.FromPeriod)));
         var withInventory = yearEndInventory ?? saved.FirstOrDefault(x => x.Period == december)?.YearEndInventory ?? false;
         var own = await _store.OwnValues(id, year, ct);
-        var (problem, input) = IncomeTaxSetup.Build(book, new(year, last, id, owners, await _store.Firm(ct), [.. ledger.Select(x => new IncomeTaxMonth(x.Key, x.Revenue, x.Costs))],
+        var source = new IncomeTaxSource(year, last, id, owners, await _store.Firm(ct), [.. ledger.Select(x => new IncomeTaxMonth(x.Key, x.Revenue, x.Costs))],
             await _store.Contributions(year, ct), [.. adjustments.Select(x => new IncomeTaxAdjustmentAmount(x.Period, x.Kind, x.Amount))],
             [.. payments.Select(x => new IncomeTaxPaymentAmount(x.Period, x.Amount))],
             losses.SelectMany(x => x.Deductions).Where(x => x.Year == year).Sum(x => x.Amount), inventories,
-            [.. bases.Select(x => new IncomeTaxSimplifiedBase(x.FromPeriod, x.ReturnYear, x.Income))], withInventory, TaxItemStore.Amounts(own)));
-        return new(owners, id, problem, input, input is null ? [] : IncomeTaxCalculator.Calculate(book, input), adjustments, payments, bases, losses, saved, own);
+            [.. bases.Select(x => new IncomeTaxSimplifiedBase(x.FromPeriod, x.ReturnYear, x.Income))], withInventory, TaxItemStore.Amounts(own));
+        var (problem, input) = IncomeTaxSetup.Build(book, source);
+        var periods = input is null ? [] : IncomeTaxCalculator.Calculate(book, input);
+        return new(owners, id, problem, input, periods, adjustments, payments, bases, losses, saved, own, IncomeTaxMonths.Build(source, periods));
     }
 
     // Skrót kwot decydujących o wyniku, bez wpłat: późniejsza wpłata nie oznacza, że rozliczenie się zmieniło. Kwoty jako
@@ -103,7 +105,7 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock, Ta
             [.. data.Payments.Select(x => new IncomeTaxPaymentItem(x.Id, Draft(x), TaxItemStore.Version(x.RowVersion)))],
             [.. data.Bases.Select(x => new TaxSimplifiedBaseItem(x.Id, Draft(x), TaxItemStore.Version(x.RowVersion)))],
             [.. data.Losses.Select(x => new TaxLossItem(x.Id, Draft(x), TaxItemStore.Version(x.RowVersion)))])
-        { Rules = rules, Years = [.. OwnerTaxRules.Forms.SelectMany(book.Years).Distinct().Order()], Own = data.Own };
+        { Rules = rules, Years = [.. OwnerTaxRules.Forms.SelectMany(book.Years).Distinct().Order()], Own = data.Own, Months = data.Months };
     }
 
     // Wszystkie zapisane wersje okresu, od najnowszej.

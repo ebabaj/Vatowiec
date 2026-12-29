@@ -109,6 +109,8 @@ public sealed class OperationColumn : ItemsControl
         Resize(fitting < 0 ? heights.Length - 1 : fitting);
         // Zmiana rozmiaru przycisku nie unieważnia od razu panelu i przewijania nad nim.
         for (Visual? above = ItemsPanelRoot; above is Layoutable layer && above != this; above = above.GetVisualParent()) layer.InvalidateMeasure();
+        // Miejsce na kolumnę się nie zmienia, więc bez tego została przy wysokości poprzedniego zestawu i ucinała „Zamknij”.
+        InvalidateArrange();
         return base.MeasureOverride(availableSize);
     }
 

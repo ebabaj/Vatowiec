@@ -57,6 +57,11 @@ public static class IncomeTaxCalculator
         }
     }
 
+    // Udział podatnika w kwotach księgi: miesiące o tym samym udziale razem, zaokrąglenie do grosza raz — na końcu.
+    internal static decimal Share(IReadOnlyCollection<IncomeTaxMonth> months, Func<IncomeTaxMonth, decimal> amount) => decimal.Round(
+        months.GroupBy(x => (x.ShareNumerator, x.ShareDenominator)).Sum(g => g.Sum(amount) * g.Key.ShareNumerator / g.Key.ShareDenominator),
+        2, MidpointRounding.AwayFromZero);
+
     private static IncomeTaxPeriod WithoutRules(IncomeTaxInput input, int period, decimal dueEarlier) => new(period, 0, 0, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, dueEarlier, null, 0, null,
         false, input.Payments.Where(x => x.Period == period).Sum(x => x.Amount), new DateOnly(period / 100, period % 100, 20).AddMonths(1),
         [$"Nie ma reguł podatkowych na {ClosedPeriodAreas.Month(period)} — dodaj zestaw (Ustawienia instalacji → Reguły podatkowe)."], []);
@@ -99,11 +104,8 @@ public static class IncomeTaxCalculator
         decimal Adjustment(string kind) => adjustments[kind].Sum();
 
         // 1–2. Udział w przychodach i kosztach (suma zaokrąglana raz), działalność poza firmą i dane otwarcia.
-        decimal Share(Func<IncomeTaxMonth, decimal> amount) => decimal.Round(
-            months.GroupBy(x => (x.ShareNumerator, x.ShareDenominator)).Sum(g => g.Sum(amount) * g.Key.ShareNumerator / g.Key.ShareDenominator),
-            2, MidpointRounding.AwayFromZero);
-        var revenue = Share(x => x.Revenue);
-        var costs = Share(x => x.Costs);
+        var revenue = Share(months, x => x.Revenue);
+        var costs = Share(months, x => x.Costs);
         var otherRevenue = Adjustment(TaxAdjustmentKinds.OtherRevenue) + Adjustment(TaxAdjustmentKinds.OpeningRevenue);
         var otherCosts = Adjustment(TaxAdjustmentKinds.OtherCosts) + Adjustment(TaxAdjustmentKinds.OpeningCosts);
 
@@ -131,8 +133,7 @@ public static class IncomeTaxCalculator
             && x.PaidOn.Year == input.Year && x.PaidOn.Month >= from && x.PaidOn.Month <= to).Sum(x => x.Amount);
         decimal Entered(string kind, int from, int to) => input.Adjustments.Where(x => x.Kind == kind && x.Period / 100 == input.Year && x.Period % 100 >= from && x.Period % 100 <= to
             && x.Period <= period).Sum(x => x.Amount);
-        decimal Ledger(Func<IncomeTaxMonth, decimal> amount, int from, int to) => decimal.Round(months.Where(x => x.Period % 100 >= from && x.Period % 100 <= to)
-            .GroupBy(x => (x.ShareNumerator, x.ShareDenominator)).Sum(g => g.Sum(amount) * g.Key.ShareNumerator / g.Key.ShareDenominator), 2, MidpointRounding.AwayFromZero);
+        decimal Ledger(Func<IncomeTaxMonth, decimal> amount, int from, int to) => Share([.. months.Where(x => x.Period % 100 >= from && x.Period % 100 <= to)], amount);
         // Składki odliczane zapłacone w tym okresie — pomijane przy ustalaniu, ile zaliczki uproszczone odliczyły wcześniej.
         var skipHealth = false;
         decimal RevenueIn(int from, int to) => Ledger(x => x.Revenue, from, to) + Entered(TaxAdjustmentKinds.OtherRevenue, from, to) + Entered(TaxAdjustmentKinds.OpeningRevenue, from, to);

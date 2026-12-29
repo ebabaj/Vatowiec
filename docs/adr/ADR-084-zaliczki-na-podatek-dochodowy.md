@@ -217,7 +217,7 @@ wskazania należy do niego; przy kilku wstrzymuje zapis. `PersonName` zostaje (n
 **DOKUMENTY → „Zaliczki na podatek dochodowy”**, według standardu ADR-079:
 
 - nad tabelą: rok i podatnik (wybór widoczny tylko przy kilku);
-- tabela roku — wiersz na miesiąc albo kwartał: przychody, koszty, dochód, strata z lat ubiegłych, składki społeczne,
+- tabela roku — zawsze 12 miesięcy, a przy zaliczkach kwartalnych także podsumowania kwartałów (§11.7): przychody, koszty, dochód, strata z lat ubiegłych, składki społeczne,
   składka zdrowotna, podstawa, podatek, zaliczka należna, wpłacono, data wpłaty, do wpłaty, termin, stan („nie zapisano”,
   „zapisano”, „zmieniło się po zapisie”). Komórki edytowalne: wpłacono, data wpłaty, uwagi; reszta jest wyliczana;
 - pod tabelą obliczenie zaznaczonego okresu krok po kroku oraz uwagi — wstrzymujące pomarańczowe, informacje zielone;
@@ -384,3 +384,29 @@ nowelizacji nie sprawdzano pod kątem tych dwóch przepisów.
 - Przy zaliczkach uproszczonych lista jest niedostępna, bo przepis ich nie obejmuje (§4.1).
 - Kwota wpisana na liście i zaznaczenie dotyczą podatnika i roku, dla których je zrobiono; u drugiego wspólnika lista zaczyna się
   od wyliczonych kwot (przegląd kodu 2026-12-24, E4).
+
+### 11.7. Wszystkie miesiące roku (2026-12-29)
+
+Polecenie właściciela: użytkownik widzi 12 miesięcy niezależnie od tego, czy zaliczki wpłaca co miesiąc, czy co kwartał, bez zmiany
+ustawień podatkowych firmy.
+
+- Miesiące liczy wyłącznie `IncomeTaxMonths` (Core.Application) z tych samych danych co zaliczki; serwer podaje je w `IncomeTaxYearResponse.Months`.
+  Kwoty od początku roku powstają tak jak w `IncomeTaxCalculator` (jedno zaokrąglenie sumy udziałów), a kwota miesiąca jest ich
+  przyrostem. Dlatego miesiące zsumowane dają co do grosza kwotę kwartału. Obliczenia zaliczek się nie zmieniły.
+- Tabela pokazuje przychody, koszty, dochód albo stratę „za okres” i „narastająco” oraz udział podatnika. Dotychczasowe kolumny kwot są
+  kolumnami narastającymi i zachowują swoje kody, więc zapisane układy tabeli działają dalej.
+- Przy zaliczkach kwartalnych po trzecim miesiącu stoi wyróżnione podsumowanie kwartału. Podatek, zaliczka, wpłata, termin i zapis rozliczenia
+  są tylko w nim. Komórka wpłaty w miesiącu mówi, w którym wierszu ją wpisać.
+- Miesiąc bez kwot zaliczki ma powód w kolumnie „Stan”: bez obrotów (kwoty 0,00), jeszcze nie rozliczany, inna forma opodatkowania,
+  nieustalona forma, bez udziału w firmie. Miesiąc jeszcze nie rozliczany, z inną formą albo bez ustalonej formy ma puste kwoty,
+  a nie zera.
+- Udział zmieniony w trakcie roku działa od swojego miesiąca; kwartał pokazuje wtedy oba udziały.
+- Różnica spisów z natury należy do okresu zakończonego spisem, więc wchodzi tylko do kwot narastająco.
+- Pod tabelą są kwoty zaznaczonego miesiąca, a operacja „Obliczenie kwartału” przechodzi do obliczenia zaliczki. „Pokaż księgę” z miesiąca
+  kwartału otwiera księgę tego miesiąca.
+- Pasek stanu liczy miesiące i kwartały osobno. W arkuszu XLSX wiersz „Razem (miesiące)” sumuje tylko kwoty „za okres” i tylko miesiące;
+  gdy autofiltr zostawi same kwartały, sumowane są one. Kwot narastających się nie sumuje.
+- Przy okazji poprawiono wspólną kolumnę operacji: gdy na otwartym ekranie przybywało przycisków, zostawała przy starej wysokości i ucinała
+  „Zamknij”.
+- Testy: `IncomeTaxMonthsTests`, `IncomeTaxMonthsSqlTests` (porównanie z sumami księgi oraz z zaliczkami miesięcznymi i kwartalnymi dwojga
+  wspólników), `IncomeTaxDesktopTests` i `IncomeTax_PeriodsStepsAndPayments_InRealWindow`.

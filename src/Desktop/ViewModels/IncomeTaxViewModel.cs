@@ -6,7 +6,7 @@ namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-084 §7: DOKUMENTY → Zaliczki na podatek dochodowy. Rok i podatnik nad tabelą; okresy roku z obliczeniem krok po kroku,
 // a w osobnych widokach korekty, wpłaty, straty, podstawa uproszczona i zapisane wersje. Liczy serwer; ekran niczego nie zakłada.
-public sealed class IncomeTaxViewModel : TaxYearViewModel
+public sealed partial class IncomeTaxViewModel : TaxYearViewModel
 {
     public const string Bases = "Bases";
     public const string Losses = "Losses";
@@ -99,29 +99,36 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
             History => [.. saved.Select(HistoryRow)],
             OwnData => OwnRows(),
             Unpaid => [.. unpaid.Select(x => UnpaidRow(x, all.Any(old => old.Selected && old.Key == UnpaidKey(x))))],
-            _ => [.. response.Periods.Select(PeriodRow)]
+            _ => PeriodRows(response)
         });
     }
 
-    protected override bool IsSaved(IncomeTaxTableRow period) => ((IncomeTaxRow)period.Item).Saved is not null;
+    protected override bool IsSaved(IncomeTaxTableRow period) => period.Item is IncomeTaxRow { Saved: not null };
+    protected override bool IsSettled(IncomeTaxTableRow period) => period.Item is IncomeTaxRow;
 
     private IncomeTaxPaymentItem[] PaymentsOf(int period) => PaymentsOf(data?.Payments ?? [], period, data?.Mode);
 
     public static string State(IncomeTaxRow x) => StateText(x.Saved is not null, x.ChangedAfterSave, x.Values.Blocking.Length > 0);
 
-    private IncomeTaxTableRow PeriodRow(IncomeTaxRow item)
+    private IncomeTaxTableRow PeriodRow(IncomeTaxRow item, IncomeTaxMonthSummary[] months, bool quarter)
     {
-        var payment = PaymentCells(item.Values.Period, PaymentsOf(item.Values.Period));
+        var period = item.Values.Period;
+        var payment = PaymentCells(period, PaymentsOf(period));
+        var name = new PeriodCell(period * 10 + 1, PeriodName(period, quarter ? AdvancePaymentModes.Quarterly : null));
+        IncomeTaxMonthAmounts? sum = months.Any(x => x.Values is not null) ? Sum(months) : null;
         return new(Periods, item, column => column switch
         {
+            "Period" => name,
+            "Share" => Shares(months),
             "Paid" or "PaidOn" or "PaymentNotes" => payment(column),
             "Remaining" => item.Values.Remaining,
             "State" => State(item),
             "IsClosed" => item.IsClosed,
             "Version" => item.Saved?.Version,
             "SavedAt" => item.Saved?.SavedAtUtc,
-            _ => Amount(item.Values, column)
-        });
+            _ => PeriodAmount(sum, column) ?? Amount(item.Values, column)
+        })
+        { IsSummary = quarter };
     }
 
     private static object? Amount(IncomeTaxPeriod x, string column) => column switch
@@ -330,15 +337,16 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
     // --- Obliczenie okresu krok po kroku ---
 
     protected override int? CurrentPeriod => Row?.Values.Period;
+    public bool ShowsDetails => HasDetails || SelectedMonth is not null;
     private IncomeTaxRow? Row => IsPeriods ? current?.Item as IncomeTaxRow : null;
     private IncomeTaxPeriod? Shown => Row?.Values ?? (view == History ? (current?.Item as IncomeTaxSaved)?.Values : null);
     public bool HasDetails => Shown is not null;
-    public bool ShowsPanel => HasDetails || IsAdding;
+    public bool ShowsPanel => ShowsDetails || IsAdding;
     public string DetailsTitle => Shown is { } x
-        ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}" + (view == History ? $" — wersja {((IncomeTaxSaved)current!.Item).Version}" : " — kwoty od początku roku") : "";
-    public IncomeTaxStep[] Steps => Shown is { } x ? StepsOf(x, data?.Form, data?.Mode) : [];
+        ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}" + (view == History ? $" — wersja {((IncomeTaxSaved)current!.Item).Version}" : " — kwoty od początku roku") : MonthTitle;
+    public IncomeTaxStep[] Steps => Shown is { } x ? StepsOf(x, data?.Form, data?.Mode) : MonthSteps;
     public string BlockingText => Row is { } x ? string.Join("\n", x.Values.Blocking) : "";
-    public string InfoText => Row is { } x ? string.Join("\n", x.Values.Info) : "";
+    public string InfoText => Row is { } x ? string.Join("\n", x.Values.Info) : MonthInfo;
     public string SavedText => Row is not { } x ? "" : x.Saved is { } saved
         ? $"Zapisano wersję {saved.Version}: {Zloty(saved.Values.ToPay)} do wpłaty, {saved.SavedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm}, {saved.ActorName}."
             + (x.ChangedAfterSave ? $" Od tego czasu dane się zmieniły — teraz wychodzi {Zloty(x.Values.ToPay)}. Zapisana wersja zostaje bez zmian." : "")
@@ -544,6 +552,8 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
                 unpaidResults.Remove(Own(row.Key));
                 ArrangeRows();
                 return;
+            case IncomeTaxMonthSummary:
+                throw new ArgumentException(PaymentLock(row, column) ?? "Tej kolumny nie można zmienić.");
             case IncomeTaxRow period:
                 await WritePayment(period.Values.Period, data?.Mode, PaymentsOf(period.Values.Period), column, value, (id, request) => api.SaveIncomeTaxItem(companyId, IncomeTaxItems.Payments, id, request));
                 return;

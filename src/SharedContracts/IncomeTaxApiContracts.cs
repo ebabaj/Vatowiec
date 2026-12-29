@@ -151,6 +151,8 @@ public sealed record IncomeTaxYearResponse(int Year, IncomeTaxOwner[] Owners, in
     IncomeTaxRow[] Periods, string? Problem, TaxAdjustmentItem[] Adjustments, IncomeTaxPaymentItem[] Payments, TaxSimplifiedBaseItem[] SimplifiedBases,
     TaxLossItem[] Losses, bool CanEditLosses = false)
 {
+    // Wszystkie miesiące roku (§11.7) — także przy zaliczkach kwartalnych i wtedy, gdy Problem wstrzymuje zaliczki.
+    public IncomeTaxMonthSummary[] Months { get; init; } = [];
     // Reguły okresów roku (ADR-086), lata z regułami i wielkości wpisane przez użytkownika.
     public TaxRuleSet[] Rules { get; init; } = [];
     public int[] Years { get; init; } = [];
