@@ -38,6 +38,8 @@ internal sealed class ContractorAddressConfiguration : IEntityTypeConfiguration<
         b.HasOne<Contractor>().WithMany().HasForeignKey(x => x.ContractorId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<AddressType>().WithMany().HasForeignKey(x => x.AddressTypeId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.ContractorId, x.AddressTypeId }).IsUnique().HasFilter("[IsDefault] = 1");
+        // ADR-109: indeks wyżej ma tylko adresy preferowane, a adres strony dokumentu wybiera się ze wszystkich (według dat).
+        b.HasIndex(x => x.ContractorId);
     }
 }
 

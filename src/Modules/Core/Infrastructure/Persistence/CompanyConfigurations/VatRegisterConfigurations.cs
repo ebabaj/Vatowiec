@@ -163,6 +163,8 @@ internal sealed class VatRegisterEntryBaseConfiguration : IEntityTypeConfigurati
         b.HasOne<VatCategory>().WithMany().HasForeignKey(x => x.VatCategoryId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<VatRate>().WithMany().HasForeignKey(x => x.VatRateId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.EntryId, x.VatCategoryId, x.VatRateId }).IsUnique();
+        // ADR-109: indeks wyżej pomija podstawy bez stawki, więc odczyt podstaw wiersza przeglądał całą tabelę.
+        b.HasIndex(x => x.EntryId).IncludeProperties(x => new { x.VatCategoryId, x.VatRateId, x.NetAmount, x.VatAmount });
     }
 }
 
