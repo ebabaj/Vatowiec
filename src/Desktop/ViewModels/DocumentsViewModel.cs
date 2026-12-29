@@ -544,10 +544,14 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var (count, ids) = (Rows.Count, marked.OfType<DocumentListItem>().Select(x => x.Id).ToArray());
         await run(async () =>
         {
-            await ReadRows(0);
-            while (hasMore && Rows.Count < count) await ReadRows(Rows.Count);
+            await ReadAgain(count);
             if (marked.Count != ids.Length) Mark(ids);
         });
+    }
+    private async Task ReadAgain(int count)
+    {
+        await ReadRows(0);
+        while (hasMore && Rows.Count < count) await ReadRows(Rows.Count);
     }
     // Rezygnacja z wartości odrzuconych w komórkach i niezapisanych w szczegółach — lista zostaje w pamięci.
     public void DropPending() { DropDetailsDraft(); cells?.DropFailed(); }
@@ -857,19 +861,95 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         report(notice);
     }
 
-    public Task Open() => selected is { } row ? OpenId(row.Id) : Task.CompletedTask;
+    public Task Open() => selected is { } row ? OpenId(row.Id, OwnList) : Task.CompletedTask;
 
-    public Task OpenId(int id) => run(async () =>
+    // from — lista, po której chodzą „Poprzedni dokument” i „Następny dokument”; bez niej (np. z karty środka trwałego) tych operacji nie ma.
+    public Task OpenId(int id, DocumentListSource? from = null)
+    {
+        navigation = from is null ? null : new(from);
+        return run(() => ShowDocument(id));
+    }
+
+    private async Task ShowDocument(int id, bool simple = false)
     {
         if (choices is null) return;
         editor = Edit(new DocumentEditor(choices, await api.Document(companyId, id)));
+        editor.IsSimple = simple;
+        viewed = id;
         confirmDelete = false;
         var completed = CanEdit && editor.CompleteAmounts();
         ChangedAll();
         pdf = null; PdfTargetChanged();
         await LoadPanels(editor, id);
         if (completed) report("Dokument nie miał wszystkich kwot — program policzył je w formularzu. Zapisz dokument, żeby zostały.");
-    });
+    }
+
+    // ADR-092 §11.28: przejście do sąsiedniego dokumentu listy, z której otwarto formularz.
+    private DocumentNavigation? navigation;
+    private int? viewed; // ostatnio oglądany dokument — zaznacza go lista po zamknięciu formularza
+    private bool moving;
+    private DocumentListSource? ownList;
+    private DocumentListSource OwnList => ownList ??= new(() => Rows.Select(x => (int?)x.Id), SelectViewed, () => hasMore, LoadMore);
+    public bool HasNavigation => navigation is not null && editor is { IsNew: false };
+    public bool CanGoPrevious => !moving && HasNavigation && navigation!.HasPrevious(editor!.Response!.Id);
+    public bool CanGoNext => !moving && HasNavigation && navigation!.HasNext(editor!.Response!.Id);
+    public event Action? Moved;
+    public const string UnsavedQuestion = "Dokument ma niezapisane zmiany. Co z nimi zrobić przed przejściem do innego dokumentu?";
+    public const string ProposalQuestion = "Na zakładce ewidencji jest niezapisana propozycja wpisu. Zapisujesz ją na tej zakładce; przejście do innego dokumentu ją porzuci.";
+    public static readonly string[] UnsavedAnswers = ["Zapisz i przejdź", "Odrzuć zmiany i przejdź"];
+    public Task Previous() => CanGoPrevious ? Move(id => Task.FromResult(navigation!.Previous(id))) : Task.CompletedTask;
+    public Task Next() => CanGoNext ? Move(id => navigation!.Next(id)) : Task.CompletedTask;
+
+    private async Task Move(Func<int, Task<int?>> neighbor)
+    {
+        moving = true; ChangedNavigation();
+        try
+        {
+            var from = editor!.Response!.Id;
+            var skipped = 0;
+            var asked = false;
+            while (await neighbor(from) is { } id)
+            {
+                if (!asked && !await LeaveEdited()) return;
+                asked = true;
+                var gone = false;
+                await run(async () =>
+                {
+                    try { await ShowDocument(id, IsSimpleForm); }
+                    catch (ApiException error) when (error.StatusCode == 404) { gone = true; }
+                });
+                if (!gone)
+                {
+                    Moved?.Invoke();
+                    if (skipped > 0 && editor?.Response?.Id == id) report(skipped == 1 ? "Pominięto dokument, którego już nie ma." : $"Pominięto dokumenty, których już nie ma: {skipped}.");
+                    return;
+                }
+                navigation!.Forget(id);
+                skipped++;
+            }
+            if (skipped > 0 || !navigation!.HasNext(from)) report("Na liście nie ma dalszych dokumentów.");
+        }
+        finally { moving = false; ChangedNavigation(); }
+    }
+
+    // Niezapisane zmiany: zapis, odrzucenie albo rezygnacja z przejścia. false — formularz zostaje na tym dokumencie, z wpisaną treścią.
+    private async Task<bool> LeaveEdited()
+    {
+        if (editor is not { } open) return false;
+        var proposal = open.HasProposal;
+        if (!IsDirty) return !proposal || Choose is not null && await Choose(ProposalQuestion, ["Porzuć propozycję i przejdź"]) is 0;
+        var answers = CanSave ? UnsavedAnswers : [UnsavedAnswers[1]];
+        var text = UnsavedQuestion + (proposal ? Environment.NewLine + Environment.NewLine + ProposalQuestion : "");
+        if (Choose is null || await Choose(text, answers) is not { } answer || !ReferenceEquals(editor, open)) return false;
+        if (answers[answer] != UnsavedAnswers[0]) return true;
+        var saved = false;
+        await run(async () => saved = await SaveOpen());
+        return saved;
+    }
+
+    private void ChangedNavigation() { foreach (var name in new[] { nameof(HasNavigation), nameof(CanGoPrevious), nameof(CanGoNext) }) Changed(name); }
+    // Niezapisana wartość w szczegółach poprzedniego wiersza: zmiana zaznaczenia najpierw o nią pyta (Selected).
+    private void SelectViewed(int id) { if (selected?.Id != id && Rows.FirstOrDefault(x => x.Id == id) is { } row) Selected = row; }
 
     // ADR-051/069/082/085: zakładki ewidencji dokumentu; brak odpowiedzi nie blokuje formularza dokumentu.
     private DocumentPanels Panels => new(api, companyId, CanEdit, run, report, text => Confirm?.Invoke(text) ?? Task.FromResult(false));
@@ -889,7 +969,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (await Panels.Revenue(id, issued) is { } revenue) target.RevenuePanel = revenue;
     }
 
-    public Task Reload() => editor is { IsNew: false } e ? OpenId(e.Response!.Id) : Task.CompletedTask;
+    public Task Reload() => editor is { IsNew: false } e ? run(() => ShowDocument(e.Response!.Id, e.IsSimple)) : Task.CompletedTask;
 
     public Task Save() => run(async () => await SaveOpen());
 
@@ -934,9 +1014,13 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             }
         editor = Edit(new DocumentEditor(choices!, saved));
         editor.IsSimple = simple;
+        viewed = saved.Id;
         pdf = null;
         report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : ".") + string.Concat((saved.Messages ?? []).Select(x => " " + x)));
-        await ReadRows(0);
+        // Tyle wierszy, ile było wczytanych — dokument z dalszej porcji zostaje na liście i da się go zaznaczyć po zamknięciu formularza.
+        await ReadAgain(Rows.Count);
+        // Nowy dokument zapisany z listy dokumentów ma sąsiadów według jej aktualnej treści.
+        if (id is null && (navigation is null || navigation.Source == OwnList)) navigation = new(OwnList);
         if (!stay) return true;
         ChangedAll();
         await LoadPanels(editor, saved.Id);
@@ -948,6 +1032,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (editor is not { IsNew: false } e || !CanDelete) return;
         if (!await Removed(e.Response!.Id, e.Response.RowVersion, false)) return;
         editor = null; confirmDelete = false;
+        navigation = null; viewed = null;
         report("Usunięto dokument. Historia zmian została zachowana.");
         await ReadRows(0);
     });
@@ -957,6 +1042,8 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var edited = editor?.Response?.Id;
         editor = null; confirmDelete = false; ChangedAll(); PdfTargetChanged();
         // Ewidencję zmienioną na zakładkach formularza widać od razu na liście i w szczegółach.
+        if (viewed is { } last) (navigation?.Source ?? OwnList).Select(last);
+        navigation = null; viewed = null;
         if (edited is { } id && Rows.Any(r => r.Id == id)) Closing = RefreshDocument(id);
     }
     public Task Closing { get; private set; } = Task.CompletedTask;

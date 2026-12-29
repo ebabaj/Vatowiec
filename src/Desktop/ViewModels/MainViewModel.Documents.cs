@@ -203,6 +203,12 @@ public sealed partial class MainViewModel
         DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }, gap: true),
         DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
             hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu. " + DocumentsViewModel.RemovalRules : null),
+        // §11.28: po liście, z której otwarto dokument (dokumenty, rejestr VAT, księga, ewidencja przychodów, faktury z KSeF…).
+        .. d.HasNavigation ? new[] {
+            DocumentOperation("Poprzedni dokument", "PreviousDocument", () => Fire(d.Previous), () => d.CanGoPrevious, gap: true,
+                hint: "Dokument wyżej na liście, z której otwarto ten — z jej filtrami, kolejnością i okresem."),
+            DocumentOperation("Następny dokument", "NextDocument", () => Fire(d.Next), () => d.CanGoNext,
+                hint: "Dokument niżej na liście, z której otwarto ten — z jej filtrami, kolejnością i okresem.") } : [],
         CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKsef ? "Wróć do faktur z KSeF (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : IsDocumentFromEuSummary ? "Wróć do VAT-UE (Esc)" : IsDocumentFromLedgerVat ? "Wróć do kontroli (Esc)" : "Zamknij dokument (Esc)")
     ] : [
         DocumentOperation("Nowy (Ctrl+N)", "NewDocument", () => Fire(d.AddRow), () => d.CanAddRow,

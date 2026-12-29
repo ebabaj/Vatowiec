@@ -322,6 +322,12 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     // „Pokaż dokument”: wskazany wiersz ewidencji albo dokument z listy pomocniczej.
     public int? DocumentToOpen => showPending ? currentPending?.Item.DocumentId : showBadDebts ? currentBadDebt?.Item.DocumentId : current?.Item.DocumentId;
     public bool CanOpenDocument => DocumentToOpen is not null;
+    // ADR-092 §11.28: „Poprzedni / Następny dokument” w formularzu otwartym z tego widoku; dokument z kilkoma wierszami jest raz.
+    public DocumentListSource DocumentList => showPending
+        ? new(() => PendingRows.Select(x => (int?)x.Item.DocumentId), id => { if (currentPending?.Item.DocumentId != id && PendingRows.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) CurrentPending = row; })
+        : showBadDebts
+        ? new(() => BadDebtRows.Select(x => (int?)x.Item.DocumentId), id => { if (currentBadDebt?.Item.DocumentId != id && BadDebtRows.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) CurrentBadDebt = row; })
+        : new(() => Rows.Select(x => (int?)x.Item.DocumentId), id => { if (current?.Item.DocumentId != id && Rows.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) Current = row; }, () => hasMore, LoadMore);
     public bool CanRegisterSelected => CanEdit && pendingAll.Any(x => x.Selected);
     public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty ({(IsSale ? "sprzedaż" : "zakup")}, {Period.Label}) są ujęte w ewidencji albo rozpatrzone." : "";
 
@@ -390,15 +396,18 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     // w tym samym rejestrze, okresie i widoku, z tym samym wskazanym wierszem i zaznaczeniami listy pomocniczej.
     public async Task Refresh()
     {
-        var entry = current?.Item.Id;
+        var (entry, entryDocument, count) = (current?.Item.Id, (int?)current?.Item.DocumentId, Rows.Count);
         var pending = currentPending?.Item.DocumentId;
         var ticked = pendingAll.Where(x => x.Selected).Select(x => x.Item.DocumentId).ToHashSet();
         var badDebt = currentBadDebt is { } b ? (b.Item.DocumentId, b.Item.DueDate) : default((int, DateOnly)?);
         var badTicked = badDebtAll.Where(x => x.Selected).Select(x => (x.Item.DocumentId, x.Item.DueDate)).ToHashSet();
         await Show();
+        // Tyle wierszy, ile było wczytanych — wiersz z dalszej porcji nadal da się zaznaczyć. Nieudany odczyt przerywa.
+        for (var before = -1; ShowEntries && hasMore && Rows.Count < count && Rows.Count > before;) { before = Rows.Count; await LoadMore(); }
         foreach (var row in pendingAll) if (ticked.Contains(row.Item.DocumentId)) row.Selected = true;
         foreach (var row in badDebtAll) if (badTicked.Contains((row.Item.DocumentId, row.Item.DueDate))) row.Selected = true;
-        if (entry is { } id && Rows.FirstOrDefault(r => r.Item.Id == id) is { } entryRow) Current = entryRow;
+        // Zapis dokumentu mógł zastąpić jego wiersze nowymi — wtedy zaznacza się pierwszy wiersz tego dokumentu.
+        if (entry is { } id && (Rows.FirstOrDefault(r => r.Item.Id == id) ?? Rows.FirstOrDefault(r => r.Item.DocumentId == entryDocument)) is { } entryRow) Current = entryRow;
         if (pending is { } document && PendingRows.FirstOrDefault(r => r.Item.DocumentId == document) is { } pendingRow) CurrentPending = pendingRow;
         if (badDebt is { } key && BadDebtRows.FirstOrDefault(r => (r.Item.DocumentId, r.Item.DueDate) == key) is { } badDebtRow) CurrentBadDebt = badDebtRow;
     }

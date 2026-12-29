@@ -81,6 +81,8 @@ public sealed class LedgerVatViewModel : INotifyPropertyChanged, ICountedTable
         }
     }
     public int? DocumentToOpen => current?.Item.DocumentId;
+    public DocumentListSource DocumentList => new(() => rows.Select(x => x.Item.DocumentId),
+        id => { if (current?.Item.DocumentId != id && rows.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) Current = row; });
     private void Follow() => Linked?.Follow(current, DocumentToOpen, Period.Value.ToString()!, "Wpis bez dokumentu", "Wpis ewidencji przychodów nie jest powiązany z dokumentem — zmienisz go na ekranie Ewidencja przychodów.");
 
     public string CountText => result is null ? "" : TableCounts.Text("Dokumenty", TableCounts.Local(rows.Length, all.Length), rows.Length, false);

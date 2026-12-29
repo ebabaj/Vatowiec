@@ -139,6 +139,9 @@ public sealed class EuSummaryViewModel : INotifyPropertyChanged, ICountedTable
     public IReadOnlyList<object> Marked { get => marked; set { marked = value ?? []; ChangedAll(); } }
     private EuSummaryDocumentRow[] Marks => [.. marked.OfType<EuSummaryDocumentRow>()];
     public int? DocumentToOpen => Marks is [var first, ..] ? first.Item.DocumentId : own is [var only] ? only.Item.DocumentId : null;
+    // Dokumenty zaznaczonego kontrahenta, w kolejności tabeli.
+    public DocumentListSource DocumentList => new(() => documents.Select(x => (int?)x.Item.DocumentId),
+        id => { if (DocumentToOpen != id && documents.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) Marked = [row]; });
     public string[] TabChoices => Tabs;
     public string Tab { get => tab; set { if (value is null || value == tab) return; tab = value; ChangedAll(); } }
     public bool ShowsDocuments => tab == DocumentsTab;

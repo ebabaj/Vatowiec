@@ -99,7 +99,7 @@ public sealed partial class MainViewModel
         await OpenDocuments();
         if (documents == null) { Report("Nie otwarto dokumentu — ekran dokumentów wymaga prawa do odczytu dokumentów w tej firmie."); return; }
         parkedRevenue = screen;
-        await documents.OpenId(documentId);
+        await documents.OpenId(documentId, screen?.DocumentList);
         if (documents?.IsEditing != true) ReturnToRevenue();
         else ChangedAll();
     }

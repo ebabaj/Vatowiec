@@ -129,6 +129,49 @@ internal static class DocumentWindowChecks
         Assert.Empty(model.FiltersOf("DocumentLines")); Assert.Single(model.DocumentFilters); Assert.Same(button, Assert.Single(FiltersButtons(window)));
     });
 
+    // ADR-092 §11.28: „Poprzedni / Następny dokument” w kolumnie operacji formularza — pytanie o niezapisane zmiany, zakładka i wiersz po zamknięciu.
+    internal static Task DocumentsAreBrowsedInForm() => InWindow(async (window, model, api) =>
+    {
+        api.OpenedDocument = null;
+        api.DocumentList = [.. Enumerable.Range(1, 60).Select(Item)];
+        var screen = model.Documents!;
+        await screen.Search(); await Settle();
+        Button Operation(string id) => window.GetVisualDescendants().OfType<Button>().Single(x => x.IsEffectivelyVisible && AutomationProperties.GetAutomationId(x) == id);
+        screen.Selected = screen.Rows[0]; await Settle();
+        await screen.Open(); await Settle();
+        var column = window.GetVisualDescendants().OfType<OperationColumn>().Single(x => x.IsEffectivelyVisible).GetVisualDescendants().OfType<Button>().Where(x => x.Classes.Contains("operation")).ToArray();
+        Assert.Equal(["PreviousDocument", "NextDocument", "CloseDocument"], column[^3..].Select(AutomationProperties.GetAutomationId));
+        Assert.Equal((false, true), (Operation("PreviousDocument").IsEffectivelyEnabled, Operation("NextDocument").IsEffectivelyEnabled));
+        var tabs = window.GetVisualDescendants().OfType<TabControl>().Single(x => x.Name == "DocumentTabs");
+        tabs.SelectedIndex = 3; await Settle();
+        await ClickOn(window, Operation("NextDocument"));
+        Assert.Equal((2, 3, true), (screen.Editor!.Response!.Id, tabs.SelectedIndex, Operation("PreviousDocument").IsEffectivelyEnabled));
+
+        // Trzy odpowiedzi w oknie pytania; „Anuluj” zostawia dokument i wpisaną treść.
+        screen.Editor.Number = "ZMIENIONY"; await Settle();
+        foreach (var (answer, shown) in new[] { ("CancelChoice", 2), ("Choice1", 3) })
+        {
+            await ClickOn(window, Operation("NextDocument")); for (var i = 0; i < 40 && window.OwnedWindows.Count == 0; i++) await Settle(25);
+            var question = Assert.Single(window.OwnedWindows);
+            Assert.Contains(question.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == DocumentsViewModel.UnsavedQuestion);
+            Assert.Equal(["Anuluj", .. DocumentsViewModel.UnsavedAnswers], question.GetVisualDescendants().OfType<Button>().Select(x => x.Content));
+            Press(Part<Button>(question, answer)); await Settle();
+            Assert.Equal((shown, 0), (screen.Editor!.Response!.Id, window.OwnedWindows.Count));
+            if (shown == 2) Assert.Equal("ZMIENIONY", screen.Editor.Number);
+        }
+        Assert.Empty(api.SavedDocuments);
+        while (screen.CanGoNext) await screen.Next();
+        await Settle();
+        Assert.Equal((60, false), (screen.Editor!.Response!.Id, Operation("NextDocument").IsEffectivelyEnabled));
+        await ClickOn(window, Operation("CloseDocument")); await Settle();
+        // Lista stoi na ostatnio oglądanym dokumencie, a jego wiersz widać.
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "DocumentRowsList");
+        Assert.Equal((60, 59), (screen.Selected!.Id, list.SelectedIndex));
+        var row = Assert.IsAssignableFrom<Control>(list.ContainerFromIndex(59));
+        Assert.InRange(row.TranslatePoint(default, list)!.Value.Y, 0, list.Bounds.Height - row.Bounds.Height + 1);
+        Assert.Contains("Przycisk „Następny dokument”", model.Trail.Text);
+    });
+
     // Ekran z kilkoma widokami: przycisk dotyczy tabeli, którą widać.
     internal static Task FiltersButtonFollowsVisibleTable() => InWindow(async (window, model, api) =>
     {

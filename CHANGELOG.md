@@ -25,6 +25,9 @@ danych i dostosowuje je do nowej wersji.
   JPK_VAT są osobno, a gdy ewidencja zmieniła się po wysłaniu, program o tym mówi. Z miesiąca przejdziesz do jego rejestru, a tabelę zapiszesz do arkusza.
 - **Filtry widać i usuwasz je jednym kliknięciem.** Na pasku nad każdą tabelą jest przycisk z lejkiem i liczbą działających filtrów kolumn; dymek mówi, które
   to kolumny. Kliknięcie usuwa wszystkie, a okres, wyszukiwanie i sortowanie zostają. Kolumna z filtrem ma zieloną nazwę i pełny lejek.
+- **Poprzedni i następny dokument.** W formularzu dokumentu przechodzisz do sąsiedniego bez wracania na listę. Kolejność jest taka jak na liście, z której
+  otwarto dokument: z jej filtrami, sortowaniem i okresem, także z księgi, rejestru VAT i faktur z KSeF. Gdy są niezapisane zmiany, program pyta, czy je
+  zapisać, odrzucić, czy zostać. Po zamknięciu zaznaczony jest ostatnio oglądany dokument.
 - **„Zamknij” zawsze widoczne.** Na ekranie, na którym w trakcie pracy przybywało przycisków po prawej, ostatni z nich był ucięty.
 
 ## 0.2.6 — 27 grudnia 2026

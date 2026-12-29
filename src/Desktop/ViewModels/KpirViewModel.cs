@@ -150,6 +150,10 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     public bool CanWithdraw => canEdit && ShowEntries && current is not null;
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;
+    // ADR-092 §11.28: „Poprzedni / Następny dokument” w formularzu otwartym z tego widoku.
+    public DocumentListSource DocumentList => ShowEntries
+        ? new(() => rows.Select(x => (int?)x.Item.DocumentId), id => { if (current?.Item.DocumentId != id && rows.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) Current = row; })
+        : new(() => pendingRows.Select(x => (int?)x.Item.DocumentId), id => { if (currentPending?.Item.DocumentId != id && pendingRows.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) CurrentPending = row; });
     // Spisy z natury nie mają dokumentów — lista zajmuje cały ekran.
     public bool ShowsDetails => !IsInventoryView;
 

@@ -67,6 +67,9 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     // ADR-092 krok 6: pod listą dokument utworzony z faktury; faktura spoza dokumentów ma tylko opis.
     public LinkedDocumentViewModel? Linked { get; init; }
     public int? DocumentToOpen => current?.Item.DocumentId;
+    // ADR-092 §11.28: „Poprzedni / Następny dokument” — faktury bez dokumentu są pomijane.
+    public DocumentListSource DocumentList => new(() => Rows.Select(x => x.Item.DocumentId),
+        id => { if (current?.Item.DocumentId != id && Rows.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) Current = row; }, () => hasMore, LoadMore);
     public bool ShowsDocument => !HasXml;
     private void Follow() => Linked?.Follow(current, DocumentToOpen, $"{role.Code}|{Period.Value}", current?.Name ?? "", current is { } row ? Describe(row.Item) : "");
     private static string Describe(KsefInvoiceItem x) => string.Join(Environment.NewLine, new[]
@@ -147,9 +150,14 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     {
         closed = false;
         var ticked = Rows.Where(x => x.Selected).Select(x => x.Item.Id).ToHashSet();
+        var (shown, count) = (current?.Item.Id, Rows.Count);
         await Load();
+        await LoadUpTo(count);
+        if (current is null && Rows.FirstOrDefault(x => x.Item.Id == shown) is { } same) Current = same;
         foreach (var row in Rows) if (ticked.Contains(row.Item.Id)) row.Selected = true;
     }
+    // Lista ma po powrocie tyle wierszy co przedtem, więc wiersz z dalszej porcji nadal da się zaznaczyć. Nieudany odczyt przerywa.
+    private async Task LoadUpTo(int count) { for (var before = -1; hasMore && Rows.Count < count && Rows.Count > before;) { before = Rows.Count; await LoadMore(); } }
     public bool CanShowXml => current != null;
     // ADR-064: wizualizacja według zaznaczenia; bez zaznaczonych — wskazany wiersz.
     public const int MaxPdf = 20;

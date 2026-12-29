@@ -850,3 +850,19 @@ Zasady są w ADR-069 §7.3. Na ekranach: pole „Odliczenie VAT” na karcie kon
 domyślnie ukryta); kolumna „Data zapłaty” listy dokumentów (`DocumentFields.PaidDate`, domyślnie ukryta), edytowalna także przy fakturze z KSeF.
 Wybór rejestru VAT przy fakturze z metodą kasową bez daty zapłaty kończy się wyjaśnieniem, a nie wpisem do zgadniętego miesiąca. Zmiana daty zapłaty ujętego
 dokumentu przenosi wpis do innego miesiąca dopiero po zgodzie (`vat_period`). Rozrachunków to nie wprowadza.
+
+### 11.28 „Poprzedni dokument” i „Następny dokument” w formularzu (2026-12-29)
+
+Polecenie właściciela 2026-12-29. W formularzu istniejącego dokumentu są dwie operacje, tuż nad „Zamknij”. Nowy dokument ich nie ma.
+
+- **Kolejność** to kolejność listy, z której otwarto dokument, z jej okresem, filtrami i sortowaniem: lista dokumentów, każdy widok Rejestrów VAT, księga
+  i ewidencja przychodów (wpisy i dokumenty do ujęcia), Faktury z KSeF, „Księga a VAT” i dokumenty kontrahenta w VAT-UE. Ekran podaje ją jako
+  `DocumentListSource`, a przechodzi po niej wyłącznie `DocumentNavigation`. Dokument z kilkoma wierszami ewidencji jest w niej raz, a wiersze bez dokumentu
+  są pomijane. Dokument otwarty z karty środka trwałego albo z importu nie ma listy, więc operacji też nie ma.
+- **Następna porcja** listy doczytuje się sama. Operacja jest nieaktywna dopiero na pierwszym i ostatnim dokumencie całej listy.
+- **Zapis w trakcie przeglądania** nie zmienia kolejności, nawet gdy dokument przestał pasować do filtra. Dokument usunięty przez inną osobę program pomija
+  i o tym mówi.
+- **Niezapisane zmiany:** „Zapisz i przejdź”, „Odrzuć zmiany i przejdź” albo „Anuluj”. Zapis jest zwykłym zapisem formularza, z wersją wiersza, pytaniami
+  o skutki i ograniczeniami faktur z KSeF. Gdy się nie uda, dokument zostaje otwarty z wpisaną treścią. O niezapisaną propozycję wpisu na zakładce ewidencji
+  program pyta osobno, bo „Zapisz” jej nie obejmuje.
+- **Po zamknięciu** program wraca do ekranu, z którego otwarto dokument, i zaznacza ostatnio oglądany. Lista ma tyle wierszy, ile miała, także po zapisie.

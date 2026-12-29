@@ -138,7 +138,7 @@ public sealed partial class MainViewModel
         await OpenDocuments();
         if (documents == null) { Report("Nie otwarto dokumentu — ekran dokumentów wymaga prawa do odczytu dokumentów w tej firmie."); return; }
         parkedVatRegisters = register;
-        await documents.OpenId(documentId);
+        await documents.OpenId(documentId, register?.DocumentList);
         if (documents?.IsEditing != true) ReturnToVatRegisters();
         else ChangedAll();
     }

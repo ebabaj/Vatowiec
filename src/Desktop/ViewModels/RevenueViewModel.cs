@@ -116,6 +116,10 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
     public bool CanPrint => Period.From / 100 == Period.To / 100 && Period.From >= RevenueRecordRules.FirstPeriod;
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;
+    // ADR-092 §11.28: „Poprzedni / Następny dokument” w formularzu otwartym z tego widoku.
+    public DocumentListSource DocumentList => ShowEntries
+        ? new(() => rows.Select(x => x.Item.DocumentId), id => { if (current?.Item.DocumentId != id && rows.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) Current = row; })
+        : new(() => pendingRows.Select(x => (int?)x.Item.DocumentId), id => { if (currentPending?.Item.DocumentId != id && pendingRows.FirstOrDefault(x => x.Item.DocumentId == id) is { } row) CurrentPending = row; });
 
     // ADR-092 krok 6: pod listą dokument zaznaczonego wiersza (wpis bez dokumentu — opis).
     public LinkedDocumentViewModel? Linked { get; init; }

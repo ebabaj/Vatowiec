@@ -40,9 +40,9 @@ public partial class DocumentsView : UserControl
     private DocumentsViewModel? watched;
     private void WatchStart()
     {
-        if (watched is { } old) { old.Started -= FocusNumber; old.RowAdded -= FocusRow; }
+        if (watched is { } old) { old.Started -= FocusNumber; old.RowAdded -= FocusRow; old.Moved -= KeepTab; }
         watched = DocumentsRoot.DataContext as DocumentsViewModel;
-        if (watched is { } model) { model.Started += FocusNumber; model.RowAdded += FocusRow; }
+        if (watched is { } model) { model.Started += FocusNumber; model.RowAdded += FocusRow; model.Moved += KeepTab; }
     }
     // §11.19: nowy wiersz listy — kursor od razu na rodzaju dokumentu (§11.23) albo w pierwszej pustej komórce, po narysowaniu wiersza.
     private void FocusRow(Vatowiec.SharedContracts.DocumentListItem row) => Dispatcher.UIThread.Post(() =>
@@ -50,6 +50,8 @@ public partial class DocumentsView : UserControl
         if (Screen is { IsEditing: false } screen && screen.Rows.FirstOrDefault(x => x.Id == row.Id) is { } shown)
             DocumentRowsList.FindAncestorOfType<ConfigurableTable>()?.GoToFirstEmpty(shown, screen.EditableColumns, screen.CellLock, screen.NextToFill(shown, "", [.. (DocumentTable.Columns ?? []).Select(c => c.Id)]));
     }, DispatcherPriority.Background);
+    // §11.28: sąsiedni dokument otwiera się na tej samej zakładce, a gdy jej nie ma (np. „Księga”) — na pierwszej.
+    private void KeepTab() => Dispatcher.UIThread.Post(() => { if (DocumentTabs.SelectedItem is TabItem { IsVisible: false }) DocumentTabs.SelectedIndex = 0; }, DispatcherPriority.Background);
     private void FocusNumber() => Dispatcher.UIThread.Post(() => { if (DocumentNumberInput.IsEffectivelyVisible) DocumentNumberInput.Focus(NavigationMethod.Tab); }, DispatcherPriority.Background);
     private MainViewModel Model => (MainViewModel)DataContext!;
     private DocumentsViewModel? Screen => Model.Documents;

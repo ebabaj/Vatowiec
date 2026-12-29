@@ -1293,6 +1293,8 @@ public sealed partial class DocumentEditor : EditorRow
     private DocumentVatRegisterViewModel? vatPanel;
     public DocumentVatRegisterViewModel? VatPanel { get => vatPanel; set { vatPanel = value; Notify(nameof(VatPanel)); Notify(nameof(HasVatPanel)); } }
     public bool HasVatPanel => vatPanel is not null;
+    // Propozycja wpisu na zakładce ewidencji, której jeszcze nie zapisano.
+    public bool HasProposal => vatPanel?.HasProposal == true || kpirPanel?.HasProposal == true || revenuePanel?.HasProposal == true;
     // ADR-082 §4: zakładka „Księga” — wpisy księgi dokumentu i wpis pojedynczy (brak — starsze API albo nowy dokument).
     private DocumentKpirViewModel? kpirPanel;
     public DocumentKpirViewModel? KpirPanel { get => kpirPanel; set { kpirPanel = value; Notify(nameof(KpirPanel)); Notify(nameof(HasKpirPanel)); } }

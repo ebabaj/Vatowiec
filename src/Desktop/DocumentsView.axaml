@@ -171,7 +171,7 @@
           </Grid>
 
           <desktop:SimpleDocumentView IsVisible="{Binding IsSimple}"/>
-          <TabControl Classes="docTabs" IsVisible="{Binding IsFull}" SelectionChanged="TabSelectionChanged">
+          <TabControl Name="DocumentTabs" Classes="docTabs" IsVisible="{Binding IsFull}" SelectionChanged="TabSelectionChanged">
             <TabItem Header="Pozycje">
               <StackPanel Spacing="4">
                 <!-- ADR-079 §13: pozycje na wspólnej tabeli — kolumny (prawy przycisk nagłówka), autofiltr, sortowanie, powiększenie
