@@ -103,12 +103,10 @@ public sealed class JpkCounterpartyFill(CompanyDbContext db, TimeProvider clock)
                                            orderby p.Id
                                            select (int?)p.ContractorId).FirstOrDefault()
                               }).ToListAsync(ct);
-            foreach (var day in rows.Where(x => x.Party is not null).GroupBy(x => x.IssueDate))
-            {
-                var views = (await DocumentStore.PartyViews(db, day.Select(x => x.Party!.Value), day.Key, ct)).ToDictionary(x => x.ContractorId);
-                foreach (var x in day)
-                    if (views.GetValueOrDefault(x.Party!.Value) is { } view) result[x.Id] = new(view.CountryCode, view.TaxId, view.VatEuId, view.Name, view.Address);
-            }
+            var known = rows.Where(x => x.Party is not null).ToList();
+            var views = await DocumentStore.PartyViews(db, known.Select(x => (x.Party!.Value, x.IssueDate)), ct);
+            foreach (var x in known)
+                if (views.GetValueOrDefault((x.Party!.Value, x.IssueDate)) is { } view) result[x.Id] = new(view.CountryCode, view.TaxId, view.VatEuId, view.Name, view.Address);
         }
         return result;
     }

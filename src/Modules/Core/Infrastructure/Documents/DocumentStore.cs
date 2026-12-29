@@ -74,17 +74,29 @@ public static class DocumentStore
     public static async Task<DocumentPartyView[]> PartyViews(CompanyDbContext db, IEnumerable<int> contractorIds, DateOnly? issueDate, CancellationToken ct)
     {
         var ids = contractorIds.Where(x => x >= 0).Distinct().ToArray();
+        var views = await PartyViews(db, ids.Select(id => (id, issueDate)), ct);
+        return [.. ids.Select(id => views.GetValueOrDefault((id, issueDate))).OfType<DocumentPartyView>()];
+    }
+
+    // ADR-109: strony wielu dokumentów, każda na swój dzień, trzema zapytaniami łącznie — bez osobnych zapytań dla każdej daty wystawienia.
+    public static async Task<Dictionary<(int ContractorId, DateOnly? IssueDate), DocumentPartyView>> PartyViews(CompanyDbContext db,
+        IEnumerable<(int ContractorId, DateOnly? IssueDate)> parties, CancellationToken ct)
+    {
+        var wanted = parties.Where(x => x.ContractorId >= 0).Distinct().ToArray();
+        var ids = wanted.Select(x => x.ContractorId).Distinct().ToArray();
         if (ids.Length == 0) return [];
-        var day = issueDate ?? PolishTime.Date(DateTimeOffset.UtcNow);
-        var names = await db.ContractorNames.AsNoTracking().Where(x => ids.Contains(x.ContractorId)).ToListAsync(ct);
-        var addresses = await db.ContractorAddresses.AsNoTracking().Where(x => ids.Contains(x.ContractorId) && x.AddressTypeId <= 2).ToListAsync(ct);
+        var today = PolishTime.Date(DateTimeOffset.UtcNow);
+        var names = (await db.ContractorNames.AsNoTracking().Where(x => ids.Contains(x.ContractorId)).ToListAsync(ct)).ToLookup(x => x.ContractorId);
+        var addresses = (await db.ContractorAddresses.AsNoTracking().Where(x => ids.Contains(x.ContractorId) && x.AddressTypeId <= 2).ToListAsync(ct)).ToLookup(x => x.ContractorId);
         var identity = await db.Contractors.AsNoTracking().Where(x => ids.Contains(x.Id))
             .Select(x => new { x.Id, x.Code, x.CountryCode, x.TaxId, x.VatEuId }).ToDictionaryAsync(x => x.Id, ct);
-        return ids.Where(identity.ContainsKey).Select(id => new DocumentPartyView(id,
-            ContractorHistory.NameOn(names.Where(x => x.ContractorId == id), day)?.Name,
-            AddressText(ContractorHistory.AddressOn(addresses.Where(x => x.ContractorId == id), 1, day)),
-            AddressText(ContractorHistory.AddressOn(addresses.Where(x => x.ContractorId == id), 2, day)))
-        { Code = identity[id].Code, CountryCode = identity[id].CountryCode, TaxId = identity[id].TaxId, VatEuId = identity[id].VatEuId }).ToArray();
+        return wanted.Where(x => identity.ContainsKey(x.ContractorId)).ToDictionary(x => x, x =>
+        {
+            var (id, day) = (x.ContractorId, x.IssueDate ?? today);
+            return new DocumentPartyView(id, ContractorHistory.NameOn(names[id], day)?.Name,
+                AddressText(ContractorHistory.AddressOn(addresses[id], 1, day)), AddressText(ContractorHistory.AddressOn(addresses[id], 2, day)))
+            { Code = identity[id].Code, CountryCode = identity[id].CountryCode, TaxId = identity[id].TaxId, VatEuId = identity[id].VatEuId };
+        });
     }
 
     private static string? AddressText(ContractorAddress? a)

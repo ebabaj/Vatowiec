@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using Vatowiec.Api.Endpoints;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Identity;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
@@ -79,6 +80,15 @@ public sealed class ContractorNameDocumentSqlTests
         Assert.Equal(HttpStatusCode.OK, search.StatusCode);
         var rows = (await search.Content.ReadFromJsonAsync<DocumentListItem[]>(Web))!;
         Assert.Equal(("Stara Nazwa", "Nowa Nazwa"), (rows.Single(x => x.Id == march.Id).CounterpartyName, rows.Single(x => x.Id == july.Id).CounterpartyName));
+
+        // ADR-109: porcja listy — ta sama kolejność i dane, choć numery dokumentów i ich dane czytają osobne zapytania.
+        using var second = await client.PostAsJsonAsync($"/api/v1/companies/{A}/documents/search",
+            new DocumentSearchRequest("FX/NDOC/", Offset: 1, Limit: 1) { Sort = [new("CounterpartyName")] });
+        Assert.Equal((march.Id, "Stara Nazwa", "Nowa Nazwa"), ((await second.Content.ReadFromJsonAsync<DocumentListItem[]>(Web))!.Single() is { } one ? (one.Id, one.CounterpartyName, rows.Single(x => x.Id == july.Id).CounterpartyName) : default));
+        // Strony wielu dokumentów naraz: każda na swój dzień.
+        var together = await DocumentStore.PartyViews(db, [(contractor.Id, march.IssueDate), (contractor.Id, july.IssueDate), (-5, null)], default);
+        Assert.Equal(("Stara Nazwa", "ul. Stara 1, 00-001 Warszawa, PL"), (together[(contractor.Id, march.IssueDate)].Name, together[(contractor.Id, march.IssueDate)].Address));
+        Assert.Equal(("Nowa Nazwa", 2), (together[(contractor.Id, july.IssueDate)].Name, together.Count));
 
         var marchView = (await client.GetFromJsonAsync<DocumentResponse>($"/api/v1/companies/{A}/documents/{march.Id}", Web))!.PartyViews
             .Single(x => x.ContractorId == contractor.Id);

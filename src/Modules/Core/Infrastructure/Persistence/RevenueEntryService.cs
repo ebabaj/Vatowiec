@@ -64,8 +64,10 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
     {
         var list = years.ToList();
         if (list.Count == 0) return [];
-        return RevenueOrder.Positions(await db.RevenueEntries.AsNoTracking().Where(x => list.Contains(x.Period / 100))
-            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.RevenueDate, x.LegacyNumber)).ToListAsync(ct));
+        var (first, next) = (list.Min() * 100, (list.Max() + 1) * 100);
+        var rows = await db.RevenueEntries.AsNoTracking().Where(x => x.Period >= first && x.Period < next)
+            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.RevenueDate, x.LegacyNumber)).ToListAsync(ct);
+        return RevenueOrder.Positions(rows.Where(x => list.Contains(x.Period / 100)));
     }
 
     public static RevenueEntryDraft Draft(RevenueEntry x) => new(x.Period, x.RevenueDate,
@@ -276,10 +278,9 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         var rows = await db.RevenueEntries.AsNoTracking().Where(x => x.Period >= first && x.Period <= last).ToListAsync(ct);
         var range = rows.Where(x => x.Period >= from).ToList();
         var positions = await Positions(Enumerable.Range(from / 100, last / 100 - from / 100 + 1), ct);
-        var ids = range.Select(x => x.DocumentId).OfType<int>().Distinct().ToList();
         var kinds = await (from d in db.Documents.AsNoTracking()
                            join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
-                           where ids.Contains(d.Id)
+                           where db.RevenueEntries.Any(e => e.DocumentId == d.Id && e.Period >= @from && e.Period <= last)
                            select new { d.Id, k.Symbol }).ToDictionaryAsync(x => x.Id, x => x.Symbol, ct);
         var context = await Context(ct);
         var months = Enumerable.Range(0, TablePeriods.Months(from, last)).Select(x => TablePeriods.Shift(from, x)).ToList();
@@ -330,10 +331,9 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         var lines = await LedgerLines.Read(db, ids, ct);
         var rates = await _ledger.IncomeRates([.. rows.Where(x => x.CurrencyCode is not (null or "PLN")).Select(x => x.Id)], ct);
         var receipts = (await _ledger.IsInvoiceToReceipt(ids).ToListAsync(ct)).ToHashSet();
-        var names = new Dictionary<int, string?>();
-        foreach (var group in rows.Where(x => x.Counterparty is not null && x.Direction != DocumentDirection.Internal).GroupBy(x => x.IssueDate))
-            foreach (var view in await DocumentStore.PartyViews(db, group.Select(x => x.Counterparty!.Value), group.Key, ct))
-                foreach (var row in group.Where(x => x.Counterparty == view.ContractorId)) names[row.Id] = view.Name;
+        var parties = rows.Where(x => x.Counterparty is not null && x.Direction != DocumentDirection.Internal).ToList();
+        var views = await DocumentStore.PartyViews(db, parties.Select(x => (x.Counterparty!.Value, x.IssueDate)), ct);
+        var names = parties.ToDictionary(x => x.Id, x => views.GetValueOrDefault((x.Counterparty!.Value, x.IssueDate))?.Name);
         return [.. rows.Select(x =>
         {
             var proposal = RevenueEntryCalculator.Propose(new(x.Id, x.Direction, x.Correction, x.Number, null, x.IssueDate, x.SaleDate, null, x.CurrencyCode, null,
