@@ -387,6 +387,7 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
         }
         await db.SaveChangesAsync(ct);
         await Documents.KsefDocumentLinks.LinkByNumber(db, ct);
+        await Documents.AdvanceLinks.Waiting(db, (record, id, before, after) => new(record, id, actor, issuer, actorName, now, correlation, before, after), ct);
         return import;
     }
 

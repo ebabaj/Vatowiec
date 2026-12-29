@@ -317,6 +317,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             switch (item.Action) { case "New": created++; break; case "Fill": completed++; break; default: updated++; break; }
         }
         await KsefDocumentLinks.LinkByNumber(db, ct);
+        await AdvanceLinks.Waiting(db, (record, id, before, after) => new(record, id, actor, issuer, actorName, now, correlation, before, after), ct);
         return (created, completed, updated);
     }
 

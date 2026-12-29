@@ -146,6 +146,7 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         if (notes.Count + messages.Count > 0) response = response with { Messages = [.. notes, .. messages] };
         // ADR-055 §11: ta sama faktura w skrzynce KSeF — powiązanie po numerze KSeF, a bez numeru podpowiedź.
         await KsefDocumentLinks.LinkByNumber(db, ct, document.Id);
+        await LinkAdvance(document.Id, actor, ct);
         if ((await KsefDocumentLinks.Find(db, ct, document.Id)).Any(x => x is { AddsNumber: true, Problem: null }))
             response = response with { Messages = [.. response.Messages ?? [], "Ta faktura jest w skrzynce KSeF — aby dopisać jej numer, otwórz Faktury z KSeF i wybierz „Powiąż z dokumentami”."] };
         // Na końcu: ponowienie ma zwrócić całą odpowiedź, razem z komunikatami.
@@ -429,8 +430,13 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         var change = Change("Document", documentId, actor, JsonSerializer.Serialize(old, Json), JsonSerializer.Serialize(saved, Json));
         db.DocumentChanges.Add(change);
         await db.SaveChangesAsync(ct);
+        await LinkAdvance(documentId, actor, ct);
         return (saved, change.Id);
     }
+
+    // ADR-049 §7.4: faktury końcowe, które wskazują ten dokument jako zaliczkę, a dotąd nie miały go w bazie.
+    private Task LinkAdvance(int documentId, VatEntryActor actor, CancellationToken ct) =>
+        AdvanceLinks.Waiting(db, documentId, (record, id, before, after) => Change(record, id, actor, before, after), ct);
 
     // Skutki w ewidencji VAT i w księdze, a potem pytania. Bez zgody na dokładnie te skutki transakcja jest cofana.
     private async Task<(List<string> Messages, int[] Renumbered)> Effects(int documentId, Before before, DocumentData old, DocumentData data, VatEntryService.DocumentChoice vat,

@@ -29,6 +29,7 @@ public sealed class TableViewTests
     [InlineData("KsefInvoices")]
     [InlineData("DocumentLines")]
     [InlineData("DocumentVatSummaries")]
+    [InlineData("DocumentAdvances")]
     [InlineData("KpirPendingDocuments")]
     [InlineData("RevenuePendingDocuments")]
     [InlineData("VatPendingDocuments")]

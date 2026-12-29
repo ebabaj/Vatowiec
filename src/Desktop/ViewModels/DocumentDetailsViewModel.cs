@@ -12,13 +12,30 @@ public sealed record TableArrangement(Func<TableSort[]> Sort, Func<TableFilter[]
     public static readonly TableArrangement None = new(() => [], () => []);
 }
 
+// ADR-049 §7.4: faktura zaliczkowa rozliczana zaznaczonym dokumentem — tylko do odczytu; czego nie podaje faktura ani zaliczka, zostaje puste.
+public sealed class DocumentAdvanceRow(DocumentAdvanceView view) : ITableRowValues
+{
+    public const string InDocuments = "jest w dokumentach", InKsef = "jest w Fakturach z KSeF — dodaj ją do dokumentów", Missing = "nie ma jej jeszcze w dokumentach";
+    public int? DocumentId => view.DocumentId;
+    public object? Cell(string column) => column switch
+    {
+        "Number" => view.Number,
+        "IssueDate" => view.IssueDate,
+        "KsefNumber" => view.KsefNumber,
+        "GrossAmount" => view.GrossAmount,
+        "Currency" => view.CurrencyCode,
+        "Source" => view.Source switch { DocumentAdvanceSources.Document => InDocuments, DocumentAdvanceSources.Ksef => InKsef, _ => Missing },
+        _ => null
+    };
+}
+
 // ADR-092 §3.2: szczegóły zaznaczonego dokumentu pod listą — pozycje, podsumowanie VAT, rejestr VAT i księga. Wczytują się po krótkim
 // zatrzymaniu na wierszu; odpowiedź dla wiersza, który nie jest już zaznaczony, jest pomijana. Odczyt nie zajmuje okna (bez run),
 // więc nie przeszkadza w chodzeniu po liście. changed — działanie na zakładce ewidencji: lista odświeża wiersz dokumentu.
 public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<DocumentChoices?> choices,
     Func<Func<Task>, Task> run, Action<string> report, Func<int, Task> changed, TableArrangement lineTable, TableArrangement summaryTable) : INotifyPropertyChanged
 {
-    public const int LinesTab = 0, SummaryTab = 1, VatTab = 2, LedgerTab = 3;
+    public const int LinesTab = 0, SummaryTab = 1, VatTab = 2, LedgerTab = 3, AdvancesTab = 4;
     public static TimeSpan Delay { get; set; } = TimeSpan.FromMilliseconds(300);
 
     private readonly List<DocumentDetailRow> lines = [], summaries = [];
@@ -35,6 +52,11 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
     public event Action? Leaving;
     public ObservableCollection<DocumentDetailRow> Lines { get; } = [];
     public ObservableCollection<DocumentDetailRow> Summaries { get; } = [];
+    // Faktury zaliczkowe — zakładka jest widoczna tylko przy dokumencie, który je rozlicza.
+    private DocumentAdvanceRow[] advances = [];
+    public TableArrangement AdvanceTable { get; init; } = TableArrangement.None;
+    public IReadOnlyList<DocumentAdvanceRow> Advances { get; private set; } = [];
+    public bool HasAdvances => advances.Length > 0;
     // Zaznaczone wiersze (RowSelection); Ctrl+Enter wpisuje wartość komórki do wszystkich.
     public IReadOnlyList<object> MarkedLines { get => markedLines; set { markedLines = value ?? []; Changed(); Changed(nameof(SelectedLine)); } }
     public IReadOnlyList<object> MarkedSummaries { get => markedSummaries; set { markedSummaries = value ?? []; Changed(); Changed(nameof(SelectedSummary)); } }
@@ -61,7 +83,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
 
     public int Tab { get => tab; set { if (tab == value || value < 0) return; tab = value; Changed(); ShowPanels(); } }
     // Nazwy zakładek są też miejscem w zgłoszeniu błędu (ADR-090) — bez danych dokumentu.
-    public static readonly string[] Tabs = ["Pozycje", "Podsumowanie VAT", "Rejestr VAT", "Księga"];
+    public static readonly string[] Tabs = ["Pozycje", "Podsumowanie VAT", "Rejestr VAT", "Księga", "Zaliczki"];
     public string TabLabel => Tabs[tab];
     public DocumentVatRegisterViewModel? VatPanel => Shown?.Vat;
     public DocumentKpirViewModel? KpirPanel => Shown?.Kpir;
@@ -145,7 +167,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
         document = row;
         if (same) { if (loaded is not null) Apply(loaded, false); ChangedAll(); return; }
         wait?.Cancel();
-        loaded = null; panels = null; lines.Clear(); summaries.Clear(); Lines.Clear(); Summaries.Clear(); status = "";
+        loaded = null; panels = null; lines.Clear(); summaries.Clear(); Lines.Clear(); Summaries.Clear(); advances = []; Advances = []; status = "";
         ChangedAll();
         if (row is null) return;
         var next = wait = new CancellationTokenSource();
@@ -222,6 +244,10 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
         });
         Arrange(lines, Lines, TableCatalog.DocumentLines, lineTable, arrange);
         Arrange(summaries, Summaries, TableCatalog.DocumentVatSummaries, summaryTable, arrange);
+        advances = [.. response.Advances.Select(x => new DocumentAdvanceRow(x))];
+        ArrangeAdvances();
+        Changed(nameof(HasAdvances));
+        if (!HasAdvances && tab == AdvancesTab) Tab = LinesTab;
     }
 
     private void Fill(List<DocumentDetailRow> rows, bool summary, int count, int documentId, bool ksef, Action<DocumentDetailRow, int> show)
@@ -253,6 +279,13 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
 
     public void ArrangeLines() => Arrange(lines, Lines, TableCatalog.DocumentLines, lineTable, true);
     public void ArrangeSummaries() => Arrange(summaries, Summaries, TableCatalog.DocumentVatSummaries, summaryTable, true);
+    public void ArrangeAdvances()
+    {
+        Advances = [.. LocalTable.Apply(advances, TableCatalog.DocumentAdvances, AdvanceTable.Sort(), AdvanceTable.Filters(), (row, column) => row.Cell(column))];
+        Changed(nameof(Advances));
+    }
+    public TableColumnValuesResponse AdvanceValues(string column, string? search, TableFilter[] others) =>
+        LocalTable.Values(advances, TableCatalog.DocumentAdvances, column, others, search, (row, id) => row.Cell(id));
     public TableColumnValuesResponse LineValues(string column, string? search, TableFilter[] others) =>
         LocalTable.Values(lines.Where(x => !x.IsNew), TableCatalog.DocumentLines, column, others, search, (row, id) => row.Cell(id));
     public TableColumnValuesResponse SummaryValues(string column, string? search, TableFilter[] others) =>

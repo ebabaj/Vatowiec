@@ -11,6 +11,7 @@ public static class TableDisplayNames
         "Documents" => "Dokumenty",
         "DocumentLines" => "Pozycje dokumentu",
         "DocumentVatSummaries" => "Podsumowanie VAT dokumentu",
+        "DocumentAdvances" => "Faktury zaliczkowe dokumentu",
         "KsefInvoices" => "Faktury z KSeF",
         "Users" => "Użytkownicy",
         "VatImports" => "Importy JPK",

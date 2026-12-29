@@ -132,7 +132,7 @@ public sealed class Review20261224SqlTests
     }
 
     // Faktura kosztowa FA(3) w skrzynce i dokument zapisany z niej importem.
-    internal static async Task<DocumentResponse> FromKsef(Fixture f, string number, DateOnly issued, Func<string, string> change, decimal gross = 123m)
+    internal static async Task<DocumentResponse> FromKsef(Fixture f, string number, DateOnly issued, Func<string, string> change, decimal gross = 123m, string? ksef = null)
     {
         const string supplier = "5555555555";
         var download = new KsefDownload { Status = KsefDownloadStatus.Done, RequestedAtUtc = DateTimeOffset.UtcNow };
@@ -141,7 +141,7 @@ public sealed class Review20261224SqlTests
         var xml = change(Encoding.UTF8.GetString(KsefApiSqlTests.Fa(supplier, "Fikcyjny Dostawca", KsefTests.CompanyNip, "Firma testowa", number, issued.ToString("yyyy-MM-dd", null))));
         var row = new KsefInvoice
         {
-            KsefNumber = $"{supplier}-{issued:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..12].ToUpperInvariant()}-01",
+            KsefNumber = ksef ?? $"{supplier}-{issued:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..12].ToUpperInvariant()}-01",
             Role = KsefRoles.Buyer,
             Content = Encoding.UTF8.GetBytes(xml),
             InvoiceNumber = number,

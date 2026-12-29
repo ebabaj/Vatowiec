@@ -260,6 +260,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             if (before != after) db.DocumentChanges.Add(new DocumentChange("Document", planned.Id, actor, issuer, actorName, now, correlation, before, after));
         }
         await db.SaveChangesAsync(ct);
+        await AdvanceLinks.Waiting(db, (record, id, before, after) => new(record, id, actor, issuer, actorName, now, correlation, before, after), ct);
         return import;
     }
 

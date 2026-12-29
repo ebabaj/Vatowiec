@@ -55,6 +55,7 @@ public sealed partial class MainViewModel
         VatRegistersViewModel.BadDebtTableId => VatBadDebtColumns,
         DocumentLinesTableId => DocumentLineColumns,
         _ when tableId == DocumentSummariesTableId => DocumentSummaryColumns,
+        _ when tableId == DocumentAdvancesTableId => DocumentAdvanceColumns,
         VatSuppliersTableId => VatSupplierColumns,
         _ when IsVatEntryTable(tableId) || IsIncomeTaxTable(tableId) || IsLumpSumTable(tableId) || IsAssetTable(tableId) || IsJpkLedgerTable(tableId) || IsLegacyImportTable(tableId) || IsTaxRuleTable(tableId) || IsJpkDefinitionTable(tableId) => Visible(View(tableId)),
         _ when tableId == DictionaryTableId => DictionaryColumns,
@@ -89,6 +90,7 @@ public sealed partial class MainViewModel
         VatRegistersViewModel.BadDebtTableId => vatRegisters?.ArrangeBadDebts() ?? Task.CompletedTask,
         DocumentLinesTableId => ArrangeDocumentLines(),
         _ when tableId == DocumentSummariesTableId => ArrangeDocumentSummaries(),
+        _ when tableId == DocumentAdvancesTableId => ArrangeDocumentAdvances(),
         VatSuppliersTableId => ArrangeVatSuppliers(),
         _ when IsIncomeTaxTable(tableId) => incomeTax?.Arrange() ?? Task.CompletedTask,
         _ when IsLumpSumTable(tableId) => lumpSum?.Arrange() ?? Task.CompletedTask,
@@ -108,7 +110,7 @@ public sealed partial class MainViewModel
     {
         foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort), nameof(UserSort), nameof(VatImportSort), nameof(DetailSort),
             nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters),
-            nameof(DetailFilters), nameof(CardHistorySort), nameof(CardHistoryFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters), nameof(DocumentLineSort), nameof(DocumentLineFilters), nameof(DocumentSummarySort), nameof(DocumentSummaryFilters), nameof(VatSupplierSort), nameof(VatSupplierFilters), nameof(IncomeTaxSort), nameof(IncomeTaxFilters),
+            nameof(DetailFilters), nameof(CardHistorySort), nameof(CardHistoryFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters), nameof(DocumentLineSort), nameof(DocumentLineFilters), nameof(DocumentSummarySort), nameof(DocumentSummaryFilters), nameof(DocumentAdvanceSort), nameof(DocumentAdvanceFilters), nameof(VatSupplierSort), nameof(VatSupplierFilters), nameof(IncomeTaxSort), nameof(IncomeTaxFilters),
             nameof(RevenueSort), nameof(RevenueFilters), nameof(RevenuePendingSort), nameof(RevenuePendingFilters), nameof(LumpSumSort), nameof(LumpSumFilters), nameof(TaxRuleSort), nameof(TaxRuleFilters), nameof(AssetSort), nameof(AssetFilters), nameof(JpkLedgerSort), nameof(JpkLedgerFilters),
             nameof(LegacyImportSort), nameof(LegacyImportFilters), nameof(JpkDefinitionSort), nameof(JpkDefinitionFilters),
             nameof(LedgerVatSort), nameof(LedgerVatFilters), nameof(TaxCalendarSort), nameof(TaxCalendarFilters), nameof(TaxReturnSort), nameof(TaxReturnFilters), nameof(EuSummarySort), nameof(EuSummaryFilters), nameof(EuSummaryDocumentSort), nameof(EuSummaryDocumentFilters) })
@@ -187,6 +189,7 @@ public sealed partial class MainViewModel
             DocumentLinesTableId when documents?.Editor is { } lines => lines.LineColumnValues(columnId, search, others),
             DocumentLinesTableId when ActiveDetails is { } details => details.LineValues(columnId, search, others),
             _ when ActiveDetails is { } details && tableId == DocumentSummariesTableId => details.SummaryValues(columnId, search, others),
+            _ when ActiveDetails is { } details && tableId == DocumentAdvancesTableId => details.AdvanceValues(columnId, search, others),
             VatSuppliersTableId when jpkVat != null => jpkVat.Suppliers.ColumnValues(columnId, search, others),
             _ when incomeTax != null && tableId == incomeTax.TableId => incomeTax.ColumnValues(columnId, search, others),
             _ when IsVatEntryTable(tableId) && vatRegisters != null && tableId == vatRegisters.TableId => await vatRegisters.ColumnValues(columnId, search, others),

@@ -241,6 +241,8 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         await Settlements(package, batch.Id, ct);
         await db.SaveChangesAsync(ct);
         await KsefDocumentLinks.LinkByNumber(db, ct);
+        var now = clock.GetUtcNow();
+        await AdvanceLinks.Waiting(db, (record, id, was, linked) => new(record, id, marked.Id, marked.Issuer, marked.Name, now, marked.CorrelationId, was, linked), ct);
         var after = await Plan(package, batch.StartYear, ct);
         await transaction.CommitAsync(ct);
         return new(created.Length, With(LegacyDocumentActions.Link).Length, replaced.Length, after.Plans.Count(x => x.State == LegacyDocumentStates.Ready), Response(after));

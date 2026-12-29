@@ -463,3 +463,10 @@ Faktura z samą formą płatności (bez terminu i zapłaty) zachowuje ją
 w dokumencie. Program czyta też inną formę płatności z opisem wystawcy
 (`PlatnoscInna`, `OpisPlatnosci`), a zapłata częściowa ma tylko własną formę.
 Reguła i sprawa faktur dodanych wcześniej: ADR-049 §7.3.
+
+## 15. Faktury zaliczkowe rozliczane fakturą końcową (2026-12-29)
+
+„Dodaj do dokumentów” zapisuje każdą zaliczkę z elementu `FakturaZaliczkowa`:
+jej numer KSeF albo numer. Dokument zaliczki program wiąże od razu albo później,
+gdy pojawi się w bazie. Reguła, zakładka „Zaliczki” i sprawa faktur dodanych
+wcześniej: ADR-049 §7.4.

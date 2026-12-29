@@ -48,6 +48,7 @@ public static class DocumentStore
             PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct),
             BankAccountViews = await BankAccountViews(db, data.BankAccounts ?? [], ct),
             LineIds = [.. lines.Select(x => x.Id)],
+            Advances = data.Relations is { Length: > 0 } ? await AdvanceLinks.Views(db, id, ct) : [],
             Products = await ProductCatalog.Views(db, lines.Select(x => x.ProductId), ct)
         };
     }
@@ -126,6 +127,8 @@ public static class DocumentStore
         // Opisy i kursy wskazują pozycje i wiersze płatności tego samego dokumentu (złożone FK).
         foreach (var add in rest) add();
         await db.SaveChangesAsync(ct);
+        var advances = documents.Where(x => x.Data.Relations?.Any(r => r.RelatedDocumentId is null && (r.RelatedNumber ?? r.RelatedKsefNumber) is not null) == true).Select(x => x.Id).ToArray();
+        if (advances.Length > 0) await AdvanceLinks.Own(db, advances, ct);
     }
 
     private static Action Add(CompanyDbContext db, int id, DocumentData data)

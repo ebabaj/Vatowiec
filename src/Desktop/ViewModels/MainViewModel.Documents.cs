@@ -61,6 +61,7 @@ public sealed partial class MainViewModel
             CreateContractor = NewContractorFromDocument,
             SummarySort = () => DocumentSummarySort,
             SummaryFilters = () => DocumentSummaryFilters,
+            AdvanceTable = new(() => DocumentAdvanceSort, () => DocumentAdvanceFilters),
             Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false),
             Choose = (text, answers) => AdministrationPrompts?.Choose(text, answers) ?? Task.FromResult<int?>(null),
             Discard = RequestDiscard
@@ -131,7 +132,10 @@ public sealed partial class MainViewModel
         var linked = new LinkedDocumentViewModel(new(api!, selectedCompany!.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false), RequestDiscard,
             new(() => DocumentLineSort, () => DocumentLineFilters), new(() => DocumentSummarySort, () => DocumentSummaryFilters))
-        { Choose = (text, answers) => AdministrationPrompts?.Choose(text, answers) ?? Task.FromResult<int?>(null) });
+        {
+            Choose = (text, answers) => AdministrationPrompts?.Choose(text, answers) ?? Task.FromResult<int?>(null),
+            Advances = new(() => DocumentAdvanceSort, () => DocumentAdvanceFilters)
+        });
         linked.PropertyChanged += (_, e) =>
         {
             if (LinkedDocument != linked) return;
@@ -335,6 +339,18 @@ public sealed partial class MainViewModel
     private Task ArrangeDocumentSummaries()
     {
         ActiveDetails?.ArrangeSummaries();
+        return Task.CompletedTask;
+    }
+
+    // ADR-049 §7.4: faktury zaliczkowe zaznaczonego dokumentu.
+    public static string DocumentAdvancesTableId => TableCatalog.DocumentAdvances.Id;
+    public TableViewResponse DocumentAdvanceTable => View(DocumentAdvancesTableId);
+    public TableColumn[] DocumentAdvanceColumns => Visible(DocumentAdvanceTable);
+    public TableSort[] DocumentAdvanceSort => SortOf(DocumentAdvancesTableId);
+    public TableFilter[] DocumentAdvanceFilters => FiltersOf(DocumentAdvancesTableId);
+    private Task ArrangeDocumentAdvances()
+    {
+        ActiveDetails?.ArrangeAdvances();
         return Task.CompletedTask;
     }
 

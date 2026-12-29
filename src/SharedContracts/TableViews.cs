@@ -971,6 +971,14 @@ public static class TableCatalog
         new("NetAmount", "Wartość netto", "Decimal", 2, true, Format: "#,##0.00######", Width: 130, Hint: "Przy marży — wartość sprzedaży"),
         new("VatAmount", "Kwota VAT", "Decimal", 3, true, Format: "#,##0.00######", Width: 130),
         new("VatAmountPLN", "Kwota VAT w zł", "Decimal", 4, true, Format: "#,##0.00######", Width: 130, Hint: "Dla dokumentu w walucie obcej")]);
+    // ADR-049 §7.4: faktury zaliczkowe rozliczane dokumentem (szczegóły pod listą).
+    public static readonly TableDefinition DocumentAdvances = new("DocumentAdvances", "ViewDocuments", [
+        new("Number", "Numer faktury zaliczkowej", "Text", 0, true, CanHide: false, Width: 220),
+        new("IssueDate", "Data wystawienia", "Date", 1, true, Width: 130, Hint: "Faktura końcowa jej nie podaje — data pochodzi z faktury zaliczkowej"),
+        new("KsefNumber", "Numer KSeF", "Text", 2, true, Width: 290),
+        new("GrossAmount", "Wartość brutto", "Decimal", 3, true, Format: "#,##0.00", Width: 130, Hint: "Z faktury zaliczkowej, bez jej późniejszych korekt"),
+        new("Currency", "Waluta", "Text", 4, true, Width: 80),
+        new("Source", "Faktura zaliczkowa", "Text", 5, true, Width: 330)]);
     public static TableDefinition ContractorDetails(string kind) => kind switch
     {
         "addresses" => ContractorAddresses,
@@ -1104,6 +1112,7 @@ public static class TableCatalog
         "ContractorChanges" => ContractorChanges,
         "DocumentLines" => DocumentLines,
         "DocumentVatSummaries" => DocumentVatSummaries,
+        "DocumentAdvances" => DocumentAdvances,
         _ => null
     };
 

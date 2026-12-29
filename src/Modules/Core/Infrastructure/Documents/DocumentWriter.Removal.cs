@@ -75,7 +75,7 @@ public sealed partial class DocumentWriter
     {
         var id = document.Id;
         if (await db.DocumentRelations.AnyAsync(x => x.RelatedDocumentId == id, ct))
-            throw Error(409, "document_referenced", "Na ten dokument wskazuje inny dokument (np. korekta). Najpierw usuń albo zmień tamto powiązanie.");
+            throw Error(409, "document_referenced", "Na ten dokument wskazuje inny dokument (np. korekta albo faktura końcowa rozliczająca zaliczkę). Najpierw usuń albo zmień tamto powiązanie.");
         // ADR-087 §5: zestawienie odpisów usuwa się z ekranu środków trwałych, razem z odpisami i wpisem księgi.
         if (await db.AssetStatements.AnyAsync(x => x.DocumentId == id, ct)) throw Error(409, "document_in_assets", InAssets);
         // ADR-087 §5: dokument wskazany na karcie środka — najpierw zmiana wskazania.

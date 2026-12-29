@@ -44,6 +44,32 @@ public sealed class DocumentDetailsDesktopTests
         Assert.NotNull(details.Summaries[^1].Lock("NetAmount")); Assert.Null(details.Summaries[^1].Lock("VatCategory"));
     }
 
+    // ADR-049 §7.4: zakładka „Zaliczki” jest tylko przy fakturze, która je rozlicza; czego program nie wie, zostaje puste.
+    [Fact]
+    public async Task Advances_AreShownOnlyForFinalInvoice_WithoutGuessing()
+    {
+        var final = Content() with
+        {
+            Advances = [new(DocumentAdvanceSources.Document, "ZAL/1", new(2026, 10, 5), "KSEF-1", 246m, "PLN", 5),
+                new(DocumentAdvanceSources.Missing, null, null, "KSEF-2", null, null, null)]
+        };
+        var (model, api, screen) = await Open(final);
+        using var _m = model;
+        var details = screen.Details;
+        Assert.True(details.HasAdvances);
+        Assert.Equal(["ZAL/1", new DateOnly(2026, 10, 5), "KSEF-1", 246m, "PLN", DocumentAdvanceRow.InDocuments], TableCatalog.DocumentAdvances.Columns.Select(x => details.Advances[0].Cell(x.Id)));
+        Assert.Equal([null, null, "KSEF-2", null, null, DocumentAdvanceRow.Missing], TableCatalog.DocumentAdvances.Columns.Select(x => details.Advances[1].Cell(x.Id)));
+        Assert.Equal("ID dokumentu: 5", MainViewModel.RecordIdText(details.Advances[0]));
+        details.Tab = DocumentDetailsViewModel.AdvancesTab;
+        Assert.Equal("Zaliczki", details.TabLabel);
+
+        api.OpenedDocument = Content() with { Id = 9 };
+        screen.Selected = screen.Rows[1];
+        await details.Loading;
+        Assert.False(details.HasAdvances);
+        Assert.Equal(DocumentDetailsViewModel.LinesTab, details.Tab);
+    }
+
     // §11.22: niedokończoną sprzedaż (bez wartości brutto i rejestru) program uzupełnia także po ponownym uruchomieniu; w gotowej — tylko nową pozycję.
     [Fact]
     public async Task UnfinishedSale_AsksServerForDefaults_FinishedOnlyForNewLine()

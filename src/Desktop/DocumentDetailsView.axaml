@@ -77,6 +77,23 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
+      <TabItem Header="Zaliczki" IsVisible="{Binding HasAdvances}" ToolTip.Tip="Faktury zaliczkowe rozliczane tym dokumentem" AutomationProperties.AutomationId="DocumentDetailAdvancesTab">
+        <desktop:ConfigurableTable Name="DetailAdvanceTable" TableId="DocumentAdvances" IsDetails="True"
+                                   Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentAdvanceColumns}"
+                                   View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentAdvanceTable}"
+                                   Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentAdvanceSort}"
+                                   Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentAdvanceFilters}"
+                                   Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                   SettingsId="DocumentDetailAdvanceColumns" SettingsLabel="Konfiguracja kolumn faktur zaliczkowych">
+          <ListBox ItemsSource="{Binding Advances}" AutomationProperties.AutomationId="DocumentDetailAdvances" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DocumentAdvanceRow">
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentAdvanceColumns}"/>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </desktop:ConfigurableTable>
+      </TabItem>
     </TabControl>
   </DockPanel></Border></Border>
 </UserControl>

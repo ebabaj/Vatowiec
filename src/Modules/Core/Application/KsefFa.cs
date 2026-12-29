@@ -17,6 +17,8 @@ public sealed record KsefFaDue(DateOnly? Date, int? Count = null, string? Unit =
 // Forma płatności: kod 1–7 (FormaPlatnosci) albo inna forma (PlatnoscInna) z opisem wystawcy (OpisPlatnosci).
 public sealed record KsefFaPaymentForm(string? Code, string? Description = null);
 public sealed record KsefFaPartialPayment(DateOnly? Date, decimal? Amount, KsefFaPaymentForm? Form);
+// Faktura zaliczkowa rozliczana fakturą końcową (FakturaZaliczkowa): numer KSeF albo — wystawiona poza KSeF — sam numer. Daty i kwoty FA(3) nie podaje.
+public sealed record KsefFaAdvance(string? Number, string? KsefNumber);
 public sealed record KsefFaCorrected(string? Number, string? KsefNumber, DateOnly? IssueDate);
 // Dane wspólne korekty: przyczyna, typ skutku w ewidencji VAT (TypKorekty 1–3), okres, poprawny numer i kwota przed korektą.
 public sealed record KsefFaCorrection(IReadOnlyList<KsefFaCorrected> Invoices, string? Reason = null, byte? Effect = null, string? Period = null,
@@ -27,7 +29,10 @@ public sealed record KsefFaInvoice(string Kind, string? Number, DateOnly? IssueD
     IReadOnlyList<KsefFaLine> Lines, IReadOnlyDictionary<string, decimal> Amounts, IReadOnlySet<string> Annotations,
     IReadOnlyList<KsefFaDue> Due, IReadOnlyList<KsefFaPartialPayment> PartialPayments, KsefFaPaymentForm? PaymentForm, bool Paid, DateOnly? PaidDate, string? BankAccount,
     KsefFaCorrection Correction, decimal? AdvanceRate,
-    IReadOnlyList<(string Key, string Value)> Descriptions, string? Footer);
+    IReadOnlyList<(string Key, string Value)> Descriptions, string? Footer)
+{
+    public IReadOnlyList<KsefFaAdvance> Advances { get; init; } = [];
+}
 
 public static class KsefFa
 {
@@ -96,7 +101,11 @@ public static class KsefFa
             Form(payment), T(payment, "Zaplacono") == "1", Date(payment, "DataZaplaty"),
             T(E(payment, "RachunekBankowy"), "NrRB"),
             correction, D(fa, "KursWalutyZ"),
-            descriptions, footer.Length > 0 ? footer : null);
+            descriptions, footer.Length > 0 ? footer : null)
+        {
+            Advances = [.. fa.Elements(ns + "FakturaZaliczkowa").Select(x => new KsefFaAdvance(T(x, "NrFaZaliczkowej"), T(x, "NrKSeFFaZaliczkowej")))
+                .Where(x => (x.Number ?? x.KsefNumber) is not null).Distinct()]
+        };
     }
 
     // Podmiot1/Podmiot2: NIP (rodzaj 0), VAT UE (KodUE + NrVatUE, rodzaj 1), inny numer (KodKraju + NrID, rodzaj 2), BrakID.

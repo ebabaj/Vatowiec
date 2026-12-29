@@ -247,10 +247,12 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         Writer = () => Cells,
         Confirm = text => Confirm?.Invoke(text) ?? Task.FromResult(false),
-        Current = id => Rows.FirstOrDefault(r => r.Id == id)
+        Current = id => Rows.FirstOrDefault(r => r.Id == id),
+        AdvanceTable = AdvanceTable
     };
     public Func<TableSort[]>? SummarySort { get; init; }
     public Func<TableFilter[]>? SummaryFilters { get; init; }
+    public TableArrangement AdvanceTable { get; init; } = TableArrangement.None;
     public Task WriteDetail(DocumentDetailRow row, string column, string? text, CellChoice? choice, bool toMarked = false) => Details.Write(row, column, text, choice, toMarked);
 
     // Zmiana dokumentu poza komórkami listy (ewidencja w szczegółach, formularz): wiersz listy, szczegóły i liczby przy miesiącach.

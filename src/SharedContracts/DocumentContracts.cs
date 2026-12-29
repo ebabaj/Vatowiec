@@ -140,11 +140,21 @@ public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data,
     public DocumentBankAccountView[] BankAccountViews { get; init; } = [];
     // ADR-079 §13: identyfikatory pozycji w bazie (w kolejności Data.Lines) — pasek stanu pokazuje Id zaznaczonej pozycji.
     public int[] LineIds { get; init; } = [];
+    // ADR-049 §7.4: faktury zaliczkowe rozliczane tym dokumentem.
+    public DocumentAdvanceView[] Advances { get; init; } = [];
     // ADR-092 §4.7 B: symbole i nazwy towarów z kartoteki, z którymi powiązane są pozycje.
     public DocumentProductView[] Products { get; init; } = [];
     // ADR-092: skutki zapisu w ewidencji VAT i w księdze („Przeliczono ewidencję VAT za 12.2026.”) — tylko w odpowiedzi na zapis.
     public string[]? Messages { get; init; }
 }
+
+// Źródło danych zaliczki: dokument w bazie firmy, faktura o tym numerze KSeF w skrzynce albo tylko identyfikator z faktury końcowej.
+public static class DocumentAdvanceSources
+{
+    public const string Document = "Document", Ksef = "Ksef", Missing = "Missing";
+}
+
+public sealed record DocumentAdvanceView(string Source, string? Number, DateOnly? IssueDate, string? KsefNumber, decimal? GrossAmount, string? CurrencyCode, int? DocumentId);
 
 public sealed record DocumentProductView(int Id, string? Code, string Name)
 {

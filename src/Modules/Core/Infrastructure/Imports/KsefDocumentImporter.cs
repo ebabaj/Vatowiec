@@ -346,6 +346,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             item.DocumentId = document.Id;
             if (item.Action == "New") created++; else replaced++;
         }
+        await AdvanceLinks.Waiting(db, (record, id, before, after) => new(record, id, actor, issuer, actorName, now, correlation, before, after), ct);
         return (created, replaced);
     }
 
@@ -439,6 +440,9 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             relations.AddRange(correction.Invoices.Where(x => (x.Number ?? x.KsefNumber) is not null).Select(x => new DocumentRelationData(cor,
                 x.KsefNumber is { } ck && byKsef.TryGetValue(ck, out var related) ? related : null, Clip(x.Number, 256), x.IssueDate, Clip(x.KsefNumber, 36),
                 Clip(correction.Reason, 256), correction.Effect, Clip(correction.Period, 256), Clip(correction.NumberFixed, 256), correction.TotalBefore)));
+        // Zaliczki rozliczane tą fakturą: identyfikator z faktury zostaje zawsze, a dokument z bazy dobiera AdvanceLinks — teraz albo później.
+        if (l.Relations.TryGetValue(AdvanceLinks.Kind, out var adv))
+            relations.AddRange(fa.Advances.Select(x => new DocumentRelationData(adv, RelatedNumber: Clip(x.Number, 256), RelatedKsefNumber: Clip(x.KsefNumber, 36))));
         var descriptions = new List<DocumentDescriptionData>();
         if (l.Descriptions.TryGetValue("DESC", out var desc))
             descriptions.AddRange(fa.Descriptions.Select(x => new DocumentDescriptionData(desc, Key: Clip(x.Key, 256), Value: Clip(x.Value, 256))));

@@ -11,6 +11,9 @@ danych i dostosowuje je do nowej wersji.
 - **Forma płatności nie ginie przy imporcie.** Faktura z KSeF albo FakturaXL, która podaje tylko formę płatności, bez terminu i zapłaty, zachowuje ją
   w dokumencie i na liście. Z KSeF program czyta też inną formę z opisem wystawcy, a ze starego VATowca — formę zapłaty. Nazwę spoza słownika
   wpisuje w uwagi dokumentu. Gdy źródło nie podaje formy, pole zostaje puste. Dokumenty zaimportowane wcześniej się nie zmieniają.
+- **Zaliczki przy fakturze końcowej.** Program czyta z KSeF, które faktury zaliczkowe rozlicza faktura końcowa. W szczegółach takiego dokumentu jest zakładka
+  „Zaliczki” z numerem, datą, numerem KSeF i wartością brutto każdej z nich. Zaliczkę, której nie ma jeszcze w dokumentach, program powiąże sam, gdy ją dodasz.
+  Daty ani kwoty, której nie zna, nie wpisuje. Obliczenia VAT, księgi i ryczałtu się nie zmieniają.
 
 ## 0.2.6 — 27 grudnia 2026
 

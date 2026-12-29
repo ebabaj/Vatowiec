@@ -83,7 +83,7 @@ public partial class MainWindow : Window, IProgramWindow
         WireTable(VatRegistersScreen.EntryTable); WireTable(VatRegistersScreen.PendingTable); WireTable(VatRegistersScreen.BadDebtTable);
         WireTable(DeclarationsScreen.DeclarationTable); // ADR-072
         foreach (var details in new[] { DocumentsScreen.DocumentDetails, KsefScreen.KsefDetails, VatRegistersScreen.VatRegisterDetails, KpirScreen.KpirDetails, RevenueScreen.RevenueDetails, LedgerVatScreen.LedgerVatDetails })
-        { WireTable(details.DetailLineTable); WireTable(details.DetailSummaryTable); } // ADR-092 §3.2: szczegóły pod listą
+        { WireTable(details.DetailLineTable); WireTable(details.DetailSummaryTable); WireTable(details.DetailAdvanceTable); } // ADR-092 §3.2: szczegóły pod listą
         WireTable(DocumentsScreen.LineTable); // ADR-079 §13: tabela pozycji formularza dokumentu
         WireTable(JpkVatScreen.SupplierTable); // status VAT dostawców (RAPORTY → Plik JPK_VAT)
         WireTable(SocialContributionsScreen.SocialContributionTable); // ADR-081

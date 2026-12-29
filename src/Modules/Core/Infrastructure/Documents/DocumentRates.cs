@@ -14,7 +14,7 @@ public sealed class DocumentRates(CompanyDbContext db, IExchangeRateReader table
 {
     private const string VatName = "Kurs VAT", IncomeName = "Kurs PIT";
 
-    private sealed record Setup(Dictionary<string, int> Kinds, Dictionary<int, string> Categories, Dictionary<int, (string Direction, string? InvoiceKind)> Documents, int? Cash);
+    private sealed record Setup(Dictionary<string, int> Kinds, Dictionary<int, string> Categories, Dictionary<int, (string Direction, string? InvoiceKind)> Documents, int? Cash, int? Advance);
     private Setup? _setup;
     private (DateOnly? A, DateOnly? B)? _checked;
     private readonly Dictionary<(string, DateOnly), (PublishedRate? Rate, string? Problem)> _chosen = [];
@@ -23,7 +23,8 @@ public sealed class DocumentRates(CompanyDbContext db, IExchangeRateReader table
         await db.ExchangeRateKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, StringComparer.Ordinal, ct),
         await db.VatCategories.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Code, ct),
         (await db.DocumentKinds.AsNoTracking().Select(x => new { x.Id, x.Direction, x.InvoiceKind }).ToListAsync(ct)).ToDictionary(x => x.Id, x => (x.Direction, x.InvoiceKind)),
-        await db.DocumentDescriptionKinds.AsNoTracking().Where(x => x.Code == "CASH").Select(x => (int?)x.Id).FirstOrDefaultAsync(ct));
+        await db.DocumentDescriptionKinds.AsNoTracking().Where(x => x.Code == "CASH").Select(x => (int?)x.Id).FirstOrDefaultAsync(ct),
+        await db.DocumentRelationKinds.AsNoTracking().Where(x => x.Code == AdvanceLinks.Kind).Select(x => (int?)x.Id).FirstOrDefaultAsync(ct));
 
     private static bool Foreign(string? currency) => !string.IsNullOrWhiteSpace(currency) && currency.Trim() != "PLN";
     private static bool Whole(DocumentExchangeRateData x) => x.LineIndex is null && x.PaymentIndex is null;
@@ -44,7 +45,8 @@ public sealed class DocumentRates(CompanyDbContext db, IExchangeRateReader table
             [.. (data.Lines ?? []).Select((x, i) => (Line: x, Index: i)).Where(x => !x.Line.IsBeforeCorrection)
                 .Select(x => new RateLine(Category(x.Line.VatCategoryId), x.Line.LineSaleDate, own.Contains(x.Index)))],
             [.. (data.VatSummaries ?? []).Select(x => new RateTax(Category(x.VatCategoryId), x.VatAmount is not (null or 0), x.VatAmountPLN is not null))],
-            [.. (data.Relations ?? []).Select(x => x.RelatedDocumentId).OfType<int>().Distinct().Order()]);
+            // Faktura zaliczkowa nie jest fakturą pierwotną korekty — jej kurs nie przechodzi na dokument.
+            [.. (data.Relations ?? []).Where(x => x.RelationKindId != setup.Advance).Select(x => x.RelatedDocumentId).OfType<int>().Distinct().Order()]);
     }
 
     /// <summary>Dokument z kursami dobranymi do jego dat i kategorii. <paramref name="before"/> — zapisana treść (null — nowy dokument): bez zmiany

@@ -10,6 +10,7 @@ public sealed record LinkedDocumentAccess(IVatowiecApiClient Api, Guid CompanyId
 {
     // ADR-092 §11.24: pytanie z trzema odpowiedziami (luka w numeracji).
     public Func<string, string[], Task<int?>>? Choose { get; init; }
+    public TableArrangement Advances { get; init; } = TableArrangement.None;
 }
 
 // ADR-092 §3.2, krok 6: szczegóły dokumentu pod listą na ekranach, których wiersz nie jest dokumentem, tylko go wskazuje (faktura z KSeF,
@@ -39,7 +40,8 @@ public sealed class LinkedDocumentViewModel(LinkedDocumentAccess access) : INoti
     {
         Writer = () => Cells,
         Confirm = access.Confirm,
-        Current = id => item?.Id == id ? item : null
+        Current = id => item?.Id == id ? item : null,
+        AdvanceTable = access.Advances
     };
 
     private DocumentDictionaryRow[] registers = [];

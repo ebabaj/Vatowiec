@@ -222,6 +222,8 @@ poza definicjami ADR-089), wzór dla miesiąca podaje `EuSummaryForms`, zapis �
 ze złożonych plików w Deklaracjach. Bramka JPK tych plików nie dotyczy (wysyłka ręczna; wysyłka z programu — osobna decyzja). Katalog pliku podaje `ReportFolders.For`. Punkty niepotwierdzone — ADR §4.
 **Forma płatności w importach (właściciel 2026-12-29, ADR-049 §7.3):** formę ze źródła rozpoznaje wyłącznie `PaymentMethodBook`, a miejsce w dokumencie wybiera `ImportedPayments`: przy terminach, a bez terminu
 w wierszu `METHOD`. Zapłata ma tylko własną formę, nieznana nazwa zostaje w uwagach, a brak formy to puste pole — nowy import ma robić tak samo. Uzupełniania dokumentów zaimportowanych wcześniej nie wdrażaj bez decyzji właściciela.
+**Zaliczki przy fakturze końcowej (właściciel 2026-12-29, ADR-049 §7.4):** dokument do numeru zaliczki dobiera wyłącznie `AdvanceLinks` (od razu albo później, gdy zaliczka trafi do bazy); każda nowa ścieżka zapisu dokumentów
+musi wywołać `AdvanceLinks.Waiting`. Daty i kwoty, której nie ma w źródle ani w powiązanym dokumencie, program nie podaje. Powiązanie `ADV` nie jest fakturą korygowaną — pomijaj je, szukając faktury pierwotnej. Uzupełniania dawnych dokumentów nie wdrażaj bez decyzji właściciela.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

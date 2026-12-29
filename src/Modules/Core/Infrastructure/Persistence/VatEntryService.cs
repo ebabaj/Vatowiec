@@ -73,7 +73,8 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         VatCorrectionSource? correction = null;
         if (kind.InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true)
         {
-            var relations = await db.DocumentRelations.AsNoTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.Id)
+            // Zaliczka rozliczona w korygowanej fakturze końcowej nie jest fakturą korygowaną i nie wyznacza miesiąca korekty.
+            var relations = await db.DocumentRelations.AsNoTracking().Where(x => x.DocumentId == documentId && !db.DocumentRelationKinds.Any(k => k.Id == x.RelationKindId && k.Code == AdvanceLinks.Kind)).OrderBy(x => x.Id)
                 .Select(x => new { x.RelatedDocumentId, x.CorrectionEffect, x.CorrectedPeriod }).ToListAsync(ct);
             var originals = relations.Select(x => x.RelatedDocumentId).OfType<int>().Where(x => x != documentId).Distinct().ToList();
             var periods = await db.VatRegisterEntries.AsNoTracking()

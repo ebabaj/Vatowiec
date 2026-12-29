@@ -1382,3 +1382,59 @@ także dokument ujęty w ewidencji. Wymaga decyzji właściciela.
 Testy: `ImportedPaymentsTests`, `ImportedPaymentsSqlTests`,
 `LegacyDocumentTests`, `KsefFaWriterTests`, `DocumentFieldEditsTests`,
 `SimpleDocumentDesktopTests`, `JpkFaImportSqlTests`, `LegacyImportSqlTests`.
+
+### 7.4. Faktury zaliczkowe rozliczane fakturą końcową (2026-12-29)
+
+Polecenie właściciela 2026-12-29: program ma czytać z KSeF powiązania faktury
+końcowej z zaliczkami i pokazywać je w szczegółach dokumentu.
+
+**Co podaje FA(3).** Element `FakturaZaliczkowa` (najwyżej 100) ma albo numer
+KSeF zaliczki, albo — dla zaliczki wystawionej poza KSeF — jej numer. Daty
+i kwoty nie ma. Każda zaliczka to osobne powiązanie `ADV` z numerem dokładnie
+takim jak na fakturze.
+
+**Dobór dokumentu** (wyłącznie `AdvanceLinks`):
+
+- z numerem KSeF — dokument o tym samym numerze KSeF;
+- z samym numerem — dokument o tym numerze, tego samego wystawcy i kierunku,
+  z nie późniejszą datą wystawienia i tym samym nabywcą, gdy oba dokumenty go
+  mają. Korekty, faktury końcowe i uproszczone odpadają;
+- brak dokumentu albo kilka możliwości — zostaje sam numer. Właściwy dokument
+  może wskazać użytkownik na zakładce „Powiązania”.
+
+**Później.** Gdy zaliczka trafi do dokumentów po fakturze końcowej, powiązanie
+powstaje samo: przy imporcie z KSeF, FakturaXL, JPK i starego VATowca oraz przy
+zapisie dokumentu przez użytkownika. Treść i wersja faktury końcowej się nie
+zmieniają. Historia dostaje wpis `DocumentRelation`, a nie `Document`, bo ten
+rozstrzyga, czy dokument poprawiono ręcznie. Dokumentu w trakcie wysyłki do KSeF
+program nie dowiązuje.
+
+**Szczegóły dokumentu** mają zakładkę „Zaliczki”, widoczną tylko przy
+dokumencie, który je rozlicza: numer, data, numer KSeF, wartość brutto, waluta
+i informacja, gdzie jest zaliczka. Dane, których faktura końcowa nie podaje,
+pochodzą z powiązanego dokumentu albo z faktury o tym samym numerze KSeF
+w skrzynce. Bez nich pola są puste. Kwota nie uwzględnia późniejszych korekt.
+
+**Obliczenia się nie zmieniają.** Zaliczka nie jest fakturą korygowaną, więc
+przy korekcie faktury końcowej nie wyznacza miesiąca VAT (`VatEntryService`)
+ani kursu waluty (`DocumentRates`). Kontrola księga ↔ VAT (ADR-102) korzystała
+z powiązań `ADV` już wcześniej i teraz widzi je także przy fakturach z KSeF.
+
+**Usuwanie.** Zaliczki wskazanej przez fakturę końcową nie da się usunąć, dopóki
+powiązanie istnieje (jak faktury korygowanej).
+
+**Dokumenty zaimportowane wcześniej.** Oryginał XML jest w skrzynce, więc
+powiązania da się odtworzyć:
+
+- ponowne „Dodaj do dokumentów” uzupełnia je w dokumencie niepoprawianym
+  i nieujętym w ewidencji;
+- dokumentów poprawionych ręcznie albo ujętych w ewidencji ta droga nie rusza,
+  bo zastępuje całą treść.
+
+*PROPOZYCJA, niewdrożona:* polecenie, które po podglądzie dopisuje z oryginału
+XML same powiązania `ADV`. Dotyczyłoby tylko dokumentów połączonych ze skrzynką
+i bez żadnego powiązania `ADV`, a dokumenty w trakcie wysyłki pomijało. Reszty
+dokumentu i ewidencji by nie zmieniało. Wdrożenie wymaga decyzji właściciela.
+
+Testy: `AdvanceLinksTests`, `AdvanceLinksSqlTests`, `DocumentDetailsDesktopTests`,
+`DocumentWindowChecks`.

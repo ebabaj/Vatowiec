@@ -54,6 +54,28 @@ internal static class DocumentWindowChecks
         }
     }
 
+    // ADR-049 §7.4: zakładka „Zaliczki” pojawia się przy fakturze końcowej, a jej tabela pokazuje dane każdej zaliczki.
+    internal static Task AdvancesAreShownForFinalInvoice() => InWindow(async (window, model, api) =>
+    {
+        var screen = model.Documents!;
+        var plain = api.OpenedDocument!;
+        screen.Selected = screen.Rows[0]; await screen.Details.Loading; await Settle();
+        var tab = window.GetVisualDescendants().OfType<TabItem>().Single(x => x.IsEffectivelyVisible && Equals(x.Header, "Księga")).GetVisualParent()!.GetVisualChildren().OfType<TabItem>().Last();
+        Assert.Equal(("Zaliczki", false), (tab.Header, tab.IsVisible));
+        api.OpenedDocument = plain with
+        {
+            Id = 9,
+            Advances = [new(DocumentAdvanceSources.Document, "ZAL 3/2026", new(2026, 10, 5), "5555555555-20261005-AAAAAAAAAAAA-01", 246m, "PLN", 5),
+                new(DocumentAdvanceSources.Missing, null, null, "5555555555-20261010-BBBBBBBBBBBB-01", null, null, null)]
+        };
+        screen.Selected = screen.Rows[1]; await screen.Details.Loading; await Settle();
+        Assert.True(tab.IsVisible);
+        screen.Details.Tab = DocumentDetailsViewModel.AdvancesTab; await Settle(500);
+        var table = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.Name == "DetailAdvanceTable" && x.IsEffectivelyVisible);
+        var texts = table.GetVisualDescendants().OfType<TextBlock>().Select(x => x.Text).ToArray();
+        Assert.Superset(new HashSet<string?> { "Numer faktury zaliczkowej", "ZAL 3/2026", "5555555555-20261010-BBBBBBBBBBBB-01", DocumentAdvanceRow.InDocuments, DocumentAdvanceRow.Missing }, texts.ToHashSet());
+    });
+
     // Kolumna operacji w niskim oknie: przyciski są ciaśniejsze, a „Zapisz do arkusza” i „Zamknij” nie znikają pod dolną krawędzią.
     // Gdy nie starcza nawet tego, kolumnę się przewija.
     internal static Task OperationsFitLowWindow() => InWindow(async (window, model, api) =>
