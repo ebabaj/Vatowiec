@@ -99,7 +99,7 @@ public static partial class DocumentTableQuery
                let registerFirst = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Min(e => (int?)e.VatRegisterId)
                let registerLast = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Max(e => (int?)e.VatRegisterId)
                let method = db.DocumentPayments.Where(p => p.DocumentId == d.Id && p.PaymentMethodCode != null)
-                   .OrderBy(p => p.PaymentKind == DocumentPaymentKind.Due ? 0 : 1).ThenBy(p => p.Id).Select(p => p.PaymentMethodCode).FirstOrDefault()
+                   .OrderBy(p => p.PaymentKind == DocumentPaymentKind.Due ? 0 : p.PaymentKind == DocumentPaymentKind.Method ? 1 : 2).ThenBy(p => p.Id).Select(p => p.PaymentMethodCode).FirstOrDefault()
                let foreign = d.CurrencyCode != null && d.CurrencyCode != "PLN"
                let rateVat = !foreign ? null
                    : vatRates.Where(x => x.DocumentId == d.Id && x.DocumentLineId == null).OrderBy(x => x.Id).Select(x => x.Rate).FirstOrDefault()

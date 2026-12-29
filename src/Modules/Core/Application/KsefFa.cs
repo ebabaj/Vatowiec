@@ -14,7 +14,9 @@ public sealed record KsefFaLine(int Index, string? Name, string? Code, string? G
 
 // Termin płatności: data albo opis („14 dni od otrzymania faktury”) — każda rata osobno.
 public sealed record KsefFaDue(DateOnly? Date, int? Count = null, string? Unit = null, string? Event = null);
-public sealed record KsefFaPartialPayment(DateOnly? Date, decimal? Amount, string? Form);
+// Forma płatności: kod 1–7 (FormaPlatnosci) albo inna forma (PlatnoscInna) z opisem wystawcy (OpisPlatnosci).
+public sealed record KsefFaPaymentForm(string? Code, string? Description = null);
+public sealed record KsefFaPartialPayment(DateOnly? Date, decimal? Amount, KsefFaPaymentForm? Form);
 public sealed record KsefFaCorrected(string? Number, string? KsefNumber, DateOnly? IssueDate);
 // Dane wspólne korekty: przyczyna, typ skutku w ewidencji VAT (TypKorekty 1–3), okres, poprawny numer i kwota przed korektą.
 public sealed record KsefFaCorrection(IReadOnlyList<KsefFaCorrected> Invoices, string? Reason = null, byte? Effect = null, string? Period = null,
@@ -23,7 +25,7 @@ public sealed record KsefFaCorrection(IReadOnlyList<KsefFaCorrected> Invoices, s
 public sealed record KsefFaInvoice(string Kind, string? Number, DateOnly? IssueDate, string? IssuePlace, DateOnly? SaleDate,
     DateOnly? PeriodFrom, DateOnly? PeriodTo, string? Currency, decimal? Total, FxlParty Seller, FxlParty Buyer,
     IReadOnlyList<KsefFaLine> Lines, IReadOnlyDictionary<string, decimal> Amounts, IReadOnlySet<string> Annotations,
-    IReadOnlyList<KsefFaDue> Due, IReadOnlyList<KsefFaPartialPayment> PartialPayments, string? PaymentForm, bool Paid, DateOnly? PaidDate, string? BankAccount,
+    IReadOnlyList<KsefFaDue> Due, IReadOnlyList<KsefFaPartialPayment> PartialPayments, KsefFaPaymentForm? PaymentForm, bool Paid, DateOnly? PaidDate, string? BankAccount,
     KsefFaCorrection Correction, decimal? AdvanceRate,
     IReadOnlyList<(string Key, string Value)> Descriptions, string? Footer);
 
@@ -80,6 +82,8 @@ public static class KsefFa
             D(fa, "P_15ZK"), D(fa, "KursWalutyZK"));
         KsefFaDue Due(XElement x) => new(Date(x, "Termin"), int.TryParse(T(E(x, "TerminOpis"), "Ilosc"), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : null,
             T(E(x, "TerminOpis"), "Jednostka"), T(E(x, "TerminOpis"), "ZdarzeniePoczatkowe"));
+        KsefFaPaymentForm? Form(XElement? x) => T(x, "FormaPlatnosci") is { } code ? new(code)
+            : T(x, "PlatnoscInna") == "1" || T(x, "OpisPlatnosci") is not null ? new(null, T(x, "OpisPlatnosci")) : null;
         var descriptions = fa.Elements(ns + "DodatkowyOpis").Select(x => (Key: T(x, "Klucz") ?? "", Value: T(x, "Wartosc") ?? ""))
             .Where(x => x.Key.Length > 0 || x.Value.Length > 0).ToList();
         var footer = string.Join(Environment.NewLine, E(root, "Stopka")?.Elements(ns + "Informacje").Select(x => T(x, "StopkaFaktury")).OfType<string>() ?? []);
@@ -88,8 +92,8 @@ public static class KsefFa
             Date(fa, "P_6") ?? Date(E(fa, "OkresFa"), "P_6_Do"), Date(E(fa, "OkresFa"), "P_6_Od"), Date(E(fa, "OkresFa"), "P_6_Do"),
             T(fa, "KodWaluty"), D(fa, "P_15"), Party(E(root, "Podmiot1"), ns), Party(E(root, "Podmiot2"), ns), lines, amounts, annotations,
             [.. (payment?.Elements(ns + "TerminPlatnosci") ?? []).Select(Due).Where(x => x != new KsefFaDue(null))],
-            [.. (payment?.Elements(ns + "ZaplataCzesciowa") ?? []).Select(x => new KsefFaPartialPayment(Date(x, "DataZaplatyCzesciowej"), D(x, "KwotaZaplatyCzesciowej"), T(x, "FormaPlatnosci")))],
-            T(payment, "FormaPlatnosci"), T(payment, "Zaplacono") == "1", Date(payment, "DataZaplaty"),
+            [.. (payment?.Elements(ns + "ZaplataCzesciowa") ?? []).Select(x => new KsefFaPartialPayment(Date(x, "DataZaplatyCzesciowej"), D(x, "KwotaZaplatyCzesciowej"), Form(x)))],
+            Form(payment), T(payment, "Zaplacono") == "1", Date(payment, "DataZaplaty"),
             T(E(payment, "RachunekBankowy"), "NrRB"),
             correction, D(fa, "KursWalutyZ"),
             descriptions, footer.Length > 0 ? footer : null);

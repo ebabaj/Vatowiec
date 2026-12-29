@@ -66,7 +66,7 @@ public static class DocumentFieldEdits
             DocumentFields.Counterparty => Text((data.Parties ?? []).FirstOrDefault(x => x.PartyRoleId == counterpartyRole)?.ContractorId),
             DocumentFields.PaymentDue => Text(Due(data)?.Date),
             DocumentFields.PaidDate => Text((data.Payments ?? []).Where(x => x.PaymentKind == DocumentPaymentKind.Paid).Max(x => x.Date)),
-            DocumentFields.PaymentMethod => Due(data)?.PaymentMethodCode ?? (data.Payments ?? []).FirstOrDefault(x => x.PaymentMethodCode is not null)?.PaymentMethodCode,
+            DocumentFields.PaymentMethod => ImportedPayments.Shown(data.Payments)?.PaymentMethodCode,
             DocumentFields.VatCategory => Join(VatCategories(data)),
             DocumentFields.AccountingCategory => Join(lines.Select(x => x.AccountingCategoryId)),
             DocumentFields.ItemName => lines.FirstOrDefault(x => !x.IsBeforeCorrection)?.Name,
@@ -215,7 +215,13 @@ public static class DocumentFieldEdits
     {
         var payments = data.Payments ?? [];
         var holders = payments.Where(x => x.PaymentMethodCode is not null).ToList();
-        if (holders.Count == 1) return data with { Payments = [.. payments.Select(x => ReferenceEquals(x, holders[0]) ? x with { PaymentMethodCode = code } : x)] };
+        if (holders.Count == 1)
+        {
+            // Wiersz samej formy płatności bez formy niczego już nie mówi — znika.
+            var changed = holders[0] with { PaymentMethodCode = code };
+            return changed == new DocumentPaymentData(DocumentPaymentKind.Method) ? data with { Payments = [.. payments.Where(x => !ReferenceEquals(x, holders[0]))] }
+                : data with { Payments = [.. payments.Select(x => ReferenceEquals(x, holders[0]) ? changed : x)] };
+        }
         if (holders.Count > 1) throw new DocumentFieldException("document_field_form", "Dokument ma kilka form płatności — zmień je w formularzu, na zakładce „Płatności”.");
         return Payment(data, x => x with { PaymentMethodCode = code }, code is null);
     }

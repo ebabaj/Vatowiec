@@ -220,6 +220,8 @@ i wpisanego przez użytkownika program nie zastępuje, a gdy kursu nie da się u
 instrukcja [docs/vat-ue.md](docs/vat-ue.md)):** źródłem są wyłącznie wiersze ewidencji VAT miesiąca; liczy je tylko `EuSummaryCalculator`, plik buduje i czyta `EuSummaryFile` (e-Deklaracja,
 poza definicjami ADR-089), wzór dla miesiąca podaje `EuSummaryForms`, zapis — `EuSummaryService`. Dokument wyłącza z informacji tylko użytkownik, z powodem. „Było” w korekcie wynika wyłącznie
 ze złożonych plików w Deklaracjach. Bramka JPK tych plików nie dotyczy (wysyłka ręczna; wysyłka z programu — osobna decyzja). Katalog pliku podaje `ReportFolders.For`. Punkty niepotwierdzone — ADR §4.
+**Forma płatności w importach (właściciel 2026-12-29, ADR-049 §7.3):** formę ze źródła rozpoznaje wyłącznie `PaymentMethodBook`, a miejsce w dokumencie wybiera `ImportedPayments`: przy terminach, a bez terminu
+w wierszu `METHOD`. Zapłata ma tylko własną formę, nieznana nazwa zostaje w uwagach, a brak formy to puste pole — nowy import ma robić tak samo. Uzupełniania dokumentów zaimportowanych wcześniej nie wdrażaj bez decyzji właściciela.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

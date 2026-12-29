@@ -456,3 +456,10 @@ Polecenie właściciela 2026-12-26, po porównaniu z programem eLiczydło (MIT).
    dostaje oznaczenie „Wymaga uwagi”.
 3. **Stan logowania** program sprawdza pod `GET /auth/rev2/{numer}`. Dotychczasowy
    adres MF wyłączy 15 czerwca 2027.
+
+## 14. Forma płatności (2026-12-29)
+
+Faktura z samą formą płatności (bez terminu i zapłaty) zachowuje ją
+w dokumencie. Program czyta też inną formę płatności z opisem wystawcy
+(`PlatnoscInna`, `OpisPlatnosci`), a zapłata częściowa ma tylko własną formę.
+Reguła i sprawa faktur dodanych wcześniej: ADR-049 §7.3.

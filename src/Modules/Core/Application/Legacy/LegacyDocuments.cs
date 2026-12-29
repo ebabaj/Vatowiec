@@ -17,6 +17,7 @@ public sealed record LegacyDocumentSetup(IReadOnlyDictionary<string, int> Kinds,
     // Rodzaje dokumentów zatwierdzone jako faktury do paragonów i rodzaj opisu dokumentu z kodem FP.
     public IReadOnlySet<string> ReceiptInvoices { get; init; } = new HashSet<string>();
     public int? ReceiptInvoiceDescription { get; init; }
+    public PaymentMethodBook PaymentMethods { get; init; } = PaymentMethodBook.Empty;
 }
 
 // Wiersz ewidencji VAT do zapisu: kwoty dokładnie ze starego programu, bez ponownego liczenia odliczenia.
@@ -32,6 +33,9 @@ public sealed record LegacyDocument(string Key, byte[] Hash, DateOnly Date, stri
     int? VatPeriod, decimal Net, decimal Vat, DocumentData? Data, LegacyVatEntry[] Entries, string? CorrectedKey, string[] Waits, string[] Remarks)
 {
     public int Year => Date.Year;
+    // Skrót sprzed odczytu formy zapłaty: dokument przeniesiony wcześniej nie jest przez samo to pole „zmieniony w starym programie”.
+    public byte[] EarlierHash { get; init; } = [];
+    public bool IsUnchanged(string hash) => hash == Convert.ToHexString(Hash) || hash == Convert.ToHexString(EarlierHash);
 }
 
 // ADR-080 §4.5: dokument starego programu (KD, RV, RVV, RVP, RVJ, ND) → dokument i wiersze ewidencji VAT Vatowca. Bez EF. Niczego nie poprawia
@@ -159,15 +163,18 @@ public static class LegacyDocuments
         List<DocumentPaymentData> payments = [];
         if (dueDate is not null) payments.Add(new(DocumentPaymentKind.Due, dueDate));
         if (paid is not null) payments.Add(new(DocumentPaymentKind.Paid, paid));
-        var notes = string.Join('\n', new[] { book?["UWAGI"] ?? "" }.Concat(s.Notes.Select(x => x["TXT"])).Where(x => x.Length > 0));
+        var method = setup.PaymentMethods.Named(book?["ZAPLATA"]);
+        if (method.Text is { } form) remarks.Add($"Formy zapłaty „{form}” nie ma w słowniku sposobów płatności — zostanie w uwagach dokumentu.");
+        var notes = string.Join('\n', new[] { book?["UWAGI"] ?? "" }.Concat(s.Notes.Select(x => x["TXT"])).Append(method.Text is null ? "" : $"Forma zapłaty w starym programie: {method.Text}").Where(x => x.Length > 0));
         var ksef = new[] { book?["KSEF"], tax?["KSEF"] }.FirstOrDefault(x => JpkLedgerXml.IsKsefNumber(x));
         int? author = direction == DocumentDirection.Sale ? 0 : direction == DocumentDirection.Purchase ? contractorId : contractorId == 0 ? 0 : null;
         var data = waits.Count > 0 ? null : new DocumentData(
             new(kindId, ksef, currency, author, issued, null, Clip(number, 256), sold, null, null, total, null, received, Clip(notes, 2000), Clip((book ?? tax)![book is null ? "PRZEDMIOT" : "OPIS_ZG"], 256)),
-            Lines(s, setup, goods, remarks), footer, [.. parties], relation is null ? [] : [relation], isReceiptInvoice ? [new(setup.ReceiptInvoiceDescription!.Value)] : [], [], [.. payments], [],
+            Lines(s, setup, goods, remarks), footer, [.. parties], relation is null ? [] : [relation], isReceiptInvoice ? [new(setup.ReceiptInvoiceDescription!.Value)] : [], [], ImportedPayments.With(payments, method.Code), [],
             rate is { } r ? [new(DocumentRateKind, r)] : []);
         return new(s.Key, Hash(s), main.Date("DATA")!.Value, kind, direction, number, contractor, contractorName, total, s.Register.Length == 0 ? null : period, net, vat, data, entries, corrected,
-            [.. waits.Distinct()], [.. remarks.Distinct()]);
+            [.. waits.Distinct()], [.. remarks.Distinct()])
+        { EarlierHash = Hash(s, withPayment: false) };
     }
 
     // Miesiąc ewidencji: RMV wierszy stawek, a bez nich — miesiąc daty VAT.
@@ -273,14 +280,14 @@ public static class LegacyDocuments
     }
 
     // Skrót tylko pól, które import przenosi: zmiana innego pola w starym programie nie jest zmianą dokumentu.
-    private static byte[] Hash(Source s)
+    private static byte[] Hash(Source s, bool withPayment = true)
     {
         var text = new StringBuilder();
         void Add(string table, IEnumerable<DbfRecord> rows, string[] fields)
         {
             foreach (var row in rows.Select(x => string.Join('\u001f', fields.Select(f => x[f]))).Order(StringComparer.Ordinal)) text.Append(table).Append('\u001e').Append(row).Append('\n');
         }
-        Add("KD", s.Ledger, LedgerFields);
+        Add("KD", s.Ledger, withPayment ? [.. LedgerFields, "ZAPLATA"] : LedgerFields);
         Add("RV", s.Register, RegisterFields);
         Add("RVV", s.Footers, FooterFields);
         Add("RVP", s.Lines, LineFields);

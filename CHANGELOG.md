@@ -6,6 +6,12 @@ Najważniejsze zmiany widoczne dla użytkowników. Wszystkie dotychczasowe wydan
 Numer wersji to `wydanie.poprawka.wersja bazy`. Ostatnia liczba rośnie, gdy zmienia się budowa bazy danych. Program sam robi wtedy kopię
 danych i dostosowuje je do nowej wersji.
 
+## Następne wydanie
+
+- **Forma płatności nie ginie przy imporcie.** Faktura z KSeF albo FakturaXL, która podaje tylko formę płatności, bez terminu i zapłaty, zachowuje ją
+  w dokumencie i na liście. Z KSeF program czyta też inną formę z opisem wystawcy, a ze starego VATowca — formę zapłaty. Nazwę spoza słownika
+  wpisuje w uwagi dokumentu. Gdy źródło nie podaje formy, pole zostaje puste. Dokumenty zaimportowane wcześniej się nie zmieniają.
+
 ## 0.2.6 — 27 grudnia 2026
 
 - **Składki ZUS bez przepisywania.** Przy dodawaniu składki program podpowiada kwotę: społeczne pełne albo preferencyjne, zdrowotną według progu ryczałtu

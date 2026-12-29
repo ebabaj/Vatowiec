@@ -15,7 +15,7 @@ public sealed class SimpleDocumentDesktopTests
             [new(Sale, "FS", "Faktura sprzedaży", "Sale", null, null, null, true), new(Purchase, "FZ", "Faktura zakupu", "Purchase", null, null, null, true),
                 new(3, "WEW", "Dowód wewnętrzny", "Internal", null, null, null, true)],
             [new(Seller, "Seller", "Sprzedawca", true), new(Buyer, "Buyer", "Nabywca", true)], [new(1, "COR", "Korekta", true)], [], [],
-            [new(1, "23", 23m, "23%", true)], [new(1, "KR", "Transakcja krajowa", true)], [], [], [new(5, "KPIR-SPRZEDAZ", "Sprzedaż", true)], [], [], ["PLN"]));
+            [new(1, "23", 23m, "23%", true)], [new(1, "KR", "Transakcja krajowa", true)], [], [], [new(5, "KPIR-SPRZEDAZ", "Sprzedaż", true)], [], [new("CASH", "Gotówka", 1, true), new("TRANSFER", "Przelew", 6, true)], ["PLN"]));
         var editor = saved is null ? new DocumentEditor(choices, null, Sale) : new DocumentEditor(choices, new DocumentResponse(7, Guid.Empty, saved, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AA=="));
         editor.UsePartyLoader(_ => Task.FromResult<DocumentPartyView[]>([]));
         editor.UseRegisters([Register(1, "Sprzedaż", "Sale"), Register(2, "Zakup (100%)", "Purchase"), Register(3, "Nieużywany", "Sale", false)]);
@@ -255,6 +255,31 @@ public sealed class SimpleDocumentDesktopTests
         editor.IsSimple = true;
         Assert.Equal($"Dokument ma też: {text}. Zobaczysz je po wybraniu „Wszystkie pola”.", editor.HiddenNotice);
         Assert.False(editor.IsDirty);
+    }
+
+    // ADR-049 §7.3: forma płatności bez terminu (np. z KSeF) jest widoczna i zmienia się w swoim wierszu, bez drugiego, sprzecznego wiersza.
+    [Fact]
+    public void PaymentMethodWithoutTerm_IsShownAndEditedInItsRow()
+    {
+        DocumentEditor Open(params DocumentPaymentData[] payments)
+        {
+            var editor = Editor(new DocumentData(new DocumentHeaderData(Sale, Number: "FS 1", IssueDate: new(2026, 11, 2)), Payments: payments));
+            editor.IsSimple = true;
+            return editor;
+        }
+        TextChoice Method(DocumentEditor editor, string? code) => editor.Choices.PaymentMethods.Single(x => x.Code == code);
+        var editor = Open(new DocumentPaymentData("METHOD", PaymentMethodCode: "TRANSFER"));
+        Assert.Equal(("TRANSFER", "", false), (editor.HeaderMethod.Code, editor.HiddenNotice, editor.IsDirty));
+        editor.HeaderMethod = Method(editor, "CASH");
+        Assert.Equal([new("METHOD", PaymentMethodCode: "CASH")], editor.Data().Payments!);
+        editor.HeaderMethod = Method(editor, null);
+        Assert.Empty(editor.Data().Payments ?? []);
+        // Termin ma pierwszeństwo, a zapłata z własną formą nie zastępuje formy dokumentu.
+        editor = Open(new DocumentPaymentData("PAID", new(2026, 11, 3), PaymentMethodCode: "CASH"), new DocumentPaymentData("METHOD", PaymentMethodCode: "TRANSFER"));
+        Assert.Equal("TRANSFER", editor.HeaderMethod.Code);
+        Assert.Contains("płatności", editor.HiddenNotice);
+        editor = Open(new DocumentPaymentData("DUE", new(2026, 11, 16), PaymentMethodCode: "CASH"));
+        Assert.Equal("CASH", editor.HeaderMethod.Code);
     }
 
     [Fact]

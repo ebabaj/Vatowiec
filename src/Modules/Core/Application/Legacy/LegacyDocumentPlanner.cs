@@ -106,7 +106,7 @@ public static class LegacyDocumentPlanner
         }
         if (item.Moved is { } link)
         {
-            if (link.Hash == Convert.ToHexString(source.Hash)) { item.State = LegacyDocumentStates.Moved; return; }
+            if (source.IsUnchanged(link.Hash)) { item.State = LegacyDocumentStates.Moved; return; }
             var keep = new LegacyDocumentChoice(LegacyDocumentActions.Keep);
             if (!link.IsCreated)
             {

@@ -611,3 +611,8 @@ Polecenie właściciela 2026-12-24: import ma przypisywać oznaczenie `FP` wedł
 - Dokument takiego rodzaju dostaje opis `FP`, a jego wiersz sprzedaży — oznaczenie `FP`. Kwoty zostają bez zmian; z sum rejestru, deklaracji i wydruków wyłącza je oznaczenie (ADR-069 §7.10).
 - Oznaczenie `FP` zapisane w starym programie też trafia teraz do dokumentu, nie tylko do wiersza ewidencji — inaczej dokument i ewidencja różniłyby się po „Pobierz z dokumentu”.
 - Zmiana znacznika działa dla dokumentów jeszcze nieprzeniesionych. Dokumenty przeniesione wcześniej zostają bez zmian (można je poprawić w Vatowcu albo wycofać import i przenieść jeszcze raz).
+
+### 10.14. Forma zapłaty — wdrożone 2026-12-29
+
+Import dokumentów czyta `KD.ZAPLATA` (np. „przelew”, „gotówka”), także gdy dokument nie ma terminu ani daty zapłaty. Nazwa spoza słownika „Sposoby płatności” (np. „przedpłata”,
+„pobranie”) zostaje w uwagach dokumentu. Dokumenty przeniesione wcześniej zostają bez zmian. Reguła: ADR-049 §7.3.

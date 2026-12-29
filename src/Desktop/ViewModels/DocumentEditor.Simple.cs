@@ -52,8 +52,8 @@ public sealed partial class DocumentEditor
             var list = new List<string>();
             if (Lines.Any(Extra)) list.Add("szczegóły pozycji");
             if (Parties.Count > new[] { Seller, Buyer }.Count(x => x.HasContractor)) list.Add("dodatkowe strony");
-            // Z jednej płatności widać formę i termin; kwota i opis terminu (np. „14 dni od dostawy”) są tylko na zakładce.
-            if (Payments.Count > 1 || Payments.Count == 1 && DueRow is not { Amount: "", TermCount: "", TermUnit: "", TermEvent: "" }) list.Add("płatności");
+            // Widać termin i formę płatności (z wiersza terminu albo z własnego); kwota i opis terminu (np. „14 dni od dostawy”) są tylko na zakładce.
+            if (Payments.Any(x => (x != DueRow && (x != MethodRow || x.Date is not null)) || x is not { Amount: "", TermCount: "", TermUnit: "", TermEvent: "" })) list.Add("płatności");
             if (BankAccounts.Count > 0) list.Add("rachunki bankowe");
             if (Descriptions.Count > 0) list.Add("opisy");
             if (Settlements.Count > 0) list.Add("rozliczenie");

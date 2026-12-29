@@ -114,6 +114,12 @@ public sealed class DocumentFieldEditsTests
         var part = data with { Payments = [new(DocumentPaymentKind.Paid, new(2026, 12, 1), 50)] };
         Assert.Equal(new DocumentPaymentData(DocumentPaymentKind.Paid, null, 50), Apply(part, DocumentFields.PaidDate, null).Payments!.Single());
         Assert.Equal("document_field_form", Refused(() => Apply(data with { Payments = [new(DocumentPaymentKind.Paid), new(DocumentPaymentKind.Paid)] }, DocumentFields.PaidDate, "2026-12-24")));
+        // ADR-049 §7.3: sama forma płatności (bez terminu) — zmiana w tym samym wierszu, wyczyszczenie usuwa pusty wiersz, a zapłata nie zmienia formy dokumentu.
+        var only = data with { Payments = [new(DocumentPaymentKind.Paid, new(2026, 12, 1), 50), new(DocumentPaymentKind.Method, PaymentMethodCode: "CARD")] };
+        Assert.Equal("CARD", Current(only, DocumentFields.PaymentMethod));
+        Assert.Equal([only.Payments![0], new(DocumentPaymentKind.Method, PaymentMethodCode: "CASH")], Apply(only, DocumentFields.PaymentMethod, "CASH").Payments!);
+        Assert.Equal([only.Payments[0]], Apply(only, DocumentFields.PaymentMethod, null).Payments!);
+        Assert.Equal("CARD", Current(only with { Payments = [new(DocumentPaymentKind.Paid, PaymentMethodCode: "CASH"), only.Payments[1]] }, DocumentFields.PaymentMethod));
         Assert.Equal([0, 11], Apply(data, DocumentFields.Counterparty, "11").Parties!.Select(x => x.ContractorId));
         Assert.Equal("document_field_form", Refused(() => Apply(data with { Parties = [.. data.Parties!, new(Buyer, 12)] }, DocumentFields.Counterparty, "11")));
         Assert.Equal("document_field_form", Refused(() => Apply(data with { Payments = [new(DocumentPaymentKind.Due), new(DocumentPaymentKind.Due)] }, DocumentFields.PaymentDue, "2026-12-24")));

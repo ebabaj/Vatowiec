@@ -42,6 +42,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         {
             ReceiptInvoices = mappings.Where(x => x.IsReceiptInvoice).Select(x => x.SourceKey).ToHashSet(StringComparer.Ordinal),
             ReceiptInvoiceDescription = await db.DocumentDescriptionKinds.AsNoTracking().Where(x => x.Code == JpkV7Fields.InvoiceToReceipt).Select(x => (int?)x.Id).SingleOrDefaultAsync(ct),
+            PaymentMethods = await PaymentMethods.Load(db, ct),
             SkippedContractors = (await db.LegacyContractorDecisions.AsNoTracking().Where(x => x.Action == LegacyContractorActions.Skip).Select(x => x.SourceKey).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal)
         };
     }
@@ -67,9 +68,9 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         var links = await db.LegacyRecordLinks.AsNoTracking().Where(x => x.SourceTable == SourceTable || x.SourceTable == EntryTable).ToListAsync(ct);
         var entryLinks = links.Where(x => x.SourceTable == EntryTable).ToLookup(x => x.SourceKey[..x.SourceKey.IndexOf('|', StringComparison.Ordinal)], x => x.TargetId, StringComparer.Ordinal);
         var existing = documents.Select(x => x.Id).ToHashSet();
-        var hashes = sources.ToDictionary(x => x.Key, x => Convert.ToHexString(x.Hash), StringComparer.Ordinal);
+        var byKey = sources.ToDictionary(x => x.Key, StringComparer.Ordinal);
         // Zmian w Vatowcu szukamy tylko dla dokumentów zmienionych w starym programie.
-        var suspects = links.Where(x => x.SourceTable == SourceTable && hashes.GetValueOrDefault(x.SourceKey) is { } hash && hash != Convert.ToHexString(x.SourceHash)).Select(x => x.TargetId).ToArray();
+        var suspects = links.Where(x => x.SourceTable == SourceTable && byKey.TryGetValue(x.SourceKey, out var source) && !source.IsUnchanged(Convert.ToHexString(x.SourceHash))).Select(x => x.TargetId).ToArray();
         var touched = (await db.DocumentChanges.AsNoTracking().Where(x => x.RecordType == TargetType && suspects.Contains(x.RecordId) && !x.CorrelationId.StartsWith(AuditPrefix))
             .Select(x => x.RecordId).Distinct().ToListAsync(ct)).ToHashSet();
         var moved = links.Where(x => x.SourceTable == SourceTable).Select(x => new LegacyMovedDocument(x.SourceKey, x.TargetId, Convert.ToHexString(x.SourceHash), x.IsCreated,

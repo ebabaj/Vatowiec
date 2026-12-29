@@ -63,6 +63,9 @@ internal sealed class LegacyFixture
     public LegacyFixture WithoutField(string table, string field) { (_dropped.TryGetValue(table, out var x) ? x : _dropped[table] = []).Add(field); return this; }
     public LegacyFixture Set(string table, int row, string field, string value) { _rows[table][row].Values[field] = value; return this; }
 
+    // KD.ZAPLATA to nazwa formy zapłaty, a w PD i PVAT — kwota.
+    private static bool IsNumeric(string table, string field) => Numeric.Contains(field) && (table, field) != ("KD", "ZAPLATA");
+
     public byte[] Table(string name)
     {
         var encoding = CodePagesEncodingProvider.Instance.GetEncoding(CodePage == 0xC8 ? 1250 : 852)!;
@@ -78,8 +81,8 @@ internal sealed class LegacyFixture
         foreach (var field in fields)
         {
             writer.Write(Encoding.ASCII.GetBytes(field.Name.PadRight(11, '\0')));
-            writer.Write((byte)(Numeric.Contains(field.Name) ? 'N' : 'C')); writer.Write(0);
-            writer.Write((byte)field.Length); writer.Write((byte)(Numeric.Contains(field.Name) ? 2 : 0)); writer.Write(new byte[14]);
+            writer.Write((byte)(IsNumeric(name, field.Name) ? 'N' : 'C')); writer.Write(0);
+            writer.Write((byte)field.Length); writer.Write((byte)(IsNumeric(name, field.Name) ? 2 : 0)); writer.Write(new byte[14]);
         }
         writer.Write((byte)0x0D);
         foreach (var (deleted, values) in rows)
@@ -88,7 +91,7 @@ internal sealed class LegacyFixture
             foreach (var field in fields)
             {
                 var text = values.GetValueOrDefault(field.Name) ?? "";
-                writer.Write(encoding.GetBytes(Numeric.Contains(field.Name) ? text.PadLeft(field.Length) : text.PadRight(field.Length)));
+                writer.Write(encoding.GetBytes(IsNumeric(name, field.Name) ? text.PadLeft(field.Length) : text.PadRight(field.Length)));
             }
         }
         writer.Write((byte)0x1A); writer.Flush();

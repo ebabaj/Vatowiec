@@ -21,7 +21,8 @@ public sealed class LegacyDocumentTests
             [Purchase] = new(Purchase, "Zakup", VatRegisterKind.Purchase, 100, false, false, true, false),
             [Excluded] = new(Excluded, "Bez odliczenia", VatRegisterKind.Purchase, 0, false, false, true, false)
         },
-        [new(1, 1, "K_19", "K_20", null, null, null, null, false), new(11, null, "K_10", null, null, "K_31", "K_32", null, false)]);
+        [new(1, 1, "K_19", "K_20", null, null, null, null, false), new(11, null, "K_10", null, null, "K_31", "K_32", null, false)])
+    { PaymentMethods = ImportedPaymentsTests.Book };
 
     private static LegacyPackage Package(LegacyFixture data) => LegacyPackage.Read(data.Zip());
     private static LegacyDocument[] Read(LegacyFixture data) => LegacyDocuments.Read(Package(data), Setup);
@@ -129,6 +130,42 @@ public sealed class LegacyDocumentTests
         Assert.Equal(start, Hash(Add("2023.06.01", "S", "N").Add("RD", ("RD", "ZZ"), ("ZN", "S"), ("OPIS", "Nowy rodzaj"))));
         Assert.NotEqual(start, Hash(Add("2023.06.01", "S", "N").Set("RVV", 2, "VAT", "24.00")));
         Assert.NotEqual(start, Hash(Add("2023.06.01", "S", "N").Set("KD", 2, "UWAGI", "dopisek")));
+    }
+
+    // ADR-049 §7.3: forma zapłaty (KD.ZAPLATA) przenosi się także bez terminu; nieznana nazwa zostaje w uwagach, a brak formy niczego nie dopisuje.
+    [Fact]
+    public void PaymentMethod_IsKeptWithoutTerm_AndNeverGuessed()
+    {
+        LegacyDocument Read(string? method, string? due = null, string? paid = null)
+        {
+            var data = Add("2023.06.01", "S", "N");
+            foreach (var (field, value) in new[] { ("ZAPLATA", method), ("D_TERMIN", due), ("D_ZAPLATY", paid) })
+                if (value is not null) data.Set("KD", 2, field, value);
+            return Added(data);
+        }
+        Assert.Equal([new(DocumentPaymentKind.Method, PaymentMethodCode: "TRANSFER")], Read("przelew").Data!.Payments!);
+        Assert.Equal([new(DocumentPaymentKind.Due, new(2023, 6, 15), PaymentMethodCode: "CASH")], Read("gotówka", "2023.06.15").Data!.Payments!);
+        Assert.Equal([new(DocumentPaymentKind.Paid, new(2023, 6, 2)), new(DocumentPaymentKind.Method, PaymentMethodCode: "TRANSFER")], Read("przelew", paid: "2023.06.02").Data!.Payments!);
+        Assert.Empty(Read(null).Data!.Payments!);
+        var unknown = Read("przedpłata");
+        Assert.Empty(unknown.Data!.Payments!);
+        Assert.Contains("Forma zapłaty w starym programie: przedpłata", unknown.Data.Header.Notes);
+        Assert.Contains(unknown.Remarks, x => x.Contains("„przedpłata”", StringComparison.Ordinal));
+    }
+
+    // Dokument przeniesiony, zanim import czytał formę zapłaty, nie jest z tego powodu „zmieniony w starym programie” i nie zastępuje się sam.
+    [Fact]
+    public void PaymentMethod_DoesNotMarkEarlierImportAsChanged()
+    {
+        var without = Added(Add("2023.06.01", "S", "N"));
+        var data = Add("2023.06.01", "S", "N").Set("KD", 2, "ZAPLATA", "przelew");
+        var with = Added(data);
+        var earlier = Convert.ToHexString(with.EarlierHash);
+        Assert.Equal(Convert.ToHexString(without.EarlierHash), earlier);
+        Assert.NotEqual(earlier, Convert.ToHexString(with.Hash));
+        LegacyDocumentPlan One(string hash) => Plan(data, [Known(5)], [new("X00001", 5, hash, true, false, [202306])]).Single(x => x.Key == "X00001");
+        Assert.Equal((LegacyDocumentStates.Moved, LegacyDocumentStates.Moved), (One(earlier).State, One(Convert.ToHexString(with.Hash)).State));
+        Assert.Equal(LegacyDocumentActions.Replace, One(Convert.ToHexString(without.Hash)).Choice!.Action);
     }
 
     // --- Plan ---

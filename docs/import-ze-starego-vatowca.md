@@ -109,6 +109,8 @@ Wpisy do księgi i ewidencji przychodów przenosi zakładka **Księga** (pkt 8).
 | poza zakresem lat | jest sprzed wybranego roku |
 | usunięty w starym programie | import niczego nie usuwa — sprawdź dokument w Vatowcu |
 
+Forma zapłaty (np. „przelew”) przechodzi do dokumentu także bez terminu płatności. Gdy nie ma jej w słowniku sposobów płatności, program wpisze ją w uwagi dokumentu. Aby trafiła do formy płatności, dodaj ją do słownika przed przeniesieniem.
+
 3. Przy dokumencie „do decyzji” wybierz pod tabelą, co zrobić, i kliknij **Zapisz decyzję**. **Zatwierdź propozycje** przyjmuje propozycje widoczne w tabeli albo, gdy zaznaczysz kilka wierszy, propozycje zaznaczonych.
    „Ten sam co…” zostawia dokument w Vatowcu bez zmian i dopisuje tylko brakującą ewidencję VAT.
 4. Kliknij **Przenieś dokumenty**. Program zapisuje je porcjami i pokazuje, ile zostało. Po przerwaniu kliknij przycisk jeszcze raz — nic nie powstanie drugi raz.

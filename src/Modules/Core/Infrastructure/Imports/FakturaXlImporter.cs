@@ -193,6 +193,9 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         }
         if (plan.Items.Any(x => x.Replaces && x.Contractor is null))
             plan.Warnings.Add($"Dokumenty bez numeru podatkowego kontrahenta ({plan.Items.Count(x => x.Replaces && x.Contractor is null)}): bez kontrahenta, nazwa w uwagach.");
+        var methods = await PaymentMethods.Load(db, ct);
+        if (plan.Items.Where(x => x.Replaces).Select(x => methods.Named(x.Doc.PaymentForm).Text).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray() is { Length: > 0 } unknown)
+            plan.Warnings.Add($"Form płatności „{string.Join("”, „", unknown)}” nie ma w słowniku sposobów płatności — zapiszą się w uwagach dokumentów. Aby trafiły do formy płatności, dodaj je do słownika przed zapisem.");
         return (plan, null);
     }
 
@@ -327,7 +330,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
     }
 
     private sealed record Lookups(Dictionary<string, int> Kinds, Dictionary<string, int> Rates, Dictionary<string, int> Categories,
-        Dictionary<string, int> Gtu, Dictionary<string, int> Relations, Dictionary<string, int> RateKinds, Dictionary<string, string> Methods,
+        Dictionary<string, int> Gtu, Dictionary<string, int> Relations, Dictionary<string, int> RateKinds, PaymentMethodBook Methods,
         HashSet<string> Currencies)
     {
         public static async Task<Lookups> Load(CompanyDbContext db, CancellationToken ct) => new(
@@ -337,8 +340,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             await db.GtuCodes.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
             await db.DocumentRelationKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
             await db.ExchangeRateKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
-            (await db.PaymentMethods.AsNoTracking().Select(x => new { x.Code, x.Name }).ToListAsync(ct))
-                .GroupBy(x => x.Name.Trim().ToUpperInvariant()).ToDictionary(x => x.Key, x => x.First().Code),
+            await PaymentMethods.Load(db, ct),
             (await db.Currencies.AsNoTracking().Select(x => x.Code).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal));
     }
 
@@ -350,8 +352,10 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         int? Category(string? rate) => l.Categories.TryGetValue(FakturaXlMapping.Category(d, FakturaXlMapping.RateCode(rate)), out var id) ? id : null;
         var party = Party(d, companyNip);
         var currency = d.Currency is { } c && l.Currencies.Contains(c) ? c : null;
+        var method = l.Methods.Named(d.PaymentForm);
         var notes = string.Join(Environment.NewLine, new[] { d.Notes, item.Contractor is null && party.Name is not null
-            ? $"Kontrahent: {party.Name}, {party.Street}, {party.PostalCode} {party.City}" : null }.OfType<string>());
+            ? $"Kontrahent: {party.Name}, {party.Street}, {party.PostalCode} {party.City}" : null,
+            method.Text is { } form ? $"Forma płatności w FakturaXL: {form}" : null }.OfType<string>());
         var symbol = FakturaXlMapping.KindSymbol(d);
         var header = new DocumentHeaderData(l.Kinds.TryGetValue(symbol, out var kind) ? kind : l.Kinds[d.IsCost ? "FZ" : "FS"], Clip(d.KsefNumber, 36), currency,
             d.IsCost ? item.Contractor?.Id : Contractor.OwnCompanyId, d.IssueDate, Clip(d.IssuePlace, 256), Clip(d.Number, 256), d.SaleDate,
@@ -369,13 +373,12 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         if ((d.CorrectedId is not null || d.CorrectedNumber is not null) && l.Relations.TryGetValue("COR", out var cor))
             relations.Add(new(cor, d.CorrectedId is { } cid && byExternal.TryGetValue(cid, out var docId) ? docId : null, Clip(d.CorrectedNumber, 256),
                 CorrectionReason: Clip(d.CorrectionReason, 256)));
-        var method = d.PaymentForm is { } f && l.Methods.TryGetValue(f.Trim().ToUpperInvariant(), out var code) ? code : null;
         var payments = new List<DocumentPaymentData>();
-        if (d.DueDate is not null) payments.Add(new(DocumentPaymentKind.Due, d.DueDate, d.Gross, method));
-        if (d.PaidAmount is > 0) payments.Add(new(DocumentPaymentKind.Paid, d.PaidDate, d.PaidAmount, method));
+        if (d.DueDate is not null) payments.Add(new(DocumentPaymentKind.Due, d.DueDate, d.Gross));
+        if (d.PaidAmount is > 0) payments.Add(new(DocumentPaymentKind.Paid, d.PaidDate, d.PaidAmount));
         var rates = currency is not null and not "PLN" && d.Rate is > 0 and not 1 && l.RateKinds.TryGetValue("DOCUMENT", out var rateKind)
             ? new[] { new DocumentExchangeRateData(rateKind, d.Rate, RateDate: d.RateDate, RateTable: Clip(d.RateTable, 32)) } : [];
-        return new DocumentData(header, lines, summaries, [.. parties], [.. relations], [], [], [.. payments], [], rates);
+        return new DocumentData(header, lines, summaries, [.. parties], [.. relations], [], [], ImportedPayments.With(payments, method.Code), [], rates);
     }
 
     private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];

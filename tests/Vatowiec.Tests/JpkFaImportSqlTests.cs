@@ -81,6 +81,8 @@ public sealed class JpkFaImportSqlTests
         await db.SaveChangesAsync();
         db.DocumentVatSummaries.Add(new DocumentVatSummary { DocumentId = fromV7.Id, VatCategoryId = kr, NetAmount = 999m, VatAmount = 231m });
         db.DocumentLines.Add(new DocumentLine { DocumentId = manual.Id, LineNumber = 1, Name = "Pozycja ręczna", NetAmount = 1m });
+        // ADR-049 §7.3: JPK_FA nie podaje formy płatności — import jej nie dopisuje ani nie kasuje.
+        db.DocumentPayments.Add(new DocumentPayment { DocumentId = fromV7.Id, PaymentKind = DocumentPaymentKind.Method, PaymentMethodCode = "CASH" });
         await db.SaveChangesAsync();
         var contractorsBefore = await db.Contractors.CountAsync();
         var xml = JpkFaTests.Sample(companyNip);
@@ -130,6 +132,7 @@ public sealed class JpkFaImportSqlTests
         var summary = await db.DocumentVatSummaries.SingleAsync(x => x.DocumentId == fromV7.Id);
         Assert.Equal((1000m, 230m), (summary.NetAmount!.Value, summary.VatAmount!.Value));
         Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordType == "Document" && x.RecordId == fromV7.Id && x.Operation == "Update"));
+        Assert.Equal((DocumentPaymentKind.Method, "CASH"), await db.DocumentPayments.Where(x => x.DocumentId == fromV7.Id).Select(x => ValueTuple.Create(x.PaymentKind, x.PaymentMethodCode!)).SingleAsync());
         // Faktura kompletna (z pozycjami) — bez zmian.
         Assert.Equal("Pozycja ręczna", (await db.DocumentLines.SingleAsync(x => x.DocumentId == manual.Id)).Name);
         Assert.False(await db.DocumentVatSummaries.AnyAsync(x => x.DocumentId == manual.Id));
@@ -140,6 +143,7 @@ public sealed class JpkFaImportSqlTests
         Assert.Equal((fromV7.Id, "FV/1/2099", "Rabat"), (relation.RelatedDocumentId!.Value, relation.RelatedNumber, relation.CorrectionReason));
         Assert.Equal(new[] { (1, Contractor.OwnCompanyId), (2, buyer.Id) },
             (await db.DocumentParties.Where(x => x.DocumentId == correction.Id).OrderBy(x => x.PartyRoleId).ToListAsync()).Select(x => (x.PartyRoleId, x.ContractorId)));
+        Assert.False(await db.DocumentPayments.AnyAsync(x => x.DocumentId == correction.Id && x.PaymentMethodCode != null));
         // Faktura dla nabywcy z UE: stopka WDT 0%, pozycja ze stawką 0.
         var eu = await db.Documents.SingleAsync(x => x.Number == "FV/3/2099" && x.AuthorContractorId == Contractor.OwnCompanyId);
         var wdt = await db.VatCategories.Where(x => x.Code == "WDT").Select(x => x.Id).SingleAsync();

@@ -254,6 +254,8 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             yield return $"Stawka „{rate}” z pozycji faktury nie ma odpowiednika w słowniku — uzupełnij stawkę w pozycjach.";
         if (fa.Currency is { } currency && !l.Currencies.Contains(currency))
             yield return $"Waluty {currency} nie ma w słowniku walut — dokument zapisano bez waluty, a kwoty nie są w złotych.";
+        foreach (var form in fa.PartialPayments.Select(x => x.Form).Append(fa.PaymentForm).Select(l.Methods.Fa).Where(x => x is { Code: null, Text: not null }).Select(x => x.Text).Distinct())
+            yield return $"Formy płatności „{form}” z faktury nie ma w słowniku sposobów płatności — wybierz ją na zakładce „Płatności”.";
         var symbol = KsefFa.KindSymbol(fa.Kind, item.Cost);
         if (!l.Kinds.ContainsKey(symbol)) yield return $"W słowniku nie ma rodzaju dokumentu {symbol} — wybierz właściwy rodzaj.";
         if (fa.Correction.RateBefore is { } before) yield return $"Faktura podaje kurs waluty sprzed korekty ({before.ToString(Polish)}) — uwzględnij go w ewidencji, bo dokument go nie zawiera.";
@@ -350,7 +352,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
     private sealed record Mapping(int CategoryId, int? RateId, string? NetField, string? VatField, string? VatPlnField, string? LineRate, string? Annotation);
 
     private sealed record Lookups(Dictionary<string, int> Kinds, Dictionary<string, int> Gtu, Dictionary<string, int> Relations,
-        Dictionary<string, int> Descriptions, Dictionary<string, int> RateKinds, Dictionary<string, string> Methods, HashSet<string> Currencies, List<Mapping> Mappings)
+        Dictionary<string, int> Descriptions, Dictionary<string, int> RateKinds, PaymentMethodBook Methods, HashSet<string> Currencies, List<Mapping> Mappings)
     {
         public static async Task<Lookups> Load(CompanyDbContext db, CancellationToken ct) => new(
             await db.DocumentKinds.AsNoTracking().ToDictionaryAsync(x => x.Symbol, x => x.Id, ct),
@@ -358,8 +360,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             await db.DocumentRelationKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
             await db.DocumentDescriptionKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
             await db.ExchangeRateKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
-            (await db.PaymentMethods.AsNoTracking().Where(x => x.FaPaymentForm != null).Select(x => new { x.Code, x.FaPaymentForm }).ToListAsync(ct))
-                .GroupBy(x => x.FaPaymentForm!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToDictionary(x => x.Key, x => x.First().Code),
+            await PaymentMethods.Load(db, ct),
             (await db.Currencies.AsNoTracking().Select(x => x.Code).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal),
             (await db.VatFaMappings.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct))
                 .Select(x => new Mapping(x.VatCategoryId, x.VatRateId, x.NetField, x.VatField, x.VatPlnField, x.LineRateCode, x.AnnotationField)).ToList());
@@ -406,8 +407,13 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         var cost = item.Cost;
         var currency = fa.Currency is { } c && l.Currencies.Contains(c) ? c : null;
         Mapping? ForLine(string? rate) => rate is null ? null : l.Mappings.FirstOrDefault(x => x.LineRate == rate);
-        var notes = item.Contractor is null && item.Party?.Name is { } name
-            ? $"Kontrahent: {name}, {item.Party.Street}, {item.Party.PostalCode} {item.Party.City}" : null;
+        // Forma płatności całej faktury i formy zapłat częściowych; opis innej formy, którego nie ma w słowniku, zostaje w uwagach.
+        var method = l.Methods.Fa(fa.PaymentForm);
+        var partial = fa.PartialPayments.Select(x => (Payment: x, Method: l.Methods.Fa(x.Form))).ToArray();
+        var notes = string.Join(Environment.NewLine, new[] { item.Contractor is null && item.Party?.Name is { } name
+                ? $"Kontrahent: {name}, {item.Party.Street}, {item.Party.PostalCode} {item.Party.City}" : null,
+            method is { Code: not null, Text: { } text } ? $"Forma płatności z faktury: {text}" : null }
+            .Concat(partial.Select(x => x.Method is { Code: not null, Text: { } own } ? $"Forma zapłaty częściowej z faktury: {own}" : null)).OfType<string>().Distinct());
         var kind = l.Kinds.TryGetValue(KsefFa.KindSymbol(fa.Kind, cost), out var k) ? k : l.Kinds[cost ? "FZ" : "FS"];
         var received = cost && item.Row.AcquisitionAtUtc is { } acquired ? PolishTime.Date(acquired) : (DateOnly?)null;
         var header = new DocumentHeaderData(kind, item.Row.KsefNumber, currency, cost ? item.Contractor?.Id : Contractor.OwnCompanyId, fa.IssueDate,
@@ -439,18 +445,16 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         if (fa.Footer is { } footer && l.Descriptions.TryGetValue("FOOTER", out var foot)) descriptions.Add(new(foot, Value: Clip(footer, 3500)));
         foreach (var (annotation, code) in new[] { ("P_16", "CASH"), ("P_17", "SELFBILL"), ("P_18A", "SPLITPAY"), ("P_23", "TRIANGULAR") })
             if (fa.Annotations.Contains(annotation) && l.Descriptions.TryGetValue(code, out var id)) descriptions.Add(new(id, Value: "1"));
-        string? Method(string? form) => form is not null && l.Methods.TryGetValue(form, out var found) ? found : null;
-        var method = Method(fa.PaymentForm);
         var payments = new List<DocumentPaymentData>();
         // Kilka terminów: faktura nie podaje kwot rat, więc program ich nie wpisuje.
-        payments.AddRange(fa.Due.Select(x => new DocumentPaymentData(DocumentPaymentKind.Due, x.Date, fa.Due.Count == 1 ? fa.Total : null, method, x.Count, Clip(x.Unit, 50), Clip(x.Event, 256))));
-        payments.AddRange(fa.PartialPayments.Select(x => new DocumentPaymentData(DocumentPaymentKind.Paid, x.Date, x.Amount, Method(x.Form) ?? method)));
-        if (fa.Paid) payments.Add(new(DocumentPaymentKind.Paid, fa.PaidDate, fa.Total, method));
+        payments.AddRange(fa.Due.Select(x => new DocumentPaymentData(DocumentPaymentKind.Due, x.Date, fa.Due.Count == 1 ? fa.Total : null, null, x.Count, Clip(x.Unit, 50), Clip(x.Event, 256))));
+        payments.AddRange(partial.Select(x => new DocumentPaymentData(DocumentPaymentKind.Paid, x.Payment.Date, x.Payment.Amount, x.Method.Code)));
+        if (fa.Paid) payments.Add(new(DocumentPaymentKind.Paid, fa.PaidDate, fa.Total));
         var rates = new List<DocumentExchangeRateData>();
         if (l.RateKinds.TryGetValue("LINE", out var lineRate))
             rates.AddRange(fa.Lines.Select((x, i) => (x.ExchangeRate, Index: i)).Where(x => x.ExchangeRate is not null).Select(x => new DocumentExchangeRateData(lineRate, x.ExchangeRate, x.Index)));
         if (fa.AdvanceRate is { } advance && l.RateKinds.TryGetValue("ADVANCE", out var advanceRate)) rates.Add(new(advanceRate, advance));
-        return new DocumentData(header, lines, summaries, [.. parties], [.. relations], [.. descriptions], [], [.. payments], [], [.. rates]);
+        return new DocumentData(header, lines, summaries, [.. parties], [.. relations], [.. descriptions], [], ImportedPayments.With(payments, method.Code), [], [.. rates]);
     }
 
     private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];

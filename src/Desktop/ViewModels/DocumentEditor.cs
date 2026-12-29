@@ -614,14 +614,21 @@ public sealed partial class DocumentEditor : EditorRow
         AddPayment();
         return Payments[^1];
     }
+    // Forma płatności bez terminu (np. z KSeF) ma własny wiersz „Forma płatności” — nagłówek zmienia ją tam, gdzie jest.
+    private PaymentRow? MethodRow => DueRow is { Method.Code: not null } ? null : Payments.FirstOrDefault(x => x.Kind?.Code == "METHOD" && x.Method.Code is not null);
     public TextChoice HeaderMethod
     {
         get => DueRow is { Method.Code: not null } due ? due.Method
-            : Payments.FirstOrDefault(x => x.Method.Code is not null)?.Method ?? Choices.PaymentMethods[0];
+            : (MethodRow ?? Payments.FirstOrDefault(x => x.Method.Code is not null))?.Method ?? Choices.PaymentMethods[0];
         set
         {
-            if (value is null || value == HeaderMethod || value.Code is null && DueRow is null) return;
-            EnsureDueRow().Method = value;
+            if (value is null || value == HeaderMethod) return;
+            if (MethodRow is { } row)
+            {
+                if (value.Code is null && row is { Date: null, Amount: "", TermCount: "", TermUnit: "", TermEvent: "" }) RemovePayment(row);
+                else row.Method = value;
+            }
+            else if (value.Code is not null || DueRow is not null) EnsureDueRow().Method = value;
         }
     }
     public DateTime? HeaderDueDate

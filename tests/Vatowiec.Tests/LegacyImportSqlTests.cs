@@ -67,7 +67,7 @@ public sealed class LegacyImportSqlTests
         LegacyFixture Data() => LegacyFixture.Company().Set("KPK", 0, "RM", "2018.01").Set("RVK", 0, "RM", "2018.01").Set("RVK", 0, "OPIS", "Sprzedaż opodatkowana").Set("KD", 0, "LP", "4").Set("DK", 1, "MIASTO", "Nowe Miasto").Set("DK", 1, "KONTO", "61 1090 1014 0000 0712 1981 2874").Set("DK", 1, "TEL", "600 100 200")
             .Add("DKA", ("DST_KLI", "0001"), ("NAZWA", "Dawna Łódź"), ("MIASTO", "Stare Miasto"))
             .Add("DKA", ("DST_KLI", "0001"), ("DATAOD", "2022.03.01"), ("NAZWA", "Żółta Łódź"), ("NAZWA_CD", "spółka z o.o."), ("MIASTO", "Nowe Miasto"))
-            .Document("A00001", "2019.04.10", "FS", "FS/1/2019", "0001", "S", "S1", "N", 10.00m, 2.30m)
+            .Document("A00001", "2019.04.10", "FS", "FS/1/2019", "0001", "S", "S1", "N", 10.00m, 2.30m).Set("KD", 2, "ZAPLATA", "przelew").Set("KD", 0, "ZAPLATA", "przedpłata")
             .Add("PVAT", ("ROK", "2023"), ("OKR", "M"), ("MSC", "05"), ("NALEZNY", "230.00"), ("ZAKUP_VAT", "46.00"))
             .Add("PVAT", ("ROK", "2023"), ("OKR", "M"), ("MSC", "06"), ("PRZENIES", "12.34"))
             .Add("KTLG", ("KOD_TU", "P1"), ("NAZWA", "Krzesło fikcyjne"), ("KOD", "KRZ-1"), ("KTU", "T"), ("JM", "szt"), ("SV", "23"), ("JPK_VAT", "GTU_12"))
@@ -536,6 +536,11 @@ public sealed class LegacyImportSqlTests
             Assert.Empty(await db.DocumentParties.Where(x => x.DocumentId == existing).ToListAsync()); // treść istniejącego dokumentu bez zmian
             var sale = moved.View.Rows[1].DocumentId!.Value;
             Assert.Equal(1230m, (await db.Documents.SingleAsync(x => x.Id == sale)).TotalAmount);
+            // ADR-049 §7.3: forma zapłaty bez terminu ma własny wiersz; nazwa spoza słownika zostaje w uwagach.
+            var older = moved.View.Rows[0].DocumentId!.Value;
+            Assert.Equal((DocumentPaymentKind.Method, "TRANSFER"), await db.DocumentPayments.Where(x => x.DocumentId == older).Select(x => ValueTuple.Create(x.PaymentKind, x.PaymentMethodCode!)).SingleAsync());
+            Assert.False(await db.DocumentPayments.AnyAsync(x => x.DocumentId == sale));
+            Assert.Contains("przedpłata", (await db.Documents.SingleAsync(x => x.Id == sale)).Notes);
             var entry = await db.VatRegisterEntries.SingleAsync(x => x.DocumentId == sale);
             Assert.Equal((202305, VatEntryEventKind.Imported, true), (entry.Period, entry.EventKind, entry.ExportToJpk));
             // Rodzaj zatwierdzony jako faktury do paragonów: oznaczenie FP ma dokument i wiersz ewidencji.

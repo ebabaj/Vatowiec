@@ -273,3 +273,9 @@ Migracja firm `FakturaXlIntegration`:
 Faktura, która jest już w Vatowcu bez wystawcy (ten sam sprzedawca, numer, data i kwota),
 nie tworzy drugiego dokumentu. Podgląd pobrania prosi o wpisanie wystawcy; po ponownym
 pobraniu dokument się uzupełni. Reguła: ADR-055 §12.
+
+### 6.5. Forma płatności (2026-12-29)
+
+Forma płatności bez terminu zapisuje się we własnym wierszu, a nazwa spoza
+słownika (np. „Przelewy24”) zostaje w uwagach dokumentu i w ostrzeżeniach
+podglądu. Data opłacenia nie dostaje formy faktury. Reguła: ADR-049 §7.3.

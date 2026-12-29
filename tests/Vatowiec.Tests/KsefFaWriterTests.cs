@@ -215,6 +215,20 @@ public sealed class KsefFaWriterTests
         Assert.Contains(result.Problems, p => p.Contains("RachunekBankowy"));
     }
 
+    // ADR-049 §7.3: sama forma płatności bez terminu — kod albo inna forma z opisem — wraca do pliku i da się z niego odczytać.
+    [Theory]
+    [InlineData("TRANSFER", "6", null)]
+    [InlineData("OFFSET", null, "Kompensata")]
+    public void PaymentMethodWithoutTerm_IsWrittenAndReadsBack(string method, string? code, string? description)
+    {
+        var file = KsefFaWriter.Build(Sale() with { Payments = [new("METHOD", MethodCode: method)] }, Dictionaries(), Created);
+        Root(file);
+        var read = KsefFa.Parse(file.Xml!);
+        Assert.Equal(new KsefFaPaymentForm(code, description), read.PaymentForm);
+        Assert.Empty(read.Due);
+        Assert.False(read.Paid);
+    }
+
     [Theory]
     [InlineData("1,234")]
     [InlineData("1,23.4")]

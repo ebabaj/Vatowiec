@@ -1322,3 +1322,63 @@ Migracja bazy systemowej `DocumentPermissions`:
   - modele widoku na atrapie API;
   - natywne okno ze zrzutami (`VATOWIEC_REAL_UI=1`, katalog
     `%LOCALAPPDATA%\Vatowiec\Verification\ADR-049`).
+
+### 7.3. Forma płatności w importach (2026-12-29)
+
+Polecenie właściciela 2026-12-29: import nie może gubić formy płatności. Dotąd
+KSeF i FakturaXL zapisywały ją tylko przy terminie albo zapłacie, więc faktura
+z samą formą płatności traciła tę informację. Innej formy płatności z KSeF
+i formy zapłaty ze starego VATowca program w ogóle nie czytał.
+
+**Reguła** (wyłącznie `PaymentMethodBook` i `ImportedPayments`):
+
+- Forma płatności całego dokumentu trafia do wierszy `DUE`. Bez terminu ma
+  własny wiersz `METHOD`.
+- Wiersz `PAID` ma tylko formę, którą źródło podaje przy tej zapłacie. Program
+  nie przenosi na zapłatę formy całej faktury.
+- Brak formy w źródle to brak formy w dokumencie.
+- Gdy słownik ma kilka pozycji tego samego kodu albo nazwy, decyduje jedyna
+  aktywna. Kilku aktywnych program nie rozstrzyga.
+
+**Źródła:**
+
+| Źródło | Skąd forma | Gdy słownik jej nie zna |
+|---|---|---|
+| KSeF, FA(3) | `FormaPlatnosci` 1–7 według kodu FA(3) w słowniku | uwaga w polu „Wymaga uwagi” |
+| KSeF, inna forma | `PlatnoscInna` z `OpisPlatnosci`: pozycja słownika o tej nazwie i bez kodu FA(3), inaczej „Inny” | opis wystawcy w uwagach dokumentu |
+| FakturaXL | `rodzaj_platnosci` według nazwy | nazwa w uwagach dokumentu i ostrzeżenie w podglądzie |
+| Stary VATowiec | `KD.ZAPLATA` według nazwy | nazwa w uwagach dokumentu i uwaga przy wierszu |
+| JPK_FA | wzór nie ma tego pola | import formy nie dopisuje i nie kasuje |
+
+**Lista i formularz** pokazują formę z terminu, potem z wiersza `METHOD`, a na
+końcu z zapłaty. Zmiana zapisuje się w tym samym wierszu, a wyczyszczenie
+usuwa wiersz `METHOD`, w którym nic już nie zostało.
+
+**Stary VATowiec:** forma zapłaty należy do skrótu rekordu. Dokument
+przeniesiony przed tą zmianą nie jest przez nią „zmieniony w starym programie”
+(`LegacyDocument.IsUnchanged`), bo inaczej import zastąpiłby go razem
+z ewidencją VAT.
+
+**Dokumenty zaimportowane wcześniej — PROPOZYCJA, niewdrożona.** Same się nie
+uzupełnią:
+
+- z KSeF — ponowne dodanie zastępuje całą treść, a dokumentów poprawionych
+  ręcznie albo ujętych w ewidencji nie rusza;
+- z FakturaXL — dokument o tej samej treści jest „bez zmian”;
+- ze starego VATowca — dokument jest już „przeniesiony”.
+
+Bezpieczne uzupełnienie dopisywałoby wyłącznie wiersz `METHOD`, na polecenie
+użytkownika i po podglądzie, z wpisem w historii zmian. Warunki dla dokumentu:
+
+1. żaden jego wiersz płatności nie ma formy;
+2. źródło podaje ją jednoznacznie: plik XML w skrzynce KSeF, ponownie pobrany
+   dokument FakturaXL albo paczka starego programu;
+3. z historii zmian nie wynika, że użytkownik formę usunął lub zmienił;
+4. dokument nie jest w trakcie wysyłki do KSeF.
+
+Kwoty, daty, ewidencja VAT i księga zostają bez zmian, więc można tak uzupełnić
+także dokument ujęty w ewidencji. Wymaga decyzji właściciela.
+
+Testy: `ImportedPaymentsTests`, `ImportedPaymentsSqlTests`,
+`LegacyDocumentTests`, `KsefFaWriterTests`, `DocumentFieldEditsTests`,
+`SimpleDocumentDesktopTests`, `JpkFaImportSqlTests`, `LegacyImportSqlTests`.

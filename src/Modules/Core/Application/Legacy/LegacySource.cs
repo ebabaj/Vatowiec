@@ -17,7 +17,7 @@ public static class LegacySource
         new("DATA", "Data", Kind.Date, true), new("RD", "Rodzaj", Always: true), new("ZK", "Strona", Always: true), new("NDK", "Numer dokumentu", Always: true),
         new("DST_KLI", "Kontrahent", Always: true), new("OPIS_ZG", "Opis", Always: true), new("KWOTA", "Kwota", Kind.Amount, true), new("LP", "Lp. w księdze"),
         new("DO_ZAPLATY", "Do zapłaty", Kind.Amount), new("D_WYST", "Data wystawienia", Kind.Date), new("D_SP", "Data sprzedaży", Kind.Date), new("D_OTRZ", "Data wpływu", Kind.Date),
-        new("D_TERMIN", "Termin płatności", Kind.Date), new("D_ZAPLATY", "Data zapłaty", Kind.Date), new("WALUTA", "Waluta"), new("KURS", "Kurs", Kind.Amount),
+        new("D_TERMIN", "Termin płatności", Kind.Date), new("D_ZAPLATY", "Data zapłaty", Kind.Date), new("ZAPLATA", "Forma zapłaty"), new("WALUTA", "Waluta"), new("KURS", "Kurs", Kind.Amount),
         new("NR_DOKZ", "Dotyczy dokumentu o numerze wewnętrznym"), new("KSEF", "Numer KSeF"), new("UWAGI", "Uwagi"), new("UZYTK", "Użytkownik"), new("DT_DOD", "Zapisano")];
     private static readonly Field[] Categories = [new("KAT_KP", "Kategoria"), new("KWOTA", "Kwota", Kind.Amount, true), new("RMD", "Miesiąc", Kind.Period)];
     private static readonly Field[] Register = [
