@@ -27,7 +27,7 @@ public sealed class TableCells : StackPanel
     public TableFilter[]? Filters { get => GetValue(FiltersProperty); set => SetValue(FiltersProperty, value); }
     private bool filterable;
     // Lejki autofiltru w nagłówku (ADR-079 §9: można je wyłączyć z menu nagłówka).
-    public bool Filterable { get => filterable; set { if (filterable == value) return; filterable = value; if (!editing) Rebuild(); } }
+    public bool Filterable { get => filterable; set { if (filterable == value) return; filterable = value; if (!editing) BuildLater(); } }
     public event Action<TableColumn, Control>? FilterClicked;
     // ADR-079 §18: nagłówek sortuje dwuklikiem zamiast pojedynczym kliknięciem (wybór użytkownika, podaje go tabela).
     public bool SortsOnDoubleClick { get; set; }
@@ -93,8 +93,15 @@ public sealed class TableCells : StackPanel
         // Stany innych wierszy nie przebudowują tego wiersza (edycja w innej komórce trwa dalej).
         if (change.Property == CellStatesProperty && !RowStatesChanged(change.GetOldValue<IReadOnlyDictionary<string, TableCellState>?>())) return;
         if (editing) return; // po zakończeniu edycji Commit/Cancel przebudowuje wiersz z bieżących danych
-        Rebuild();
+        BuildLater();
     }
+
+    // ADR-109: nowy wiersz dostaje po kolei wartość, kolumny, stany komórek i reguły ekranu. Komórki powstają raz, przy najbliższym
+    // rozmieszczaniu, a nie od nowa po każdym z tych przypisań.
+    private bool stale;
+    private void BuildLater() { stale = true; InvalidateMeasure(); }
+    private void Built() { if (stale && !editing) Rebuild(); }
+    protected override Size MeasureOverride(Size availableSize) { Built(); return base.MeasureOverride(availableSize); }
 
     private static bool SameItems<T>(T[]? before, T[]? after) => before != null && after != null && before.AsSpan().SequenceEqual(after);
 
@@ -122,6 +129,7 @@ public sealed class TableCells : StackPanel
     // Edycja komórki z klawiatury (F2 albo pisanie): tekst początkowy zastępuje wartość, kursor na końcu.
     public bool BeginEdit(string columnId, string? initialText = null)
     {
+        Built();
         if (editing || Value == null || Columns?.FirstOrDefault(c => c.Id == columnId) is not { } column ||
             EditableColumns?.Contains(columnId, StringComparer.Ordinal) != true || !cellsById.TryGetValue(columnId, out var cell)) return false;
         if (CellLock?.Invoke(Value, columnId) is { } locked) { RaiseEvent(new TableCellLockedEventArgs(Value, column, locked)); return true; }
@@ -168,10 +176,11 @@ public sealed class TableCells : StackPanel
         return true;
     }
 
-    internal void Refresh() { if (!editing) Rebuild(); }
+    internal void Refresh() { if (!editing) BuildLater(); }
 
     private void Rebuild()
     {
+        stale = false;
         Children.Clear();
         cellsById.Clear();
         if (Columns == null) return;
@@ -365,7 +374,7 @@ public sealed class TableCells : StackPanel
     {
         base.OnAttachedToVisualTree(e);
         Watch(Value);
-        if (!editing && Value != null && this.FindAncestorOfType<ConfigurableTable>()?.HasLocalCellStates == true) Rebuild();
+        if (!editing && Value != null && this.FindAncestorOfType<ConfigurableTable>()?.HasLocalCellStates == true) BuildLater();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -388,7 +397,7 @@ public sealed class TableCells : StackPanel
     {
         if (refreshPosted || e.PropertyName == "IsSelected") return; // zaznaczenie nie zmienia treści komórek
         refreshPosted = true;
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => { refreshPosted = false; if (!editing && sender == Value) Rebuild(); });
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { refreshPosted = false; if (!editing && sender == Value) BuildLater(); });
     }
 
     private void BeginEdit(Border cell, TableColumn column, TableCellState? state, string? initialText = null)

@@ -69,6 +69,7 @@ public sealed class DesktopStartupSmokeTests
                             await DocumentWindowChecks.FiltersButtonFollowsVisibleTable();
                             await DocumentWindowChecks.HeaderSortsWithChosenClick();
                             await LastRowAboveHorizontalScrollBar();
+                            await RowBuildsItsCellsOnce();
                             await OversizedWindowFitsScreen(window);
                             await DocumentWindowChecks.SwitchedCompanyKeepsMenu();
                             await DocumentWindowChecks.RememberedVatRegisterIsShown();
@@ -288,6 +289,27 @@ public sealed class DesktopStartupSmokeTests
             Assert.False(bar.IsVisible);
             bottom = last.TranslatePoint(new Point(0, last.Bounds.Height), window)!.Value.Y;
             Assert.True(bottom >= window.Bounds.Height - 1, $"Ostatni wiersz kończy się na {bottom:0.#} w oknie wysokości {window.Bounds.Height:0.#}.");
+        }
+        finally { window.Close(); }
+    }
+
+    // ADR-109: wiersz dostaje wartość, kolumny i reguły ekranu osobnymi przypisaniami, ale komórki buduje raz.
+    private static async Task RowBuildsItsCellsOnce()
+    {
+        var asked = 0;
+        TableColumn[] columns = [new("Id", "Nr", "Text", 0), new("Name", "Nazwa", "Text", 1)];
+        var row = new TableCells { CellMissing = (_, _) => { asked++; return null; }, Value = new KeyRow(1), Columns = columns, EditableColumns = ["Name"], CellLock = (_, _) => null };
+        var window = new Window { Width = 400, Height = 100, Content = row };
+        window.Show(); await Settle();
+        try
+        {
+            Assert.Equal((columns.Length, columns.Length), (row.Children.Count, asked));
+            // Zmiana wartości i kolumn przed następnym rozmieszczeniem — też jedna budowa, już z nową treścią.
+            row.Value = new KeyRow(2); row.Columns = [.. columns, new("Note", "Uwagi", "Text", 2)]; await Settle();
+            Assert.Equal((3, columns.Length + 3), (row.Children.Count, asked));
+            Assert.Equal(["W2", "n2", "u2"], row.Children.OfType<Border>().Select(x => ((TextBlock)x.Child!).Text));
+            // Edycja zaczęta tuż po zmianie wiersza dotyczy nowej wartości.
+            row.Value = new KeyRow(3); Assert.True(row.BeginEdit("Name")); Assert.Equal("n3", Assert.IsType<TextBox>(row.Editor).Text);
         }
         finally { window.Close(); }
     }

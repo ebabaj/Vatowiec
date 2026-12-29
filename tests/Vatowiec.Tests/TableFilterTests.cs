@@ -133,6 +133,18 @@ public sealed class TableFilterTests
         Assert.Equal(3, model.Currencies!.VisibleCurrencyRows.Length);
     }
 
+    // ADR-109: sortowanie w pamięci odczytuje wartość kolumny raz na wiersz (przy dużej księdze każde porównanie liczyło ją od nowa).
+    [Fact]
+    public void SortLocally_ReadsEachValueOnce_EmptyLastAndStable()
+    {
+        (int Id, string? Name, decimal? Amount)[] rows = [.. Enumerable.Range(0, 500).Select(i => (i, i % 7 == 0 ? null : $"ł{i % 5}", i % 11 == 0 ? (decimal?)null : i % 13))];
+        var reads = 0;
+        object? Value((int Id, string? Name, decimal? Amount) row, string column) { reads++; return column == "Name" ? row.Name : row.Amount; }
+        var sorted = MainViewModel.SortLocally(rows, [new("Name", false), new("Amount", true)], Value);
+        Assert.Equal(rows.Length * 2, reads);
+        Assert.Equal(rows.OrderBy(x => x.Name is null).ThenBy(x => x.Name, StringComparer.Ordinal).ThenBy(x => x.Amount is null).ThenByDescending(x => x.Amount).ThenBy(x => x.Id), sorted);
+    }
+
     // ADR-057 krok 6b: listy w pamięci — liczby na liście wartości po wartości, data z godziną po dniu lokalnym.
     [Fact]
     public void LocalTable_ValuesSortNumbersAndFilterDateTimeByLocalDay()

@@ -104,14 +104,14 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public RevenueEntryRow[] Rows => rows;
     public RevenuePendingRow[] PendingRows => pendingRows;
     // Lista po wymianie wierszy czyści swoje zaznaczenie — wiersz nadal widoczny zostaje wskazany.
-    public RevenueEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => Current = rows.FirstOrDefault(x => x.Item.Id == value!.Item.Id))) return; current = value; ChangedAll(); } }
+    public RevenueEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => Current = rows.FirstOrDefault(x => x.Item.Id == value!.Item.Id))) return; current = value; Changed(); Follow(); } }
     // Wpis wskazany na innym ekranie (uwaga do pliku JPK, ADR-088).
     public void ShowEntry(int id)
     {
         if (rows.FirstOrDefault(x => x.Item.Id == id) is { } row) Current = row;
         else report("Nie widać tego wpisu — sprawdź miesiące i autofiltr tabeli.");
     }
-    public RevenuePendingRow? CurrentPending { get => currentPending; set { if (value is null && pendingRows.Contains(currentPending)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => CurrentPending = pendingRows.FirstOrDefault(x => x.Item.DocumentId == value!.Item.DocumentId))) return; currentPending = value; ChangedAll(); } }
+    public RevenuePendingRow? CurrentPending { get => currentPending; set { if (value is null && pendingRows.Contains(currentPending)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => CurrentPending = pendingRows.FirstOrDefault(x => x.Item.DocumentId == value!.Item.DocumentId))) return; currentPending = value; Changed(); Follow(); } }
     public bool CanWithdraw => canEdit && ShowEntries && current is not null;
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
     public bool CanPrint => Period.From / 100 == Period.To / 100 && Period.From >= RevenueRecordRules.FirstPeriod;

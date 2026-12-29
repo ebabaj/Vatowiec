@@ -139,14 +139,15 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     public KpirEntryRow[] Rows => rows;
     public KpirPendingRow[] PendingRows => pendingRows;
     // Lista po wymianie wierszy czyści swoje zaznaczenie — wiersz nadal widoczny zostaje wskazany.
-    public KpirEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => Current = rows.FirstOrDefault(x => x.Item.Id == value!.Item.Id))) return; current = value; ChangedAll(); } }
+    // Zaznaczenie zmienia tylko szczegóły i kolumnę operacji (WatchScreen) — nie odświeża całego ekranu (ADR-109).
+    public KpirEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => Current = rows.FirstOrDefault(x => x.Item.Id == value!.Item.Id))) return; current = value; Changed(); Follow(); } }
     // Wpis wskazany na innym ekranie (uwaga do pliku JPK, ADR-088).
     public void ShowEntry(int id)
     {
         if (rows.FirstOrDefault(x => x.Item.Id == id) is { } row) Current = row;
         else report("Nie widać tego wpisu — sprawdź miesiące i autofiltr tabeli.");
     }
-    public KpirPendingRow? CurrentPending { get => currentPending; set { if (value is null && pendingRows.Contains(currentPending)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => CurrentPending = pendingRows.FirstOrDefault(x => x.Item.DocumentId == value!.Item.DocumentId))) return; currentPending = value; ChangedAll(); } }
+    public KpirPendingRow? CurrentPending { get => currentPending; set { if (value is null && pendingRows.Contains(currentPending)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => CurrentPending = pendingRows.FirstOrDefault(x => x.Item.DocumentId == value!.Item.DocumentId))) return; currentPending = value; Changed(); Follow(); } }
     public bool CanWithdraw => canEdit && ShowEntries && current is not null;
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;

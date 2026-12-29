@@ -11,9 +11,11 @@ public static class LocalTable
     public static T[] Apply<T>(IEnumerable<T> rows, TableDefinition table, TableSort[] sort, TableFilter[] filters, Func<T, string, object?> value) =>
         MainViewModel.SortLocally(Matching(rows, table, filters, value), sort, value);
 
-    public static IEnumerable<T> Matching<T>(IEnumerable<T> rows, TableDefinition table, TableFilter[] filters, Func<T, string, object?> value) =>
-        rows.Where(row => filters.All(f => table.Columns.FirstOrDefault(c => c.Id == f.Column) is not { } column ||
-            TableFilters.Matches(f, column, FilterValue(value(row, f.Column)))));
+    public static IEnumerable<T> Matching<T>(IEnumerable<T> rows, TableDefinition table, TableFilter[] filters, Func<T, string, object?> value)
+    {
+        var known = filters.Select(f => (Filter: f, Column: table.Columns.FirstOrDefault(c => c.Id == f.Column)!)).Where(x => x.Column is not null).ToArray();
+        return known.Length == 0 ? rows : rows.Where(row => known.All(x => TableFilters.Matches(x.Filter, x.Column, FilterValue(value(row, x.Column.Id)))));
+    }
 
     public static TableColumnValuesResponse Values<T>(IEnumerable<T> rows, TableDefinition table, string columnId, TableFilter[] others,
         string? search, Func<T, string, object?> value)

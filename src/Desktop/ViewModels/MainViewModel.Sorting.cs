@@ -67,11 +67,14 @@ public sealed partial class MainViewModel
             if (emptyA || emptyB) return emptyA == emptyB ? 0 : emptyA ? 1 : -1;
             return a is string x && b is string y ? culture.Compare(x, y, CompareOptions.IgnoreCase) : Comparer<object>.Default.Compare(a, b);
         }
+        // Wartości kolumn odczytane raz na wiersz, a nie przy każdym porównaniu.
+        var keys = sort.Select(item => Array.ConvertAll(result, row => value(row, item.Column))).ToArray();
         return result.Select((row, index) => (row, index)).OrderBy(x => x, Comparer<(T row, int index)>.Create((a, b) =>
         {
-            foreach (var item in sort)
+            for (var level = 0; level < sort.Length; level++)
             {
-                var left = value(a.row, item.Column); var right = value(b.row, item.Column);
+                var item = sort[level];
+                var left = keys[level][a.index]; var right = keys[level][b.index];
                 var empty = (left is null || left is string { Length: 0 }) != (right is null || right is string { Length: 0 });
                 var order = Compare(left, right);
                 // Puste zawsze na końcu, także przy sortowaniu malejącym.
