@@ -304,6 +304,18 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         return [.. result];
     }
 
+    // ADR-108: pola P_ deklaracji zapisanych w tych plikach. Pliku uszkodzonego albo niedostępnego nie ma w wyniku.
+    internal async Task<IReadOnlyDictionary<int, IReadOnlyDictionary<string, decimal>>> DeclaredAmounts(int[] ids, CancellationToken ct)
+    {
+        var result = new Dictionary<int, IReadOnlyDictionary<string, decimal>>();
+        foreach (var row in await db.Declarations.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct))
+        {
+            try { if (await StoredFile(row, ct) is { } document && JpkDeclarationReader.DeclarationAmounts(document) is { } amounts) result[row.Id] = amounts; }
+            catch (StoredFileCorruptException) { }
+        }
+        return result;
+    }
+
     // null — nie da się porównać, bo program nie ma definicji pliku tego miesiąca.
     private async Task<bool?> Matches(int period, (string Form, ILookup<string, string> Rows, bool External) sent, HashSet<string> keys, CancellationToken ct)
     {

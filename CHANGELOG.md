@@ -20,6 +20,9 @@ danych i dostosowuje je do nowej wersji.
 - **Wszystkie miesiące w zaliczkach na podatek dochodowy.** Ekran pokazuje 12 miesięcy roku także wtedy, gdy zaliczki wpłacasz co kwartał: przychody, koszty
   i dochód albo stratę za każdy miesiąc oraz od początku roku. Przy zaliczkach kwartalnych są też wyróżnione podsumowania kwartałów, a zaliczka i wpłata są
   tylko przy nich. Miesiąc bez obrotów albo z inną formą opodatkowania jest opisany. Kwoty zaliczek się nie zmieniają.
+- **Zestawienie roczne VAT.** Nowy raport w menu RAPORTY: 12 miesięcy roku w jednej tabeli, ze sprzedażą i zakupami netto, VAT należnym, VAT naliczonym
+  do odliczenia, różnicą i stanem deklaracji, a na końcu suma roku. Przy rozliczeniu kwartalnym są też podsumowania kwartałów. Kwoty z ewidencji i z pliku
+  JPK_VAT są osobno, a gdy ewidencja zmieniła się po wysłaniu, program o tym mówi. Z miesiąca przejdziesz do jego rejestru, a tabelę zapiszesz do arkusza.
 - **„Zamknij” zawsze widoczne.** Na ekranie, na którym w trakcie pracy przybywało przycisków po prawej, ostatni z nich był ucięty.
 
 ## 0.2.6 — 27 grudnia 2026

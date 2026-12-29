@@ -170,6 +170,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public string TableId => VatEntryTable.TableId(Side(register));
     public TablePeriodState Period => period ??= new TablePeriodState([TablePeriods.VatPeriod], TablePeriods.VatPeriod, Reload, _ => { },
         (today ?? DateOnly.FromDateTime(DateTime.Today)).AddMonths(-1));
+    public bool StartsOnlyJpk { init => onlyJpk = value; }
     public bool OnlyJpk { get => Choices.Shown(onlyJpk); set { if (onlyJpk == value) return; if (Choices.Refuses(value)) return; onlyJpk = value; Changed(); _ = Show(); } }
     public ObservableCollection<VatEntryTableRowView> Rows { get; } = [];
     public VatEntryTableRowView? Current
@@ -362,13 +363,16 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             register = registers.FirstOrDefault(x => x.Code == remembered) ?? WholeSale;
             Changed(nameof(Register));
         }
-        catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { }
-        catch (NotSupportedException) { }
+        catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { KeepSide(); }
+        catch (NotSupportedException) { KeepSide(); }
         ChangedAll();
         await ReadRows(0);
         ChangedAll();
         Loaded();
     });
+
+    // Bez słownika rejestrów zostaje przynajmniej wybrana strona: „Rejestr zakupów” nie może pokazać sprzedaży.
+    private void KeepSide() => register = choice == WholePurchase.Code ? WholePurchase : register;
 
     // Okno zamknięte albo z inną firmą — czekający odczyt listy przestaje czekać (LatestRead).
     public Func<bool>? Abandoned { get; init; }

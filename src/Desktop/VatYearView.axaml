@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.VatYearView" x:DataType="vm:MainViewModel">
+  <!-- ADR-108, ADR-079 §10: RAPORTY → „Zestawienie roczne VAT” — 12 miesięcy roku, wyróżnione kwartały i suma; pod tabelą ewidencja i deklaracja zaznaczonego okresu. -->
+  <desktop:WorkScreen DataContext="{Binding VatYear}" x:DataType="vm:VatYearViewModel" Title="Zestawienie roczne VAT" AutomationProperties.AutomationId="VatYearScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatYearOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <WrapPanel>
+        <TextBlock Text="Rok" VerticalAlignment="Center" Margin="0,0,6,4"/>
+        <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding Year, Mode=TwoWay}" Width="90" Margin="0,0,12,4" AutomationProperties.AutomationId="VatYearYear"/>
+      </WrapPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <SelectableTextBlock Text="{Binding CurrentText}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding CurrentText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="VatYearCurrent"/>
+        <SelectableTextBlock Text="{Binding DeclarationText}" TextWrapping="Wrap" IsVisible="{Binding DeclarationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="VatYearDeclaration"/>
+        <SelectableTextBlock Text="{Binding Note}" TextWrapping="Wrap" Foreground="{x:Static vm:MessageTones.WarningBrush}" IsVisible="{Binding NeedsReview}" AutomationProperties.AutomationId="VatYearReview"/>
+        <SelectableTextBlock Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding !NeedsReview}" AutomationProperties.AutomationId="VatYearNote"/>
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding OutsideText}" TextWrapping="Wrap" IsVisible="{Binding OutsideText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        <SelectableTextBlock Classes="screenFooter" TextWrapping="Wrap" AutomationProperties.AutomationId="VatYearExplanation"
+                             Text="Różnica VAT to nie kwota do zapłaty. Deklaracja zaokrągla kwoty do złotych i odejmuje nadwyżkę z poprzedniego okresu, a nadwyżkę można przenieść albo dostać jako zwrot."/>
+        <ItemsControl ItemsSource="{Binding Remarks}" AutomationProperties.AutomationId="VatYearRemarks">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{x:Static vm:MessageTones.WarningBrush}"/></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <desktop:ConfigurableTable Name="VatYearTable" TableId="VatYear"
+                               Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatYearColumns}"
+                               View="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatYearTable}"
+                               Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatYearSort}"
+                               Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatYearFilters}"
+                               Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                               SettingsId="VatYearColumns" SettingsLabel="Konfiguracja kolumn zestawienia rocznego VAT">
+      <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+               AutomationProperties.AutomationId="VatYearRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:VatYearTableRow">
+            <StackPanel Orientation="Horizontal" Classes.tableSummary="{Binding IsSummary}">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatYearColumns}"/>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </desktop:ConfigurableTable>
+  </desktop:WorkScreen>
+</UserControl>

@@ -240,6 +240,25 @@ public static class TableCatalog
         new("State", "Stan", "Text", 6, true, Width: 130, Hint: "„Wyjaśnione” — program zna przyczynę i zgadza się ona co do kwoty. „Do sprawdzenia” — trzeba zajrzeć do dokumentu."),
         new("Reason", "Przyczyna", "Text", 7, true, Width: 560)]);
 
+    // ADR-108: RAPORTY → Zestawienie roczne VAT (lista w pamięci).
+    public static readonly TableDefinition VatYear = new("VatYear", "ViewDocuments", [
+        new("Period", "Okres", "Text", 0, true, CanHide: false, Width: 125, Hint: "Wszystkie miesiące roku. Przy rozliczeniu kwartalnym po każdym kwartale jest jego podsumowanie."),
+        TaxAmount("SalesNet", "Sprzedaż netto", 1, true, "Ewidencja VAT teraz: podstawa opodatkowania własnej sprzedaży z korektami i ulgą na złe długi. Bez faktur do paragonów (FP) i wierszy, które nie trafiają do JPK.") with { Width = 145 },
+        TaxAmount("AcquisitionsNet", "Nabycia z VAT należnym", 2, true, "Ewidencja VAT teraz: zakupy, od których VAT należny nalicza nabywca — z UE, import usług i towarów, odwrotne obciążenie. To nie jest sprzedaż, ale jej podatek jest w VAT należnym.") with { Width = 210 },
+        TaxAmount("OutputTax", "VAT należny", 3, true, "Ewidencja VAT teraz: podatek od sprzedaży i od nabyć z VAT należnym.") with { Width = 125 },
+        TaxAmount("PurchasesNet", "Zakupy netto", 4, true, "Ewidencja VAT teraz: zakupy z prawem do odliczenia. Przy odliczeniu częściowym netto jest całe albo pomniejszone — tak, jak ustawiono w rejestrze VAT. Bez zakupów w procedurze marży.") with { Width = 135 },
+        TaxAmount("InputTax", "VAT naliczony do odliczenia", 5, true, "Ewidencja VAT teraz: tylko część podatku, którą odlicza firma, razem z korektami odliczenia. Bez nadwyżki z poprzedniego okresu.") with { Width = 230 },
+        TaxAmount("Difference", "Różnica VAT", 6, true, "VAT należny minus naliczony z ewidencji, co do grosza. To nie jest kwota do zapłaty — tę podaje deklaracja.") with { Width = 130 },
+        new("State", "Stan deklaracji", "Text", 7, true, Width: 230, Hint: "Stan pliku JPK_VAT z ekranu Deklaracje. „Sprawdź korektę” — ewidencja różni się od wysłanego pliku."),
+        TaxAmount("DeclaredOutputTax", "VAT należny (deklaracja)", 8, false, "Z zapisanego albo wysłanego pliku (P_38), w pełnych złotych.") with { Width = 210 },
+        TaxAmount("DeclaredInputTax", "VAT naliczony (deklaracja)", 9, false, "Z zapisanego albo wysłanego pliku, bez nadwyżki z poprzedniej deklaracji (P_48 bez P_39).") with { Width = 220 },
+        TaxAmount("PreviousSurplus", "Nadwyżka z poprzedniej deklaracji", 10, false, "Z pliku (P_39). Nie sumuje się w roku — ta sama nadwyżka przechodzi z okresu na okres.") with { Width = 270 },
+        TaxAmount("TaxDue", "Do zapłaty (deklaracja)", 11, true, "Podatek do wpłaty z pliku deklaracji (P_51). Puste — nie ma jeszcze deklaracji.") with { Width = 200 },
+        TaxAmount("Refund", "Do zwrotu (deklaracja)", 12, false, "Kwota zwrotu z pliku deklaracji (P_54).") with { Width = 190 },
+        TaxAmount("CarryForward", "Do przeniesienia (deklaracja)", 13, true, "Nadwyżka na następny okres z pliku deklaracji (P_62). Nie sumuje się w roku — ta sama nadwyżka przechodzi z okresu na okres.") with { Width = 235 },
+        new("Number", "Numer deklaracji", "Text", 14, false, Width: 170),
+        new("Note", "Uwaga", "Text", 15, false, Width: 420)]);
+
     // ADR-100: RAPORTY → Terminy podatkowe (lista w pamięci).
     public static readonly TableDefinition TaxCalendar = new("TaxCalendar", "ViewDocuments", [
         new("Date", "Termin", "Date", 0, true, CanHide: false, Format: "dd.MM.yyyy", Width: 110, Hint: "Ostatni dzień terminu. Sobota, niedziela i święto przesuwają termin na najbliższy dzień roboczy."),
@@ -1045,6 +1064,7 @@ public static class TableCatalog
         "TaxReturn" => TaxReturn,
         "TaxCalendar" => TaxCalendar,
         "LedgerVat" => LedgerVat,
+        "VatYear" => VatYear,
         "EuSummaryDocuments" => EuSummaryDocuments,
         "LegacyFindings" => LegacyFindings,
         "LegacyYears" => LegacyYears,

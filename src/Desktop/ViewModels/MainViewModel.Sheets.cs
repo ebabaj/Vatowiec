@@ -38,6 +38,7 @@ public sealed partial class MainViewModel
             if (shown.Length > SpreadsheetFile.MaxRows) { Report($"Nie zapisano arkusza — tabela ma {shown.Length} wierszy, a arkusz mieści najwyżej {SpreadsheetFile.MaxRows}. Zawęź ją filtrem."); return; }
             var name = SheetTitle(tableId);
             var (totals, label) = SheetTotals(tableId, columns, shown);
+            shown = [.. shown.Where(x => x is not VatYearTableRow { IsTotal: true })]; // suma roku jest wierszem „Razem” arkusza
             var content = await Task.Run(() => TableSheets.Build(name, columns, shown, totals, label));
             var directory = Path.Combine(profile is { } opened ? ReportFolders.Reports(opened.Name) : Path.Combine(ReportFolders.DocumentsRoot, "VATowiec"), TableSheets.Folder);
             string path;
@@ -100,6 +101,7 @@ public sealed partial class MainViewModel
     private (IReadOnlyDictionary<string, decimal>? Totals, string Label) SheetTotals(string tableId, TableColumn[] columns, object[] rows)
     {
         if (tableId is KpirViewModel.TableId or RevenueViewModel.TableId) return (TableSheets.Sum(columns, rows), "Razem");
+        if (tableId == VatYearViewModel.TableId) return VatYearViewModel.SheetTotals(columns, rows);
         if (tableId == IncomeTaxViewModel.TableOf(IncomeTaxViewModel.Periods)) return IncomeTaxViewModel.SheetTotals(columns, rows);
         if (!IsVatEntryTable(tableId) || vatRegisters?.Totals is not { } sums) return (null, "");
         var totals = VatEntryTable.Fields(tableId == VatEntryTable.SaleTableId).ToDictionary(field => field, field => sums.Amounts.FirstOrDefault(x => x.Field == field)?.Amount ?? 0m);
@@ -114,6 +116,7 @@ public sealed partial class MainViewModel
     {
         (int From, int To)? period = tableId switch
         {
+            VatYearViewModel.TableId => vatYear is { } y ? (y.Year * 100 + 1, y.Year * 100 + 12) : null,
             TaxReturnViewModel.TableId => taxReturn is { } t ? (t.Year * 100 + 1, t.Year * 100 + 12) : null,
             "Documents" => documents is { } d ? (d.Period.Value.From, d.Period.Value.To) : null,
             "KsefInvoices" => Ksef is { } k ? (k.Period.Value.From, k.Period.Value.To) : null,

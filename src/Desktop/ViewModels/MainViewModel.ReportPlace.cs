@@ -34,6 +34,7 @@ public static class ReportPlaces
         ["EuSummary"] = "RAPORTY → VAT-UE",
         ["TaxReturn"] = "RAPORTY → Zeznania roczne",
         ["LedgerVat"] = "RAPORTY → Księga a VAT",
+        ["VatYear"] = "RAPORTY → Zestawienie roczne VAT",
         ["TaxCalendar"] = "RAPORTY → Terminy podatkowe",
         ["VatImport"] = "IMPORTY → Import z JPK",
         ["FakturaXl"] = "IMPORTY → FakturaXL — pobieranie dokumentów",

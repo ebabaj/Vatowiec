@@ -26,16 +26,17 @@ public sealed partial class MainViewModel
     private static bool IsVatEntryTable(string tableId) => tableId is VatEntryTable.SaleTableId or VatEntryTable.PurchaseTableId;
 
     public Task OpenVatRegisters() => OpenVatRegisters(null);
-    // side — cała sprzedaż albo cały zakup zamiast zapamiętanego wyboru rejestru (przejście z listy dokumentów).
-    private Task OpenVatRegisters(string? side)
+    // side — cała sprzedaż albo cały zakup zamiast zapamiętanego wyboru rejestru (przejście z listy dokumentów). onlyJpk — tylko wiersze do JPK_V7
+    // (przejście z zestawienia rocznego, które sumuje te same wiersze).
+    private Task OpenVatRegisters(string? side, bool onlyJpk = false)
     {
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
-        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenVatRegisters(side); }); return Task.CompletedTask; }
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenVatRegisters(side, onlyJpk); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         vatRegisters = new VatRegistersViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, side ?? VatRegisterPreference(), SaveVatRegisterChoice,
             SortOf, FiltersOf, refuseChange: RefuseBusyChange)
-        { Abandoned = ListAbandoned(), Linked = NewLinkedDocument(nameof(VatRegisterOperations)), Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
+        { Abandoned = ListAbandoned(), StartsOnlyJpk = onlyJpk, Linked = NewLinkedDocument(nameof(VatRegisterOperations)), Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
         vatRegisters.Linked!.ListChanged = vatRegisters.DocumentChanged;
         vatRegisters.PropertyChanged += (_, e) =>
         {

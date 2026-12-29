@@ -60,6 +60,7 @@ public static class CompanyEndpoints
         group.MapTaxReturns();
         group.MapTaxCalendar();
         group.MapLedgerVat();
+        group.MapVatYear();
         group.MapOwnFields();
         group.MapLegacyImport();
         group.MapFakturaXl();

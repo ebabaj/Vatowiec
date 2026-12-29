@@ -733,7 +733,7 @@ i terminy ryczałtu, skali i podatku liniowego są w zestawach reguł z formuła
 | VAT-001 | Rejestry sprzedaży i zakupów VAT, z dokumentami wielostawkowymi | P0 |
 | VAT-002 | Okres podatkowy, daty obowiązku, odliczenia, oznaczenia i procedury | P0 |
 | VAT-003 | Obsługa transakcji krajowych i wybranych zagranicznych, po uprzednim zdefiniowaniu zakresu | P1 |
-| VAT-004 | Weryfikacja i zestawienie naliczonego/należnego VAT, kwot do zapłaty/przeniesienia/zwrotu | P1 |
+| VAT-004 | Weryfikacja i zestawienie naliczonego/należnego VAT, kwot do zapłaty/przeniesienia/zwrotu — zestawienie roczne wdrożone: [ADR-108](docs/adr/ADR-108-zestawienie-roczne-vat.md), [instrukcja](docs/zestawienie-roczne-vat.md) | P1 |
 | VAT-005 | `JPK_V7M(3)` / `JPK_V7K(3)` według wersji i daty, walidacja XSD i reguł merytorycznych | P1 |
 | VAT-006 | Korekty JPK/deklaracji, powiązanie ze złożoną wersją i przyczyną | P1 |
 | VAT-007 | `JPK_PKPIR(3)`, `JPK_EWP(4)`, `JPK_ST(1)` tam, gdzie dotyczą podatnika i okresu — wdrożone, także na żądanie urzędu (ADR-088); definiowanie nowych plików JPK i pól własnych przez administratora — wdrożone (ADR-089, [instrukcja](docs/definicje-plikow-jpk.md)) | P1 |

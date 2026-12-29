@@ -174,8 +174,19 @@ public sealed class JpkVatFileSqlTests
             return Assert.Single((await response.Content.ReadFromJsonAsync<TaxCalendarResponse>())!.Deadlines, x => x.Kind == kind && x.Period == 202610);
         }
         Assert.Equal(TaxDeadlineStates.Correction, (await Deadline(TaxDeadlineKinds.JpkVat)).State);
+        // ADR-108: zestawienie roczne pokazuje ewidencję z tej chwili obok kwot wysłanego pliku.
+        async Task<VatYearRow> Year()
+        {
+            using var response = await client.GetAsync(root + "/vat-year/2026");
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return Assert.Single((await response.Content.ReadFromJsonAsync<VatYearResponse>())!.Rows, x => x.Period == 202610);
+        }
+        var moved = await Year();
+        Assert.Equal((0m, 23m, true, true), (moved.Current!.OutputTax, moved.Declaration!.OutputTax, moved.NeedsReview, moved.IsSubmitted));
         await Silent(sent, DocumentFields.VatPeriod, "202610", "202611");
         Assert.Equal(TaxDeadlineStates.Done, (await Deadline(TaxDeadlineKinds.JpkVat)).State);
+        var filed = await Year();
+        Assert.Equal((23m, 23m, 0m, 23m, false), (filed.Current!.OutputTax, filed.Declaration!.OutputTax, filed.Declaration.InputTax, filed.Declaration.TaxDue, filed.NeedsReview));
         Assert.Equal((23m, true), ((await Deadline(TaxDeadlineKinds.VatPayment)).Amount, (await Deadline(TaxDeadlineKinds.VatPayment)).IsPending));
         // ADR-101: rachunek z NIP firmy, sprawdzony wspólnym walidatorem, i tytuł przelewu.
         var payment = (await Deadline(TaxDeadlineKinds.VatPayment)).Payment!;

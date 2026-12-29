@@ -594,6 +594,10 @@ zastępuje go tylko w firmie jednej osoby fizycznej — wspólnika program nie z
 **Księga a VAT ([ADR-102](docs/adr/ADR-102-kontrola-ksiega-a-vat.md)):** przyczyny różnic między przychodem a sprzedażą w ewidencji VAT ma wyłącznie `LedgerVatComparison` (Core.Application), dane czyta
 `LedgerVatService`. „Wyjaśnione” wolno napisać tylko wtedy, gdy przyczyna zgadza się co do kwoty; wszystko inne zostaje „do sprawdzenia”. Nowy sposób ujęcia sprzedaży w VAT albo w przychodach (np. nowa procedura) dopisz tam.
 
+**Zestawienie roczne VAT ([ADR-108](docs/adr/ADR-108-zestawienie-roczne-vat.md), właściciel 2026-12-29):** układa je wyłącznie `VatYearSummary` (Core.Application), dane czyta `VatYearService`; podatek i pola
+deklaracji liczą te same funkcje co plik JPK_V7. Kwoty ewidencji i kwoty z pliku są zawsze osobno, a różnica VAT nigdy nie jest nazywana kwotą do zapłaty. Kwartał nie liczy się drugi raz obok miesięcy, a nadwyżek
+z deklaracji się nie sumuje. Nowe pole JPK_V7 z podstawą albo podatkiem musi trafić także do tego zestawienia.
+
 **Zeznania roczne ([ADR-103](docs/adr/ADR-103-zeznania-roczne.md), instrukcja [docs/zeznania-roczne.md](docs/zeznania-roczne.md)):** PIT-28, PIT-36 i PIT-36L za 2026 r. liczy wyłącznie `TaxReturnCalculator`
 (Core.Application), dane składa `TaxReturnReader`, plik buduje i czyta `TaxReturnWriter`, zapisuje `TaxReturnService`. Pozycje i ograniczenia podaje schemat MF (`TaxReturnSchema`) — nie przepisuj ich do kodu. Zapisuje się
 tylko wpisy użytkownika (`tax.TaxReturnEntries`); nieznana kwota jest brakiem, nigdy zerem, a wstrzymane zaliczki wstrzymują plik. Nowy rok to nowe wzory: dopisz je w `TaxReturnSchema`, `TaxReturnForms` i czujce. Numer PESEL —

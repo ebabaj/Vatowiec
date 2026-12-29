@@ -329,6 +329,7 @@ public interface IVatowiecApiClient : IDisposable
     Task SaveTaxReturnField(Guid companyId, TaxReturnFieldRequest value) => throw new NotSupportedException();
     // ADR-102: zgodność przychodu z ewidencją VAT.
     Task<LedgerVatResponse> LedgerVat(Guid companyId, int period) => throw new NotSupportedException();
+    Task<VatYearResponse> VatYear(Guid companyId, int year) => throw new NotSupportedException(); // ADR-108
     Task<DocumentMonthCount[]> LedgerVatMonths(Guid companyId, int from, int to) => throw new NotSupportedException();
     // ADR-100: kalendarz terminów podatkowych.
     Task<TaxCalendarResponse> TaxCalendar(Guid companyId, DateOnly from, DateOnly to) => throw new NotSupportedException();
@@ -705,6 +706,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<EuSummaryGenerateResponse> GenerateEuSummary(Guid companyId, EuSummaryRequest value) => Post<EuSummaryGenerateResponse>($"api/v1/companies/{companyId}/eu-summary", value);
     public Task<TaxReturnResponse> TaxReturnPreview(Guid companyId, TaxReturnRequest value) => Post<TaxReturnResponse>($"api/v1/companies/{companyId}/tax-returns/preview", value);
     public Task<TaxReturnGenerateResponse> GenerateTaxReturn(Guid companyId, TaxReturnRequest value) => Post<TaxReturnGenerateResponse>($"api/v1/companies/{companyId}/tax-returns", value);
+    public Task<VatYearResponse> VatYear(Guid companyId, int year) => Get<VatYearResponse>($"api/v1/companies/{companyId}/vat-year/{year}");
     public Task<LedgerVatResponse> LedgerVat(Guid companyId, int period) => Get<LedgerVatResponse>($"api/v1/companies/{companyId}/ledger-vat/{period}");
     public Task<DocumentMonthCount[]> LedgerVatMonths(Guid companyId, int from, int to) => Get<DocumentMonthCount[]>($"api/v1/companies/{companyId}/ledger-vat/{from}/months?to={to}");
     public Task<TaxCalendarResponse> TaxCalendar(Guid companyId, DateOnly from, DateOnly to) =>

@@ -17,6 +17,7 @@ public static class TableDisplayNames
         "VatImports" => "Importy JPK",
         "Declarations" => "Deklaracje",
         "LedgerVat" => "Księga a VAT",
+        "VatYear" => "Zestawienie roczne VAT",
         "TaxCalendar" => "Terminy podatkowe",
         "TaxReturn" => "Zeznanie roczne",
         "EuSummary" => "Informacja podsumowująca VAT-UE",

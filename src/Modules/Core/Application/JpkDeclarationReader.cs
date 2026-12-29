@@ -59,6 +59,12 @@ public static partial class JpkDeclarationReader
             Amount("P_39"), Amount("P_51"), Amount("P_53"), Amount("P_62")), []);
     }
 
+    // ADR-108: kwoty części deklaracyjnej JPK_V7 (pola P_ z liczbą); null — plik jej nie ma.
+    public static IReadOnlyDictionary<string, decimal>? DeclarationAmounts(XDocument document) =>
+        document.Descendants().FirstOrDefault(x => x.Name.LocalName == "PozycjeSzczegolowe") is not { } positions ? null
+            : positions.Elements().Where(x => x.Name.LocalName is not ("P_61" or "P_ORDZU")).Select(x => (x.Name.LocalName, Amount: Number(x.Value.Trim()))).Where(x => x.Amount is not null)
+                .GroupBy(x => x.LocalName, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.First().Amount!.Value, StringComparer.Ordinal);
+
     private static DateTimeOffset? Created(XElement header) =>
         DateTimeOffset.TryParse(Text(header, "DataWytworzeniaJPK"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null;
 
