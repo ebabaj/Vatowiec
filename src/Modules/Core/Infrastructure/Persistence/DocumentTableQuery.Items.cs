@@ -46,6 +46,9 @@ public static partial class DocumentTableQuery
     public static IQueryable<DocumentGapRow> Gaps(CompanyDbContext db, DocumentGapSetup setup)
     {
         var (exempt, lumpSum, noLedger, outside) = (setup.ExemptMonths, setup.LumpSumMonths, setup.NoLedgerMonths, setup.OutsideCategories);
+        var own = db.VatRegisterEntries.AsNoTracking().Where(e => e.ImportId == null && (e.EventKind == VatEntryEventKind.Regular || e.EventKind == VatEntryEventKind.Correction) &&
+            (e.ExclusionReason == null || e.ExclusionReason != VatEntryExclusion.Archive));
+        var changed = ChangedAmounts(db, own);
         return from d in db.Documents.AsNoTracking()
                join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
                let date = d.IssueDate ?? d.SaleDate ?? d.ReceivedDate
@@ -65,31 +68,38 @@ public static partial class DocumentTableQuery
                        !db.KpirEntries.Any(e => e.DocumentId == d.Id) && !db.RevenueEntries.Any(e => e.DocumentId == d.Id) &&
                        (!db.DocumentLines.Any(l => l.DocumentId == d.Id) || db.DocumentLines.Any(l => l.DocumentId == d.Id && l.AccountingCategoryId == null)),
                    Attention = d.Attention != null,
-                   Differs = db.VatRegisterEntries.Any(e => e.DocumentId == d.Id && e.ImportId == null &&
-                       (e.EventKind == VatEntryEventKind.Regular || e.EventKind == VatEntryEventKind.Correction) &&
-                       (e.ExclusionReason == null || e.ExclusionReason != VatEntryExclusion.Archive) &&
-                       (e.IssueDate != d.IssueDate || e.ReceivedDate != d.ReceivedDate ||
-                        db.VatRegisterEntryBases.Any(b => b.EntryId == e.Id && (db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId)
-                            ? !db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId && s.NetAmount == null) &&
-                              db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId).Sum(s => s.NetAmount) !=
-                                (from o in db.VatRegisterEntries
-                                 join p in db.VatRegisterEntryBases on o.Id equals p.EntryId
-                                 where o.DocumentId == d.Id && o.Register == e.Register && o.ImportId == null &&
-                                     (o.EventKind == VatEntryEventKind.Regular || o.EventKind == VatEntryEventKind.Correction) &&
-                                     (o.ExclusionReason == null || o.ExclusionReason != VatEntryExclusion.Archive) &&
-                                     p.VatCategoryId == b.VatCategoryId && p.VatRateId == b.VatRateId
-                                 select p.NetAmount).Sum() ||
-                              !db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId && s.VatAmount == null) &&
-                              db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId).Sum(s => s.VatAmount) !=
-                                (from o in db.VatRegisterEntries
-                                 join p in db.VatRegisterEntryBases on o.Id equals p.EntryId
-                                 where o.DocumentId == d.Id && o.Register == e.Register && o.ImportId == null &&
-                                     (o.EventKind == VatEntryEventKind.Regular || o.EventKind == VatEntryEventKind.Correction) &&
-                                     (o.ExclusionReason == null || o.ExclusionReason != VatEntryExclusion.Archive) &&
-                                     p.VatCategoryId == b.VatCategoryId && p.VatRateId == b.VatRateId
-                                 select p.VatAmount).Sum()
-                            : !db.DocumentLines.Any(l => l.DocumentId == d.Id && l.VatCategoryId == b.VatCategoryId && l.VatRateId == b.VatRateId)))))
+                   Differs = own.Any(e => e.DocumentId == d.Id && (e.IssueDate != d.IssueDate || e.ReceivedDate != d.ReceivedDate)) || changed.Contains(d.Id)
                };
+    }
+
+    // Dokumenty, których stopka VAT ma inne kwoty niż ich ewidencja (część reguły Differs). ADR-109: sumy ewidencji i stopki dla dokumentu, strony, kategorii
+    // i stawki liczone raz dla całej listy — osobne sumy przy każdym wierszu ewidencji trwały przy 50 000 dokumentów ponad 5 s. Stawka pusta to 0 (identyfikatory są od 1).
+    private static IQueryable<int> ChangedAmounts(CompanyDbContext db, IQueryable<VatRegisterEntry> own)
+    {
+        var entries = own.Join(db.VatRegisterEntryBases.AsNoTracking(), e => e.Id, b => b.EntryId,
+                (e, b) => new { e.DocumentId, e.Register, b.VatCategoryId, Rate = b.VatRateId ?? 0, b.NetAmount, b.VatAmount })
+            .GroupBy(x => new { x.DocumentId, x.Register, x.VatCategoryId, x.Rate })
+            .Select(g => new { g.Key.DocumentId, g.Key.VatCategoryId, g.Key.Rate, Net = g.Sum(x => x.NetAmount), Vat = g.Sum(x => x.VatAmount) });
+        var summaries = db.DocumentVatSummaries.AsNoTracking().Select(s => new { s.DocumentId, s.VatCategoryId, Rate = s.VatRateId ?? 0, s.NetAmount, s.VatAmount })
+            .GroupBy(x => new { x.DocumentId, x.VatCategoryId, x.Rate })
+            .Select(g => new
+            {
+                Found = (int?)g.Key.DocumentId,
+                g.Key.DocumentId,
+                g.Key.VatCategoryId,
+                g.Key.Rate,
+                Net = g.Sum(x => x.NetAmount),
+                Vat = g.Sum(x => x.VatAmount),
+                NoNet = g.Count(x => x.NetAmount == null),
+                NoVat = g.Count(x => x.VatAmount == null)
+            });
+        return from e in entries
+               join s in summaries on new { e.DocumentId, e.VatCategoryId, e.Rate } equals new { s.DocumentId, s.VatCategoryId, s.Rate } into found
+               from s in found.DefaultIfEmpty()
+               where s.Found == null
+                   ? !db.DocumentLines.Any(l => l.DocumentId == e.DocumentId && l.VatCategoryId == e.VatCategoryId && (l.VatRateId ?? 0) == e.Rate)
+                   : s.NoNet == 0 && s.Net != e.Net || s.NoVat == 0 && s.Vat != e.Vat
+               select e.DocumentId;
     }
 
     public static IQueryable<int> Incomplete(CompanyDbContext db, DocumentGapSetup setup) =>
@@ -128,11 +138,25 @@ public static partial class DocumentTableQuery
     // Wiersze listy: dane z zapytania, a dla pokazywanej porcji także identyfikatory wartości, powód blokady ewidencji i braki.
     // Jeden wiersz listy (po zmianie dokumentu, jego ewidencji albo księgi); null — nie ma takiego dokumentu.
     public static async Task<DocumentListItem?> Item(CompanyDbContext db, int documentId, CancellationToken ct) =>
-        (await Items(db, Rows(db).Where(x => x.Document.Id == documentId), ct)).SingleOrDefault();
+        (await Items(db, await Rows(db).Where(x => x.Document.Id == documentId).ToListAsync(ct), ct)).SingleOrDefault();
 
+    // ADR-109: najpierw same numery dokumentów porcji (kryteria, porządek, Skip/Take), dopiero potem ich dane. Zapytanie z danymi liczyło
+    // kilkadziesiąt podzapytań dla każdego dokumentu roku, a nie dla pokazywanych stu.
     public static async Task<DocumentListItem[]> Items(CompanyDbContext db, IQueryable<DocumentTableRow> query, CancellationToken ct)
     {
-        var rows = await query.ToListAsync(ct);
+        for (var attempt = 1; ; attempt++)
+        {
+            var ids = await query.Select(x => x.Document.Id).ToListAsync(ct);
+            if (ids.Count == 0) return [];
+            var found = await Rows(db).Where(x => ids.Contains(x.Document.Id)).ToDictionaryAsync(x => x.Document.Id, ct);
+            // Dokument usunięty między odczytami: porcja od nowa, bo krótsza oznaczałaby dla programu koniec listy.
+            if (found.Count < ids.Count && attempt < 3) continue;
+            return await Items(db, [.. ids.Where(found.ContainsKey).Select(id => found[id])], ct);
+        }
+    }
+
+    private static async Task<DocumentListItem[]> Items(CompanyDbContext db, List<DocumentTableRow> rows, CancellationToken ct)
+    {
         if (rows.Count == 0) return [];
         var ids = rows.Select(x => x.Document.Id).ToList();
         var lines = (await db.DocumentLines.AsNoTracking().Where(x => ids.Contains(x.DocumentId))

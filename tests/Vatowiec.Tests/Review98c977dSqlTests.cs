@@ -394,6 +394,22 @@ public sealed class Review98c977dSqlTests
             await f.Db.SaveChangesAsync();
             await Check(side + ", część nieujęta", id, false);
             await f.Db.DocumentVatSummaries.Where(x => x.DocumentId == id && x.VatRateId == null).ExecuteDeleteAsync();
+            // ADR-109: stopka bez kwoty netto nie jest różnicą netto, a pusta stawka po obu stronach to ta sama grupa.
+            var net = await summary.Select(x => x.NetAmount).SingleAsync();
+            await summary.ExecuteUpdateAsync(u => u.SetProperty(x => x.NetAmount, (decimal?)null));
+            await Check(side + ", stopka bez netto", id, false);
+            await summary.ExecuteUpdateAsync(u => u.SetProperty(x => x.NetAmount, net));
+            var bases = f.Db.VatRegisterEntryBases.Where(x => f.Db.VatRegisterEntries.Any(e => e.Id == x.EntryId && e.DocumentId == id));
+            var unrated = f.Db.DocumentVatSummaries.Where(x => x.DocumentId == id && x.VatRateId == null);
+            await bases.Where(x => x.VatRateId == f.Rate).ExecuteUpdateAsync(u => u.SetProperty(x => x.VatRateId, (int?)null));
+            await Check(side + ", stawka tylko w stopce", id, true);
+            await summary.ExecuteUpdateAsync(u => u.SetProperty(x => x.VatRateId, (int?)null));
+            await Check(side + ", pusta stawka", id, false);
+            await unrated.ExecuteUpdateAsync(u => u.SetProperty(x => x.NetAmount, x => x.NetAmount + 1m));
+            await Check(side + ", pusta stawka, netto", id, true);
+            await unrated.ExecuteUpdateAsync(u => u.SetProperty(x => x.NetAmount, net).SetProperty(x => x.VatRateId, f.Rate));
+            await bases.Where(x => x.VatRateId == null).ExecuteUpdateAsync(u => u.SetProperty(x => x.VatRateId, f.Rate));
+            await Check(side + ", po przywróceniu", id, false);
         }
         DocumentData Two(int kind) => f.Data(kind, new(2099, 3, 5), null, f.Line(1, 100, 23), f.Line(2, 50, 4) with { VatRateId = other });
         var sale = await f.Create(Two(f.Sale));

@@ -33,17 +33,26 @@ public sealed class VatEntryTableRow
 public sealed class VatEntryTableQuery(CompanyDbContext db)
 {
     private const string JpkDate = "JpkDate";
+    private readonly DateOnly always = ContractorName.Always;
 
-    public IQueryable<VatEntryTableRow> Rows() =>
+    // Nazwa na dzień wystawienia, a bez daty — na dziś; ta sama reguła co ContractorHistory.NameOn i core.ContractorNameOn.
+    public IQueryable<VatEntryTableRow> Rows() => Rows(PolishTime.Today(TimeProvider.System));
+
+    private IQueryable<VatEntryTableRow> Rows(DateOnly today) =>
         from e in db.VatRegisterEntries.AsNoTracking()
         join d in db.Documents.AsNoTracking() on e.DocumentId equals d.Id
         join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
         join r in db.VatRegisters.AsNoTracking() on e.VatRegisterId equals r.Id
-        let party = (from p in db.DocumentParties
-                     join role in db.DocumentPartyRoles on p.PartyRoleId equals role.Id
-                     where p.DocumentId == d.Id && role.Code == (k.Direction == "Purchase" ? "Seller" : "Buyer")
-                     orderby p.Id
-                     select (int?)p.ContractorId).FirstOrDefault()
+        // ADR-109: OUTER APPLY zamiast podzapytania w każdej kolumnie (jak DocumentTableQuery.Rows).
+        from party in (from p in db.DocumentParties
+                       join role in db.DocumentPartyRoles on p.PartyRoleId equals role.Id
+                       where p.DocumentId == d.Id && role.Code == (k.Direction == "Purchase" ? "Seller" : "Buyer")
+                       orderby p.Id
+                       select (int?)p.ContractorId).Take(1).DefaultIfEmpty()
+        let day = d.IssueDate ?? today
+        from partyName in db.ContractorNames.Where(n => n.ContractorId == party)
+            .OrderBy(n => n.ValidFrom <= day ? 0 : 1).ThenByDescending(n => n.ValidFrom <= day ? n.ValidFrom : always).ThenBy(n => n.ValidFrom)
+            .Select(n => n.Name).Take(1).DefaultIfEmpty()
         select new VatEntryTableRow
         {
             Entry = e,
@@ -52,7 +61,7 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
             KindSymbol = k.Symbol,
             DocumentNumber = d.Number ?? d.InternalNumber,
             CounterpartyId = party,
-            CounterpartyName = party == null ? null : CompanyDbContext.ContractorNameOn(party.Value, d.IssueDate),
+            CounterpartyName = partyName,
             CounterpartyTaxId = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.TaxId).FirstOrDefault(),
             CounterpartyCode = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.Code).FirstOrDefault(),
             CounterpartyCountry = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.CountryCode).FirstOrDefault(),
@@ -199,42 +208,46 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
     }
 
     // Porcja wierszy w kolejności użytkownika; bez sortowania (albo sortowanie po Lp. JPK) — kolejność pliku JPK.
-    public async Task<VatEntryTableItem[]> Page(VatEntrySearchRequest value, CancellationToken ct)
+    public Task<VatEntryTableItem[]> Page(VatEntrySearchRequest value, CancellationToken ct) => Page(value, 1, ct);
+
+    private async Task<VatEntryTableItem[]> Page(VatEntrySearchRequest value, int attempt, CancellationToken ct)
     {
         var side = value.Register;
         var (all, positions) = await Order(value, ct);
         var filtered = Search(value, null);
         var sort = value.Sort ?? [];
-        List<VatEntryTableRow> rows;
+        List<int> page;
         if (sort.Length == 0 || sort[0].Column == VatEntryTable.JpkLp)
         {
             var ids = (await filtered.Select(x => x.Entry.Id).ToListAsync(ct)).ToHashSet();
-            var page = VatJpkOrder.Ordered(all.Where(x => ids.Contains(x.Id)), positions, sort.Length > 0 && sort[0].Descending)
+            page = VatJpkOrder.Ordered(all.Where(x => ids.Contains(x.Id)), positions, sort.Length > 0 && sort[0].Descending)
                 .Skip(value.Offset).Take(value.Limit).ToList();
-            var loaded = await Rows().Where(x => page.Contains(x.Entry.Id)).ToListAsync(ct);
-            rows = [.. page.Select(id => loaded.First(x => x.Entry.Id == id))];
         }
         else
         {
             // Lp. JPK na dalszym poziomie sortowania — kolejność miesiąca i daty klucza.
             var expanded = sort.SelectMany(s => s.Column == VatEntryTable.JpkLp
                 ? new[] { new TableSort("Period", s.Descending), new TableSort(JpkDate, s.Descending) } : new[] { s }).ToArray();
-            rows = await TableSorting.Apply(filtered, expanded, id => SortKey(id, side), UniqueKey).Skip(value.Offset).Take(value.Limit).ToListAsync(ct);
+            page = await TableSorting.Apply(filtered, expanded, id => SortKey(id, side), UniqueKey).Skip(value.Offset).Take(value.Limit).Select(x => x.Entry.Id).ToListAsync(ct);
         }
+        // ADR-109: dane tylko dla pokazywanej porcji. Wiersz wycofany między odczytami — porcja od nowa (krótsza oznaczałaby koniec listy).
+        var loaded = await Rows().Where(x => page.Contains(x.Entry.Id)).ToDictionaryAsync(x => x.Entry.Id, ct);
+        if (loaded.Count < page.Count && attempt < 3) return await Page(value, attempt + 1, ct);
+        List<VatEntryTableRow> rows = [.. page.Where(loaded.ContainsKey).Select(id => loaded[id])];
         var pageIds = rows.Select(x => x.Entry.Id).ToList();
-        var amounts = await db.VatRegisterAmounts.AsNoTracking().Where(a => pageIds.Contains(a.EntryId)).ToListAsync(ct);
-        var markers = await db.VatRegisterMarkers.AsNoTracking().Where(m => pageIds.Contains(m.EntryId)).ToListAsync(ct);
+        var amounts = (await db.VatRegisterAmounts.AsNoTracking().Where(a => pageIds.Contains(a.EntryId)).ToListAsync(ct)).ToLookup(a => a.EntryId);
+        var markers = (await db.VatRegisterMarkers.AsNoTracking().Where(m => pageIds.Contains(m.EntryId)).ToListAsync(ct)).ToLookup(m => m.EntryId);
         var bases = (await db.VatRegisterEntryBases.AsNoTracking().Where(b => pageIds.Contains(b.EntryId)).ToListAsync(ct)).ToLookup(b => b.EntryId);
         return [.. rows.Select(x =>
         {
             var e = x.Entry;
             decimal? Rated(Func<VatRegisterEntryBase, decimal> value) => bases[e.Id].Any() ? VatEntryCalculator.Round(bases[e.Id].Sum(value) * (e.ExchangeRate ?? 1)) : null;
-            VatRegisterAmountItem[] own = [.. amounts.Where(a => a.EntryId == e.Id).OrderBy(a => JpkV7Fields.Order(a.Field)).Select(a => new VatRegisterAmountItem(a.Field, a.Amount))];
+            VatRegisterAmountItem[] own = [.. amounts[e.Id].OrderBy(a => JpkV7Fields.Order(a.Field)).Select(a => new VatRegisterAmountItem(a.Field, a.Amount))];
             return new VatEntryTableItem(e.Id, e.DocumentId, e.Register, e.VatRegisterId, x.RegisterName, e.Period,
                 positions.TryGetValue(e.Id, out var p) ? p.Lp : null, e.LineNumber, x.KindSymbol, x.DocumentNumber, e.IssueDate, e.SaleDate, e.ReceivedDate,
                 x.CounterpartyName, x.CounterpartyTaxId, e.EventKind, e.ExportToJpk, e.ExclusionReason, e.ManualChangedAtUtc is not null, e.Notes,
                 Convert.ToBase64String(e.RowVersion), own,
-                [.. markers.Where(m => m.EntryId == e.Id).Select(m => m.Code).Order(StringComparer.Ordinal)], TaxOf(side, own))
+                [.. markers[e.Id].Select(m => m.Code).Order(StringComparer.Ordinal)], TaxOf(side, own))
             {
                 KsefNumber = x.KsefNumber,
                 KsefAssignedAt = x.KsefAssignedAt,

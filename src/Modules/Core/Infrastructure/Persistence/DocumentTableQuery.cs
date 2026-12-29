@@ -70,12 +70,17 @@ public static partial class DocumentTableQuery
         var (advanceRates, lineRates) = (Rates(DocumentRateKinds.Advance), Rates(DocumentRateKinds.Line));
         return from d in db.Documents.AsNoTracking()
                join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
-               let party = k.Direction == "Internal" ? null : (from p in db.DocumentParties
-                                                               join r in db.DocumentPartyRoles on p.PartyRoleId equals r.Id
-                                                               where p.DocumentId == d.Id && r.Code == (k.Direction == "Purchase" ? "Seller" : "Buyer")
-                                                               orderby p.Id
-                                                               select (int?)p.ContractorId).FirstOrDefault()
                let day = d.IssueDate ?? today
+               // ADR-109: kontrahent i jego nazwa jako OUTER APPLY (Take(1).DefaultIfEmpty) — kolumna, po której SQL Server szuka w indeksie. Zagnieżdżone
+               // podzapytanie liczyło się od nowa przy każdej kolumnie, a kartotekę kontrahentów przeglądało w całości dla każdego dokumentu.
+               from party in (from p in db.DocumentParties
+                              join r in db.DocumentPartyRoles on p.PartyRoleId equals r.Id
+                              where p.DocumentId == d.Id && k.Direction != "Internal" && r.Code == (k.Direction == "Purchase" ? "Seller" : "Buyer")
+                              orderby p.Id
+                              select (int?)p.ContractorId).Take(1).DefaultIfEmpty()
+               from partyName in db.ContractorNames.Where(n => n.ContractorId == party)
+                   .OrderBy(n => n.ValidFrom <= day ? 0 : 1).ThenByDescending(n => n.ValidFrom <= day ? n.ValidFrom : always).ThenBy(n => n.ValidFrom)
+                   .Select(n => n.Name).Take(1).DefaultIfEmpty()
                let contractor = db.Contractors.AsNoTracking().FirstOrDefault(c => c.Id == party)
                let address = db.ContractorAddresses.AsNoTracking()
                    .Where(a => a.ContractorId == party && a.AddressTypeId == 1)
@@ -86,18 +91,22 @@ public static partial class DocumentTableQuery
                    .FirstOrDefault()
                let line = db.DocumentLines.AsNoTracking().Where(l => l.DocumentId == d.Id && !l.IsBeforeCorrection)
                    .OrderBy(l => l.LineNumber == null ? 1 : 0).ThenBy(l => l.LineNumber).ThenBy(l => l.Id).FirstOrDefault()
-               let vatFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.VatCategoryId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Min(s => (int?)s.VatCategoryId)
-               let vatLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.VatCategoryId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Max(s => (int?)s.VatCategoryId)
-               let bookFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.AccountingCategoryId)
-               let bookLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.AccountingCategoryId)
-               let rateFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.VatRateId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Min(s => s.VatRateId)
-               let rateLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.VatRateId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Max(s => s.VatRateId)
                // §11.19: bez podsumowania VAT — kwoty jedynej pozycji (DocumentListAmounts.Current).
                let only = db.DocumentLines.Where(l => l.DocumentId == d.Id).Count() == 1
                // Strona ewidencji pokazywana na liście — jak VatEntryService.MainSide.
                let side = k.Direction == "Purchase" || k.Direction == "Internal" && !db.VatRegisterEntries.Any(o => o.DocumentId == d.Id && o.Register == "Sale") ? "Purchase" : "Sale"
-               let registerFirst = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Min(e => (int?)e.VatRegisterId)
-               let registerLast = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Max(e => (int?)e.VatRegisterId)
+               // Pierwsza i ostatnia kategoria, stawka i rejestr (różne — „różne”) jako jeden wiersz OUTER APPLY: sortowanie po takiej kolumnie używa ich kilka razy.
+               from span in db.DocumentKinds.Where(x => x.Id == d.DocumentKindId).Select(x => new
+               {
+                   VatFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.VatCategoryId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Min(s => (int?)s.VatCategoryId),
+                   VatLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.VatCategoryId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Max(s => (int?)s.VatCategoryId),
+                   BookFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.AccountingCategoryId),
+                   BookLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.AccountingCategoryId),
+                   RateFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.VatRateId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Min(s => s.VatRateId),
+                   RateLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.VatRateId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Max(s => s.VatRateId),
+                   RegisterFirst = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Min(e => (int?)e.VatRegisterId),
+                   RegisterLast = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Max(e => (int?)e.VatRegisterId)
+               }).Take(1).DefaultIfEmpty()
                let method = db.DocumentPayments.Where(p => p.DocumentId == d.Id && p.PaymentMethodCode != null)
                    .OrderBy(p => p.PaymentKind == DocumentPaymentKind.Due ? 0 : p.PaymentKind == DocumentPaymentKind.Method ? 1 : 2).ThenBy(p => p.Id).Select(p => p.PaymentMethodCode).FirstOrDefault()
                let foreign = d.CurrencyCode != null && d.CurrencyCode != "PLN"
@@ -120,7 +129,7 @@ public static partial class DocumentTableQuery
                    Symbol = k.Symbol,
                    Direction = k.Direction,
                    CounterpartyId = party,
-                   CounterpartyName = party == null ? null : CompanyDbContext.ContractorNameOn(party.Value, d.IssueDate),
+                   CounterpartyName = partyName,
                    KindName = k.Name,
                    DirectionName = k.Direction == "Sale" ? "Sprzedaż" : k.Direction == "Purchase" ? "Zakup" : "Wewnętrzny",
                    // Dokument bez podsumowania VAT i bez kwot jedynej pozycji — puste, nie 0.
@@ -148,11 +157,11 @@ public static partial class DocumentTableQuery
                    FirstLineUnitPriceGross = line.UnitPriceGross,
                    FirstLineNetAmount = line.NetAmount,
                    FirstLineVatRate = db.VatRates.Where(v => v.Id == line.VatRateId).Select(v => v.Code).FirstOrDefault(),
-                   VatRate = rateFirst != rateLast ? Various : db.VatRates.Where(v => v.Id == rateFirst).Select(v => v.Code).FirstOrDefault(),
-                   VatCategory = vatFirst != vatLast ? Various : db.VatCategories.Where(c => c.Id == vatFirst).Select(c => c.Name ?? EF.Functions.Collate(c.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
-                   VatRegister = registerFirst != registerLast ? Various : db.VatRegisters.Where(r => r.Id == registerFirst).Select(r => r.Name ?? EF.Functions.Collate(r.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
+                   VatRate = span.RateFirst != span.RateLast ? Various : db.VatRates.Where(v => v.Id == span.RateFirst).Select(v => v.Code).FirstOrDefault(),
+                   VatCategory = span.VatFirst != span.VatLast ? Various : db.VatCategories.Where(c => c.Id == span.VatFirst).Select(c => c.Name ?? EF.Functions.Collate(c.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
+                   VatRegister = span.RegisterFirst != span.RegisterLast ? Various : db.VatRegisters.Where(r => r.Id == span.RegisterFirst).Select(r => r.Name ?? EF.Functions.Collate(r.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
                    VatPeriod = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Min(e => (int?)e.Period),
-                   AccountingCategory = bookFirst != bookLast ? Various : db.AccountingCategories.Where(c => c.Id == bookFirst).Select(c => c.Name ?? EF.Functions.Collate(c.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
+                   AccountingCategory = span.BookFirst != span.BookLast ? Various : db.AccountingCategories.Where(c => c.Id == span.BookFirst).Select(c => c.Name ?? EF.Functions.Collate(c.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
                    PaymentMethodCode = method,
                    PaymentMethodName = db.PaymentMethods.Where(m => m.Code == method).Select(m => m.Name).FirstOrDefault(),
                    PaymentDueDate = db.DocumentPayments.Where(p => p.DocumentId == d.Id && p.PaymentKind == DocumentPaymentKind.Due)
