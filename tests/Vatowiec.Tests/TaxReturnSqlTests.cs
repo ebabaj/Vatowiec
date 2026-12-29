@@ -157,7 +157,9 @@ public sealed class TaxReturnSqlTests
         }
         finally
         {
-            await DeclarationSqlTests.DropFileStore(CompanyDatabaseNames.FileStore(provision.DatabaseName, 2027), provision.CompanyId);
+            // Pliki trafiają do bazy roku wytworzenia i roku, którego dotyczą.
+            foreach (var year in new[] { 2026, 2027 })
+                await DeclarationSqlTests.DropFileStore(CompanyDatabaseNames.FileStore(provision.DatabaseName, year), provision.CompanyId);
             await DropOwned(provision);
         }
     }
