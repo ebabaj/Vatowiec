@@ -1,4 +1,5 @@
 using System.Globalization;
+using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
@@ -30,6 +31,23 @@ public sealed partial class MainViewModel
         return ReloadTable(tableId);
     }
 
+    // ADR-079 §18: czym sortuje nagłówek — jeden wybór dla wszystkich tabel, zapamiętany lokalnie dla API/loginu (domyślnie pojedyncze kliknięcie).
+    public bool SortsOnDoubleClick { get; private set; }
+    public Task SetSortOnDoubleClick(bool on)
+    {
+        if (on == SortsOnDoubleClick) return Task.CompletedTask;
+        // Pozostałe okna tego samego logowania mają od razu działać tak samo.
+        foreach (var window in SessionWindows.Append(this)) { window.SortsOnDoubleClick = on; window.Changed(nameof(SortsOnDoubleClick)); }
+        if (signedInLoginTarget is { } target && session != null)
+            try { SaveLoginProfile(ProfileFor(target) with { SortOnDoubleClick = on ? true : null }); }
+            catch (LocalLoginStorageException) { /* Wybór działa do końca sesji okna. */ }
+        return Task.CompletedTask;
+    }
+    private void ApplySortPreference(LoginTarget target)
+    {
+        SortsOnDoubleClick = loginPreferences.Find(target)?.SortOnDoubleClick ?? false;
+        Changed(nameof(SortsOnDoubleClick));
+    }
 
     private void ResetTableSorts()
     {

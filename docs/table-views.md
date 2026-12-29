@@ -17,6 +17,11 @@ Lejek w nagłówku kolumny ustawia filtr. Kolumna z filtrem ma zieloną nazwę i
 tabelą pokazuje, ile filtrów działa, a kliknięcie usuwa wszystkie. Okres, wyszukiwanie i sortowanie zostają bez zmian. To samo robi „Usuń
 wszystkie filtry” pod prawym przyciskiem na nagłówku. Szczegóły: [ADR-079](adr/ADR-079-standard-ekranu-tabel-i-edycji-komorek.md) §17.
 
+## Sortowanie
+
+Kliknięcie nagłówka sortuje rosnąco, drugie malejąco, trzecie wyłącza sortowanie. Z klawiszem Shift dodajesz kolejną kolumnę. Jeśli wolisz, żeby
+sortował dopiero dwuklik, kliknij nagłówek prawym przyciskiem i zaznacz „Sortuj dwuklikiem”. Wybór dotyczy wszystkich tabel i jest zapamiętany.
+
 ## Korzystanie z interfejsu
 
 Network rozpoczyna logowanie ze zwiniętym „Ustawienia połączenia” pod formularzem.

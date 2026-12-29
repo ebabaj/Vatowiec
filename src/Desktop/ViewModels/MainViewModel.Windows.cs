@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
         apiAddress = source.apiAddress; userName = source.userName; companies = source.menuCompanies ?? source.companies;
         interrupted = null; message = "";
         ApplyLoginFlags();
-        if (signedInLoginTarget is { } target) { ApplyTableZoomPreference(target); ApplyAutoFilterPreference(target); ApplyMenuPreference(target); }
+        if (signedInLoginTarget is { } target) { ApplyTableZoomPreference(target); ApplyAutoFilterPreference(target); ApplySortPreference(target); ApplyMenuPreference(target); }
         ChangedAll();
     }
 

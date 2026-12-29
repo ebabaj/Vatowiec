@@ -67,6 +67,7 @@ public sealed class DesktopStartupSmokeTests
                             DocumentWindowChecks.EveryTableClearsFilters(window);
                             await DocumentWindowChecks.FiltersAreClearedFromToolbar();
                             await DocumentWindowChecks.FiltersButtonFollowsVisibleTable();
+                            await DocumentWindowChecks.HeaderSortsWithChosenClick();
                             await LastRowAboveHorizontalScrollBar();
                             await OversizedWindowFitsScreen(window);
                             await DocumentWindowChecks.SwitchedCompanyKeepsMenu();

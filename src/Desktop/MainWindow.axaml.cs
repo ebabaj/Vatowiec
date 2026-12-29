@@ -113,6 +113,7 @@ public partial class MainWindow : Window, IProgramWindow
         {
             TableMenuAction.Column when e.ColumnId != null => model.ChangeColumnVisibility(e.TableId, e.ColumnId, e.On),
             TableMenuAction.AutoFilter => model.SetAutoFilter(e.TableId, e.On),
+            TableMenuAction.SortOnDoubleClick => model.SetSortOnDoubleClick(e.On),
             TableMenuAction.ResetMine => model.SaveTableLayoutAs(e.TableId, installation: false, reset: true),
             TableMenuAction.SaveInstallation => model.SaveTableLayoutAs(e.TableId, installation: true, reset: false),
             TableMenuAction.ResetInstallation => model.SaveTableLayoutAs(e.TableId, installation: true, reset: true),

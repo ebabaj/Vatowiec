@@ -11,6 +11,7 @@
         MinWidth="900" MinHeight="500"
         KeyDown="WindowKeyDown"
         desktop:ConfigurableTable.AutoFilterOff="{Binding AutoFilterOffTables}"
+        desktop:ConfigurableTable.SortOnDoubleClick="{Binding SortsOnDoubleClick}"
         desktop:ConfigurableTable.CanSetInstallationLayout="{Binding IsInstallationAdministrator}"
         WindowStartupLocation="CenterScreen">
   <Window.Resources><converters:FinanceCurrencyLabelConverter x:Key="FinanceCurrencyLabel"/></Window.Resources>

@@ -29,7 +29,7 @@ public sealed class ColumnFilterEventArgs(TableColumn column, Control anchor) : 
 
 // ADR-079 §9: polecenia z menu nagłówka tabeli (ptaszki kolumn, autofiltr, układ domyślny) — zdarzenie bąbelkowe,
 // obsługuje je raz okno (MainWindow) dla wszystkich tabel.
-public enum TableMenuAction { Column, AutoFilter, ResetMine, SaveInstallation, ResetInstallation, SaveSheet }
+public enum TableMenuAction { Column, AutoFilter, SortOnDoubleClick, ResetMine, SaveInstallation, ResetInstallation, SaveSheet }
 public sealed class TableMenuEventArgs(RoutedEvent routedEvent, string tableId, TableMenuAction action, string? columnId = null, bool on = false)
     : RoutedEventArgs(routedEvent)
 {
@@ -92,6 +92,11 @@ public sealed class ConfigurableTable : Grid
         AvaloniaProperty.RegisterAttached<ConfigurableTable, Control, string[]?>("AutoFilterOff", inherits: true);
     public static string[]? GetAutoFilterOff(Control control) => control.GetValue(AutoFilterOffProperty);
     public static void SetAutoFilterOff(Control control, string[]? value) => control.SetValue(AutoFilterOffProperty, value);
+    // ADR-079 §18: sortowanie dwuklikiem nagłówka — jeden wybór użytkownika dla wszystkich tabel, ustawiany na oknie.
+    public static readonly AttachedProperty<bool> SortOnDoubleClickProperty =
+        AvaloniaProperty.RegisterAttached<ConfigurableTable, Control, bool>("SortOnDoubleClick", inherits: true);
+    public static bool GetSortOnDoubleClick(Control control) => control.GetValue(SortOnDoubleClickProperty);
+    public static void SetSortOnDoubleClick(Control control, bool value) => control.SetValue(SortOnDoubleClickProperty, value);
     public static readonly AttachedProperty<bool> CanSetInstallationLayoutProperty =
         AvaloniaProperty.RegisterAttached<ConfigurableTable, Control, bool>("CanSetInstallationLayout", inherits: true);
     public static bool GetCanSetInstallationLayout(Control control) => control.GetValue(CanSetInstallationLayoutProperty);
@@ -180,6 +185,7 @@ public sealed class ConfigurableTable : Grid
         cells.LayoutCommitted += (_, edit) => LayoutCommitted?.Invoke(this, edit);
         cells.SortClicked += (column, add) => SortRequested?.Invoke(this, new(column, add));
         cells.Filterable = IsAutoFilterOn;
+        cells.SortsOnDoubleClick = GetSortOnDoubleClick(this);
         cells.FilterClicked += (column, anchor) => FilterRequested?.Invoke(this, new(column, anchor));
         AddHandler(ScrollViewer.ScrollChangedEvent, RowsScrolled);
         header.ContextRequested += (_, e) =>
@@ -339,6 +345,12 @@ public sealed class ConfigurableTable : Grid
         AutomationProperties.SetAutomationId(clear, id + "ClearFilters");
         clear.Click += (_, _) => ClearFilters();
         menu.Items.Add(clear);
+        var doubleClick = GetSortOnDoubleClick(this);
+        var sorting = new MenuItem { Header = "Sortuj dwuklikiem", ToggleType = MenuItemToggleType.CheckBox, IsChecked = doubleClick };
+        AutomationProperties.SetAutomationId(sorting, id + "SortOnDoubleClick");
+        ToolTip.SetTip(sorting, "Dotyczy wszystkich tabel. Z ptaszkiem tabelę sortuje dwuklik nagłówka, bez ptaszka — jedno kliknięcie. Shift dodaje kolejny poziom sortowania");
+        sorting.Click += (_, _) => RaiseEvent(new TableMenuEventArgs(TableMenuEvent, TableId, TableMenuAction.SortOnDoubleClick, on: !doubleClick));
+        menu.Items.Add(sorting);
         menu.Items.Add(new Separator());
         menu.Items.Add(Command("Zapisz do arkusza (XLSX)", id + "SaveSheet", TableMenuAction.SaveSheet,
             "Widoczne kolumny i wszystkie wiersze tabeli z jej filtrami i kolejnością — plik dla LibreOffice, OpenOffice i Excela"));
@@ -590,5 +602,6 @@ public sealed class ConfigurableTable : Grid
         if (change.Property == FiltersProperty) { cells.Filters = Filters; ShowOwnFilters(); }
         if (change.Property == ViewProperty) SyncColumnItems();
         if (change.Property == AutoFilterOffProperty || change.Property == TableIdProperty) cells.Filterable = IsAutoFilterOn;
+        if (change.Property == SortOnDoubleClickProperty) cells.SortsOnDoubleClick = GetSortOnDoubleClick(this);
     }
 }

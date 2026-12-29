@@ -37,7 +37,9 @@ public sealed record LoginProfilePreferences(string ApiAddress, string UserName,
     // ADR-092 §3.1: pinezka menu po lewej (brak wpisu — menu przypięte).
     bool? MenuPinned = null,
     // ADR-092 §11.18: nowy dokument w prostym formularzu (brak wpisu — prosty) albo ze wszystkimi polami.
-    bool? SimpleDocument = null)
+    bool? SimpleDocument = null,
+    // ADR-079 §18: nagłówek tabeli sortuje dwuklikiem (brak wpisu — pojedynczym kliknięciem).
+    bool? SortOnDoubleClick = null)
 {
     [JsonIgnore] public LoginTarget Target => new(ApiAddress, UserName, UserId);
 }

@@ -30,6 +30,8 @@ danych i dostosowuje je do nowej wersji.
   zapisać, odrzucić, czy zostać. Po zamknięciu zaznaczony jest ostatnio oglądany dokument.
 - **Sumy księgi w kolumnach.** Pod księgą przychodów i rozchodów zamiast zdania z kwotami jest małe zestawienie: przychody, zakupy i wydatki z sumami, dla
   wybranego okresu i od początku roku. Kwotę można zaznaczyć i skopiować. Kolumna wolna i koszty B+R są tylko wtedy, gdy mają kwotę.
+- **Sortowanie dwuklikiem.** Jeśli przypadkowe kliknięcia nagłówka zmieniają Ci kolejność, zaznacz „Sortuj dwuklikiem” pod prawym przyciskiem na nagłówku.
+  Wybór dotyczy wszystkich tabel i jest zapamiętany. Bez niego nadal sortuje jedno kliknięcie.
 - **„Zamknij” zawsze widoczne.** Na ekranie, na którym w trakcie pracy przybywało przycisków po prawej, ostatni z nich był ucięty.
 
 ## 0.2.6 — 27 grudnia 2026

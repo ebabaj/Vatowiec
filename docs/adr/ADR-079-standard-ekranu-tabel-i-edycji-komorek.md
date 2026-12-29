@@ -368,3 +368,14 @@ Polecenie właściciela: aktywne filtry mają być widoczne w każdej tabeli i z
   pozostałe pola nad tabelą, sortowanie i firma zostają. Znikają też filtry czekające na ukrytych kolumnach; liczba ich nie obejmuje, bo nie działają.
 - **Kolumna z filtrem** ma pełny zielony lejek i zieloną nazwę.
 - Pilnują tego `DocumentWindowChecks` (także na GitHubie), razem ze sprawdzeniem, że każda tabela okna głównego obsługuje usuwanie filtrów.
+
+## 18. Sortowanie dwuklikiem nagłówka (2026-12-29)
+
+Polecenie właściciela: użytkownik wybiera, czy tabelę sortuje pojedyncze kliknięcie, czy dwuklik nagłówka.
+
+- **Domyślnie** sortuje pojedyncze kliknięcie, jak dotąd. Wybór „Sortuj dwuklikiem” jest pod prawym przyciskiem nagłówka i dotyczy **wszystkich tabel**.
+- **Zapamiętanie:** lokalnie dla adresu API i loginu, jak powiększenie i autofiltr (`LoginProfilePreferences.SortOnDoubleClick`). Pozostałe otwarte okna tego samego
+  logowania przejmują wybór od razu.
+- **Gest** rozpoznaje wyłącznie `TableHeaderGestures`. Okno podaje wybór przez dziedziczoną właściwość `ConfigurableTable.SortOnDoubleClick`, więc nowy ekran niczego nie dodaje.
+- **Bez zmian w obu trybach:** Shift dodaje kolejny poziom sortowania, przeciągnięcie zmienia kolejność albo szerokość kolumny, a lejek otwiera filtr jednym kliknięciem.
+- Pilnują tego `ScreenToolbarTests` i `DocumentWindowChecks.HeaderSortsWithChosenClick` (mysz w oknie, wszystkie tabele okna głównego).

@@ -135,6 +135,23 @@ public sealed class ScreenToolbarTests
     }
 
     [Fact]
+    public async Task SortOnDoubleClick_IsOffByDefault_AndIsRememberedForUser()
+    {
+        var api = new WorkspaceTestApi();
+        var preferences = new MemoryLoginPreferencesStore();
+        using var model = await TableViewTests.Open(api, preferences);
+        Assert.False(model.SortsOnDoubleClick);
+        model.TableZoom = 120;
+        await model.SetSortOnDoubleClick(true);
+        // Po ponownym otwarciu programu wybór zostaje, razem z pozostałymi ustawieniami.
+        using var restarted = await TableViewTests.Open(api, preferences);
+        Assert.Equal((true, 120d), (restarted.SortsOnDoubleClick, restarted.TableZoom));
+        await restarted.SetSortOnDoubleClick(false);
+        using var again = await TableViewTests.Open(api, preferences);
+        Assert.False(again.SortsOnDoubleClick);
+    }
+
+    [Fact]
     public async Task DocumentCount_GoesToStatusBar_MatchingOfAllInPeriod()
     {
         var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"], DocumentCount = new(1, 5) };

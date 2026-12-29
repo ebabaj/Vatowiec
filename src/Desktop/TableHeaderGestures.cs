@@ -22,7 +22,7 @@ internal sealed class TableHeaderGestures
     private readonly Action<string, bool> click;
     private string? column;
     private double startX, originalWidth, currentWidth;
-    private bool resizing, dragging;
+    private bool resizing, dragging, doubleClick;
     private string? before;
     public TableHeaderGestures(TableCells owner, Action<ColumnLayoutEventArgs> preview, Action<ColumnLayoutEventArgs> commit, Action<double?> insertion, Action<string, bool> click)
     {
@@ -53,7 +53,7 @@ internal sealed class TableHeaderGestures
     private void Start(TableColumn c, bool resize, PointerPressedEventArgs e)
     {
         column = c.Id; originalWidth = currentWidth = c.Width ?? TableLayouts.DefaultWidth(c.Id); startX = WindowX(e);
-        resizing = resize; dragging = false; before = null;
+        resizing = resize; dragging = false; before = null; doubleClick = e.ClickCount % 2 == 0;
         e.Pointer.Capture(owner); e.Handled = true;
     }
     private void Moved(object? sender, PointerEventArgs e)
@@ -91,8 +91,8 @@ internal sealed class TableHeaderGestures
         e.Pointer.Capture(null); e.Handled = true;
         if (resize && Math.Abs(currentWidth - originalWidth) >= 0.1) commit(new(id, currentWidth));
         else if (moved) commit(new(id, beforeColumnId: target));
-        // ADR-057: kliknięcie bez przeciągania sortuje; Shift dodaje kolejny poziom sortowania.
-        else if (!resize) click(id, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        // ADR-057: kliknięcie bez przeciągania sortuje; Shift dodaje kolejny poziom sortowania. ADR-079 §18: użytkownik może wybrać dwuklik.
+        else if (!resize && (doubleClick || !owner.SortsOnDoubleClick)) click(id, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
     }
     private void Cancel()
     {

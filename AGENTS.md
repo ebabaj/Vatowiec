@@ -228,6 +228,8 @@ musi wywołać `AdvanceLinks.Waiting`. Daty i kwoty, której nie ma w źródle a
 nowy ekran niczego nie dodaje, a własne pozycje menu wiersza podaje przez `RowMenu`. „Skopiowano” wolno napisać dopiero po udanym zapisie do schowka.
 **Usuwanie filtrów (właściciel 2026-12-29, ADR-079 §17):** przycisk z liczbą filtrów kolumn to wyłącznie `TableFiltersButton`; tabelę ekranu wybiera dla niego `WorkScreen`, a pozostałe tabele pokazują go nad nagłówkiem.
 Usuwa zawsze przez `MainViewModel.ClearFilters` i nie rusza okresu, wyszukiwania ani innych pól paska — nowy ekran niczego nie dodaje.
+**Sortowanie kliknięciem albo dwuklikiem (właściciel 2026-12-29, ADR-079 §18):** rozpoznaje je wyłącznie `TableHeaderGestures`; wybór użytkownika jest jeden dla wszystkich tabel
+(`SetSortOnDoubleClick`, menu nagłówka), domyślnie pojedyncze kliknięcie. Nowy ekran niczego nie dodaje.
 **Poprzedni i następny dokument (właściciel 2026-12-29, ADR-092 §11.28):** po dokumentach w formularzu przechodzi wyłącznie `DocumentNavigation`, w kolejności listy, którą ekran podaje jako
 `DocumentListSource` w `OpenId`. Nowy ekran otwierający dokument z listy ma podać swoją. Zapis nie zmienia tej kolejności, a niezapisanych zmian program nigdy nie porzuca bez pytania.
 **Sumy pod księgą (właściciel 2026-12-29, ADR-082 §11):** pokazuje je wyłącznie `AmountSummary` z `KpirViewModel.TotalsOf`, wprost z `KpirTotals` serwera — klient sum nie liczy. Nowa kwota w `KpirTotals`

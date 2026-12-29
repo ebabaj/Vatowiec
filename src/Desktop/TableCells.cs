@@ -29,6 +29,8 @@ public sealed class TableCells : StackPanel
     // Lejki autofiltru w nagłówku (ADR-079 §9: można je wyłączyć z menu nagłówka).
     public bool Filterable { get => filterable; set { if (filterable == value) return; filterable = value; if (!editing) Rebuild(); } }
     public event Action<TableColumn, Control>? FilterClicked;
+    // ADR-079 §18: nagłówek sortuje dwuklikiem zamiast pojedynczym kliknięciem (wybór użytkownika, podaje go tabela).
+    public bool SortsOnDoubleClick { get; set; }
     // ADR-057 krok 4: edycja w komórce. Kolumny edytowalne i stany komórek podaje model;
     // zatwierdzenie komórki zgłasza zdarzenie CellCommitted (bąbelkowe) z wierszem, kolumną i tekstem.
     public static readonly StyledProperty<string[]?> EditableColumnsProperty = AvaloniaProperty.Register<TableCells, string[]?>(nameof(EditableColumns));

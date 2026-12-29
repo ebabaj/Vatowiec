@@ -172,6 +172,78 @@ internal static class DocumentWindowChecks
         Assert.Contains("Przycisk „Następny dokument”", model.Trail.Text);
     });
 
+    // ADR-079 §18: nagłówek sortuje pojedynczym kliknięciem albo dwuklikiem; Shift, przeciąganie, szerokość i autofiltr działają w obu trybach.
+    internal static Task HeaderSortsWithChosenClick() => InWindow(async (window, model, api) =>
+    {
+        var table = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.Name == "DocumentTable");
+        // Odstęp dłuższy niż czas dwukliku: następne kliknięcie jest znowu pierwsze.
+        static Task Pause() => Settle(550);
+        Point At(string column, double x = 20)
+        {
+            var left = 0d;
+            foreach (var c in table.HeaderCells.Columns!) { if (c.Id == column) break; left += c.Width ?? TableLayouts.DefaultWidth(c.Id); }
+            return table.HeaderCells.TranslatePoint(new Point(left + x, table.HeaderCells.Bounds.Height / 2), window)!.Value;
+        }
+        double Width(string column) => model.DocumentColumns.Single(c => c.Id == column).Width ?? TableLayouts.DefaultWidth(column);
+        async Task Click(string column, int count = 1, RawInputModifiers modifiers = RawInputModifiers.None)
+        {
+            await Pause();
+            for (var i = 0; i < count; i++) { window.MouseDown(At(column), MouseButton.Left, modifiers); window.MouseUp(At(column), MouseButton.Left, modifiers); await Settle(30); }
+            await Settle();
+        }
+        async Task Drag(Point from, Point to)
+        {
+            await Pause();
+            window.MouseDown(from, MouseButton.Left); window.MouseMove(new Point((from.X + to.X) / 2, from.Y), RawInputModifiers.LeftMouseButton);
+            window.MouseMove(to, RawInputModifiers.LeftMouseButton); window.MouseUp(to, MouseButton.Left); await Settle(150);
+        }
+        async Task Choose()
+        {
+            table.OpenHeaderMenu(); await Settle();
+            var item = table.OpenedHeaderMenu!.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "Sortuj dwuklikiem"));
+            Assert.Equal(model.SortsOnDoubleClick, item.IsChecked);
+            item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); table.OpenedHeaderMenu.Close(); await Settle();
+        }
+        (string, bool)[] Sort() => [.. model.DocumentSort.Select(x => (x.Column, x.Descending))];
+        var shown = table.HeaderCells.Columns!.Select(x => x.Id).ToArray();
+        var (first, second) = ("Number", "IssueDate");
+        Assert.Contains(first, shown); Assert.Contains(second, shown);
+
+        foreach (var twice in new[] { false, true })
+        {
+            Assert.Equal(twice, model.SortsOnDoubleClick);
+            // Każda tabela okna, także na ekranach jeszcze nieotwartych.
+            Assert.All(window.GetLogicalDescendants().OfType<ConfigurableTable>(), x => Assert.Equal((x.TableId, twice), (x.TableId, x.HeaderCells.SortsOnDoubleClick)));
+            var clicks = twice ? 2 : 1;
+            if (twice) { await Click(first); await Click(second, 1, RawInputModifiers.Shift); Assert.Empty(Sort()); }
+            await Click(first, clicks); Assert.Equal([(first, false)], Sort());
+            await Click(second, clicks, RawInputModifiers.Shift); Assert.Equal([(first, false), (second, false)], Sort());
+            await Click(second, clicks, RawInputModifiers.Shift); Assert.Equal([(first, false), (second, true)], Sort());
+
+            // Szerokość i kolejność kolumn — pojedynczym przeciągnięciem, bez zmiany sortowania.
+            var width = Width(first);
+            await Drag(At(first, width), At(first, width + 40)); Assert.Equal(width + 40, Width(first), 1.0);
+            var order = model.DocumentColumns.Select(x => x.Id).ToArray();
+            var (left, right) = Array.IndexOf(order, first) < Array.IndexOf(order, second) ? (first, second) : (second, first);
+            await Drag(At(right), At(left, 4));
+            var moved = model.DocumentColumns.Select(x => x.Id).ToArray();
+            Assert.True(Array.IndexOf(moved, right) < Array.IndexOf(moved, left), string.Join(", ", moved));
+            Assert.Equal([(first, false), (second, true)], Sort());
+
+            // Lejek otwiera filtr jednym kliknięciem i nie sortuje.
+            var funnel = table.HeaderCells.GetVisualDescendants().OfType<Button>().Single(x => AutomationProperties.GetAutomationId(x) == "Filter" + first);
+            await Pause(); var opened = window.OpenedFilter;
+            await ClickOn(window, funnel); Assert.NotSame(opened, window.OpenedFilter); window.OpenedFilter!.Flyout.Hide(); await Settle();
+            Assert.Equal([(first, false), (second, true)], Sort());
+
+            // Trzeci stan: bez sortowania.
+            await Click(first, clicks); await Click(first, clicks); await Click(first, clicks);
+            while (model.DocumentSort.Length > 0) await model.ChangeSort("Documents", model.DocumentSort[0].Column, false);
+            await Choose();
+        }
+        Assert.False(model.SortsOnDoubleClick);
+    });
+
     // ADR-082 §11: zestawienie sum KPiR pokazuje kwoty serwera pod właściwym nagłówkiem, w każdej szerokości okna w całości i bez zabierania miejsca tabeli.
     internal static Task KpirSumsMatchServer() => InWindow(async (window, model, api) =>
     {
