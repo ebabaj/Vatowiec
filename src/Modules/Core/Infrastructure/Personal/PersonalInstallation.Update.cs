@@ -13,7 +13,7 @@ namespace Vatowiec.Core.Infrastructure.Personal;
 // Przerwana aktualizacja wznawia się przy następnym uruchomieniu od pierwszej brakującej migracji.
 public sealed partial class PersonalInstallation
 {
-    public string BackupRoot => Path.Combine(Root, "Backups");
+    public string BackupRoot => Path.Combine(Root, PersonalLocalPaths.BackupFolderName);
     internal const string UpdateBackupFolder = "_aktualizacja";
 
     public async Task Update(Func<PersonalSetupStatus, Task> progress)

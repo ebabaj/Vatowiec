@@ -9,8 +9,19 @@ firmy. Hasła nie da się odczytać - zapisz je w bezpiecznym miejscu.
 
 TWOJE DANE
 %LOCALAPPDATA%\Vatowiec\Personal - bazy firm, klucze i kopie zapasowe
-(podkatalog Backups). Skopiuj kopie co jakiś czas na inny dysk.
-Nie zmieniaj i nie przenoś plików w tym katalogu.
+(podkatalog Backups). Nie zmieniaj i nie przenoś plików w tym katalogu.
+
+KOPIA ZAPASOWA
+FIRMA -> Kopie zapasowe -> Utwórz lokalną kopię zapasową. Kopia zostaje na tym
+komputerze, program nigdzie jej nie wysyła. Co jakiś czas skopiuj ją na inny
+dysk: "Otwórz folder kopii" i wszystkie pliki o tym samym początku nazwy
+(NAZWA.bak, NAZWA.manifest.json i NAZWA_Pliki_ROK.bak).
+
+ODTWORZENIE DANYCH
+FIRMA -> Kopie zapasowe -> Odtwórz dane z kopii. Na nowym komputerze załóż
+najpierw firmę o tymczasowej nazwie, a pliki kopii wgraj do folderu, który
+otwiera "Otwórz folder na przeniesione kopie". Dokładna instrukcja:
+https://github.com/ebabaj/Vatowiec/blob/main/docs/personal-windows-installation.md
 
 NOWSZA WERSJA
 Uruchom nowy instalator bez odinstalowywania. Program sam zrobi kopię danych

@@ -37,7 +37,7 @@ public sealed partial class MainViewModel
 
     private MainViewModel Another()
     {
-        var next = new MainViewModel(customConnect, clock, preferencesStore, credentialStore, configuredApiAddress, trustStore) { Windows = Windows, KsefNoticeStore = KsefNoticeStore };
+        var next = new MainViewModel(customConnect, clock, preferencesStore, credentialStore, configuredApiAddress, trustStore) { Windows = Windows, KsefNoticeStore = KsefNoticeStore, LocalBackups = LocalBackups };
         next.Join(this);
         return next;
     }

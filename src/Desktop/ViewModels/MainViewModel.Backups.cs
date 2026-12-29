@@ -1,3 +1,5 @@
+using Vatowiec.Desktop.Services;
+
 namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-044 krok 2 / ADR-045: FIRMA → Kopie zapasowe. Stan kopii i przypomnienie — CompanyBackupsViewModel
@@ -5,6 +7,9 @@ namespace Vatowiec.Desktop.ViewModels;
 public sealed partial class MainViewModel
 {
     private CompanyBackupsViewModel? companyBackups;
+
+    // ADR-091 §10: katalog kopii tylko w instalacji na jednym komputerze; w sieci kopie są na serwerze (null).
+    public LocalBackups? LocalBackups { get; init; }
 
     public CompanyBackupsViewModel? CompanyBackups => companyBackups;
     public bool IsCompanyBackupsScreen => IsWorkspace && screen == ActiveScreen.CompanyBackups;
@@ -30,7 +35,7 @@ public sealed partial class MainViewModel
     // Przy otwarciu firmy (zaraz po odczycie profilu); przypomnienie sprawdza OpenCompanyCore po wczytaniu widoków tabel.
     private void CreateCompanyBackups(Guid companyId) =>
         companyBackups = new CompanyBackupsViewModel(api!, companyId, Host, () => profile?.CompanyId,
-            () => IsCompanyBackupsScreen, () => IsWorkspace, () => IsBrowsingWorkspace || IsDashboard);
+            () => IsCompanyBackupsScreen, () => IsWorkspace, () => IsBrowsingWorkspace || IsDashboard, LocalBackups, () => IsInstallationAdministrator);
 
     private void ClearBackupState() { ResetCompanyBackups(); companyBackups = null; }
 }

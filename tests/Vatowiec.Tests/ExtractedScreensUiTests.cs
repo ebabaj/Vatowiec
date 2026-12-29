@@ -45,6 +45,55 @@ public sealed partial class DesktopTests
         });
     }
 
+    // ADR-091 §10: ekran kopii na jednym komputerze i w sieci oraz przejście do odtwarzania w przewiniętym ekranie „Firmy”.
+    [RealSecurityUiFact]
+    public Task Backups_OnOneComputer_ShowLocalTexts_AndLeadToRestore_InRealWindow() => BackupsScreen(local: true);
+    [RealSecurityUiFact]
+    public Task Backups_InNetwork_ShowServerTexts_AndLeadToRestore_InRealWindow() => BackupsScreen(local: false);
+
+    private static Task BackupsScreen(bool local)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vatowiec-kopie-" + Guid.NewGuid().ToString("N"));
+        var api = new FakeApi
+        {
+            InstallationAdmin = true,
+            BackupData = Status(A, reminderDue: true, canManage: true),
+            RestoreSourceData = [new("Backup", 7, A, "Firma fikcyjna", null, new(2026, 12, 28, 20, 15, 0, TimeSpan.Zero), 6_000_000, "Regular", true)]
+        };
+        var tag = local ? "komputer" : "siec";
+        return InRealWindow(api, "installation-admin", async (window, model) =>
+        {
+            try
+            {
+                window.Width = 1366; window.Height = 768;
+                model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.OpenCompanyBackups();
+                var create = await Shown<Button>(window, "RequestCompanyBackup");
+                Assert.Equal(local ? "Utwórz lokalną kopię zapasową" : "Utwórz kopię na serwerze", create.Content);
+                Assert.Equal(local, Find<Border>(window, "LocalBackupInfo").IsEffectivelyVisible);
+                Assert.Equal(local, Find<Button>(window, "OpenBackupFolder").IsEffectivelyVisible);
+                var mode = Find<ComboBox>(window, "BackupMode");
+                mode.SelectedIndex = 1;
+                Assert.Equal(1, model.CompanyBackups!.BackupModeIndex); Assert.Equal(1, mode.SelectedIndex); // odświeżenie nie kasuje wyboru
+                await Until(() => Find<ComboBox>(window, "BackupHour").IsEffectivelyVisible);
+                Snapshot(window, "kopie-" + tag);
+                if (local)
+                {
+                    var opened = new List<string>(); DeclarationsViewModel.LauncherForTests.Value = opened.Add;
+                    Click(window, "OpenBackupFolder");
+                    Assert.Equal(root, Assert.Single(opened));
+                }
+                Click(window, "OpenRestore");
+                var section = await Shown<StackPanel>(window, "RestoreSection");
+                await Until(() => section.TranslatePoint(new Point(0, 0), window) is { } place && place.Y >= 0 && place.Y + section.Bounds.Height <= window.Bounds.Height);
+                Assert.Equal(local, Find<Button>(window, "OpenImportFolder").IsEffectivelyVisible);
+                Snapshot(window, "odtwarzanie-" + tag);
+                Click(window, "CloseCompanyOperations");
+                await Until(() => model.IsCompanyBackupsScreen);
+            }
+            finally { DeclarationsViewModel.LauncherForTests.Value = null; if (Directory.Exists(root)) Directory.Delete(root, true); }
+        }, local ? new(root) : null);
+    }
+
     // §12 krok 7: Ustawienia instalacji — wybór usługi, edytor środowiska, stan i klucz GUS.
     [RealSecurityUiFact]
     public Task InstallationSettings_BindToInstallationSettingsModel_InRealWindow()
@@ -594,7 +643,7 @@ public sealed partial class DesktopTests
         public Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) => IncomeTax.DeleteIncomeTaxItem(companyId, path, id, rowVersion);
     }
 
-    private static async Task InRealWindow(IVatowiecApiClient api, string user, Func<Window, MainViewModel, Task> body)
+    private static async Task InRealWindow(IVatowiecApiClient api, string user, Func<Window, MainViewModel, Task> body, LocalBackups? backups = null)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -605,7 +654,7 @@ public sealed partial class DesktopTests
                 AppBuilder.Configure<SecurityTestApp>().UsePlatformDetect().AfterSetup(_ => Dispatcher.UIThread.Post(async () =>
                 {
                     var lifetime = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
-                    using var model = new MainViewModel(_ => api) { UserName = user };
+                    using var model = new MainViewModel(_ => api) { UserName = user, LocalBackups = backups };
                     var window = new MainWindow(model); lifetime.MainWindow = window;
                     try
                     {

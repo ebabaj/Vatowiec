@@ -1,7 +1,8 @@
 # Odtwarzanie firmy z kopii (ADR-044 krok 3)
 
 Decyzje: [ADR-044](adr/ADR-044-provisioning-i-backup-firmy.md) (decyzje właściciela do kroku 3),
-[ADR-045](adr/ADR-045-nazwy-baz-i-usuwanie-firmy.md). Dotyczy VATowiec Network.
+[ADR-045](adr/ADR-045-nazwy-baz-i-usuwanie-firmy.md). Opisuje instalację
+sieciową; na jednym komputerze — [instrukcja odtwarzania](personal-windows-installation.md#odtwarzanie-danych-z-kopii).
 
 ## Dla administratora instalacji
 

@@ -77,7 +77,7 @@ public partial class PersonalSetupWindow : Window
         var store = new PersonalLoginPreferencesStore(new FileLoginPreferencesStore(Path.Combine(backend.Root, "login-preferences.json")), installationId);
         var model = new MainViewModel(connect: backend.Connect, preferencesStore: store,
             credentialStore: new WindowsLoginCredentialStore(), apiAddressOverride: status.ApiAddress)
-        { Windows = windows };
+        { Windows = windows, LocalBackups = new(Path.Combine(backend.Root, PersonalLocalPaths.BackupFolderName)) };
         // ADR-093: zamknięcie jednego z kilku okien nie kończy programu; część serwerową zatrzymuje dopiero ostatnie.
         MainWindow Create(MainViewModel content)
         {

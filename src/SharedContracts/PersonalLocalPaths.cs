@@ -3,6 +3,8 @@ namespace Vatowiec.SharedContracts;
 public static class PersonalLocalPaths
 {
     public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vatowiec", "Personal");
+    // Katalog kopii w katalogu danych programu — ten sam dla usługi, która je tworzy, i okna, które go otwiera.
+    public const string BackupFolderName = "Backups";
     // Katalogi prób (testy, sprawdzanie instalatora) — nigdy dane użytkownika.
     public static bool IsFixture(string root) => Path.GetFileName(root).StartsWith("Personal.WizardTest.", StringComparison.Ordinal);
     public static string ValidateRoot(string root)

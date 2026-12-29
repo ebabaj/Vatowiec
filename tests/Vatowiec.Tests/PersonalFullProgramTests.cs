@@ -82,6 +82,60 @@ public sealed class PersonalFullProgramTests
         }
     });
 
+    // Procedura z docs/personal-windows-installation.md: komplet plików kopii wgrany do „_import” programu na innym komputerze
+    // (tu: druga, osobna instalacja z tymczasową firmą) przywraca firmę razem z jej plikami, a tymczasową firmę da się usunąć.
+    [PersonalLocalDbFact]
+    public Task BackupMovedToAnotherComputerIsRestoredThere() => Isolated(oldRoot => Isolated(async newRoot =>
+    {
+        Guid moved; ContractorResponse contractor;
+        using (var backend = new PersonalBackend(oldRoot))
+        {
+            Assert.True((await backend.Send(PersonalSetupTests.Input("a"))).Success);
+            var ready = await backend.Send(new() { Operation = "serve" }); Assert.True(ready.Success, ready.Message);
+            using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
+            moved = Assert.Single(await api.Companies()).CompanyId;
+            contractor = await api.SaveContractor(moved, new ContractorWriteRequest(0, "PRZENIESIONY", "Kontrahent z kopii", "PL", true, OperationId: Guid.NewGuid()), true);
+            var target = new PersonalDatabaseTarget(backend.Connection!.InstallationId);
+            await using (var company = Company(target, moved, PersonalSetupTests.FixtureDatabase))
+            await using (var system = System(target))
+            {
+                var storage = new Core.Infrastructure.Persistence.Files.CompanyFileStorage(company, system, moved, TimeProvider.System);
+                var actor = new Core.Infrastructure.Persistence.Files.FileActor(Guid.NewGuid(), (await system.InstallationIdentities.SingleAsync()).Id, "Test");
+                await Assert.ThrowsAsync<Core.Infrastructure.Persistence.Files.FileStorePendingException>(() => storage.Put(2026, [1, 2, 3], "a.xml", "application/xml", actor, default));
+                await Done(api, (await api.CompanyOperations(0)).First(x => x.Kind == "FileStore"));
+                await storage.Put(2026, [1, 2, 3], "a.xml", "application/xml", actor, default);
+            }
+            await Done(api, await api.RequestCompanyBackup(moved, new(Guid.NewGuid())));
+            await api.Logout(); Assert.True(await backend.ShutdownAsync());
+        }
+        // To, co ekran opisuje jako kompletną kopię: .bak, .manifest.json i _Pliki_RRRR.bak o wspólnym początku nazwy.
+        var folder = new LocalBackups(Path.Combine(oldRoot, PersonalLocalPaths.BackupFolderName)).FolderOf(moved);
+        var files = Directory.GetFiles(folder).Select(x => Path.GetFileName(x)!).Order(StringComparer.Ordinal).ToArray();
+        var manifest = Assert.Single(files, x => x.EndsWith(".manifest.json", StringComparison.Ordinal));
+        var name = manifest[..^".manifest.json".Length];
+        Assert.Equal(new[] { name + ".bak", manifest, name + "_Pliki_2026.bak" }.Order(StringComparer.Ordinal), files);
+
+        using (var backend = new PersonalBackend(newRoot))
+        {
+            Assert.True((await backend.Send(PersonalSetupTests.Input("a", "Tymczasowa"))).Success);
+            var import = new LocalBackups(Path.Combine(newRoot, PersonalLocalPaths.BackupFolderName)).ImportFolder();
+            foreach (var file in files) File.Copy(Path.Combine(folder, file), Path.Combine(import, file));
+            var ready = await backend.Send(new() { Operation = "serve" }); Assert.True(ready.Success, ready.Message);
+            using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
+            var temporary = Assert.Single(await api.Companies()).CompanyId;
+            RestoreSourceResponse? source = null;
+            await Until(async () => (source = (await api.RestoreSources()).SingleOrDefault(x => x.Source == "Import")) != null, "lista kopii");
+            Assert.Equal((moved, false), (source!.CompanyId, source.CompanyExists));
+            await Done(api, await api.RestoreCompany(new(Guid.NewGuid(), "Import", null, null, source.FileName, false)));
+            Assert.Equal(contractor.Name, (await api.Contractor(moved, contractor.Id)).Name);
+            Assert.Single(Directory.GetFiles(Path.Combine(newRoot, "SqlData"), "*_Pliki_2026*.mdf"));
+            await api.DeleteCompany(new(Guid.NewGuid(), temporary, true, false));
+            await Until(async () => (await api.DeletedCompanies()).Any(x => x.CompanyId == temporary), "usunięcie firmy tymczasowej");
+            Assert.Equal(moved, Assert.Single(await api.Companies()).CompanyId);
+            await api.Logout();
+        }
+    }));
+
     // Instalacja założona opublikowanym wydaniem 0.1.1-preview (jego prawdziwy serwer) otwiera się w bieżącym programie z danymi.
     [PersonalLocalDbFact]
     public Task DataOfThePublishedPreviewAreBackedUpAndUpdated() => Isolated(async root =>

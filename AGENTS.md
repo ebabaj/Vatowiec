@@ -234,6 +234,8 @@ Usuwa zawsze przez `MainViewModel.ClearFilters` i nie rusza okresu, wyszukiwania
 `DocumentListSource` w `OpenId`. Nowy ekran otwierający dokument z listy ma podać swoją. Zapis nie zmienia tej kolejności, a niezapisanych zmian program nigdy nie porzuca bez pytania.
 **Sumy pod księgą (właściciel 2026-12-29, ADR-082 §11):** pokazuje je wyłącznie `AmountSummary` z `KpirViewModel.TotalsOf`, wprost z `KpirTotals` serwera — klient sum nie liczy. Nowa kwota w `KpirTotals`
 musi mieć tam kolumnę. Kolejny ekran z sumami liczbowymi ma użyć tej samej kontrolki.
+**Kopie na jednym komputerze (właściciel 2026-12-29, ADR-091 §10):** teksty o kopiach zależą wyłącznie od `MainViewModel.LocalBackups`: na jednym komputerze nigdy „na serwerze” (użytkownicy rozumieli
+to jako wysłanie danych do chmury), w sieci bez zmian. Nowy komunikat o kopiach albo operacjach firm musi mieć oba brzmienia (`CompanyOperationRow.Local`). Zmianę plików kopii opisz też na ekranie i w instrukcji.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

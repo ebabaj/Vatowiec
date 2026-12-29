@@ -300,6 +300,10 @@ public partial class MainWindow : Window, IProgramWindow
     private void CloseCompanyOperationsClick(object? sender, RoutedEventArgs e) => Run(() => model.CloseCompanyOperations());
     private void SaveBackupPolicyClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.SaveBackupPolicy() ?? Task.CompletedTask);
     private void RequestCompanyDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.RequestCompanyDelete();
+    private void OpenRestoreClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenRestore());
+    private void OpenBackupFolderClick(object? sender, RoutedEventArgs e) => model.CompanyBackups?.OpenFolder();
+    private void OpenImportFolderClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.OpenImportFolder();
+    private void RefreshRestoreSourcesClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.RefreshRestoreSources() ?? Task.CompletedTask);
     private void RequestRestoreClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.RequestRestore();
     private void ConfirmRestoreClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.ConfirmRestore() ?? Task.CompletedTask);
     private void CancelRestoreConfirmationClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.CancelRestoreConfirmation();

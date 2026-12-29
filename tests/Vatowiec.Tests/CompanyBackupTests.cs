@@ -151,6 +151,120 @@ public sealed partial class DesktopTests
         Assert.False(model.CompanyOperationsScreen!.CanSaveBackupPolicy);
     }
 
+    // ADR-091 §10: na jednym komputerze ekran mówi o tym komputerze, w sieci — o serwerze.
+    [Fact]
+    public async Task Backups_OnOneComputer_SpeakAboutThisComputer_AndInNetworkAboutServer()
+    {
+        var operation = new CompanyOperationResponse(Guid.NewGuid(), "Backup", A, "Firma", "Requested", "Failed", 1, "backup_root_missing",
+            "operator", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, "v1");
+        foreach (var local in new[] { true, false })
+        {
+            var api = new FakeApi { InstallationAdmin = true, BackupData = Status(A, reminderDue: true, canManage: true) with { LatestOperation = operation } };
+            using var model = new MainViewModel(_ => api) { UserName = "operator", LocalBackups = local ? new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))) : null };
+            await model.Login("fixture-password"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.OpenCompanyBackups();
+            var backups = model.CompanyBackups!;
+            string[] texts = [backups.CreateText, backups.ReminderCreateText, backups.ListTitle, backups.RetentionText, backups.BackupHourText, backups.LatestBackupOperationText, .. backups.BackupModeNames];
+            await model.CompanyBackups!.RequestCompanyBackup();
+            await model.OpenRestore();
+            var companies = model.CompanyOperationsScreen!;
+            companies.CompanyToDelete = companies.InstallationCompanies[0];
+            string[] administration = [companies.RetryHint, companies.PolicyText, companies.DeleteHint, companies.ArchiveText, companies.DeleteConfirmText, companies.RestoreHint];
+            Assert.Equal(local, backups.IsLocal); Assert.Equal(local, companies.IsLocal);
+            if (local)
+            {
+                Assert.Equal("Utwórz lokalną kopię zapasową", backups.CreateText); Assert.Equal(backups.CreateText, backups.ReminderCreateText);
+                Assert.All(texts.Concat(administration), x => { Assert.DoesNotContain("serwer", x, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("Operations", x); });
+                Assert.Contains("pozostaje na Twoim komputerze", backups.LocalInfo);
+                Assert.All(new[] { "NAZWA.bak", "NAZWA.manifest.json", "NAZWA_Pliki_ROK.bak" }, x => Assert.Contains(x, backups.LocalFiles));
+            }
+            else
+            {
+                Assert.Equal("Utwórz kopię na serwerze", backups.CreateText); Assert.Equal("Utwórz kopię teraz", backups.ReminderCreateText);
+                Assert.Equal("Kopie na serwerze", backups.ListTitle); Assert.Contains("na serwerze", backups.BackupModeNames[1]);
+                Assert.Contains("czas serwera", backups.BackupHourText); Assert.Contains("Operations:BackupRoot", backups.LatestBackupOperationText);
+                Assert.All(new[] { companies.PolicyText, companies.DeleteHint, companies.ArchiveText, companies.DeleteConfirmText, companies.RestoreHint }, x => Assert.Contains("na serwerze", x));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("backup_root_missing")]
+    [InlineData("backup_storage_failed")]
+    [InlineData("backup_file_missing")]
+    [InlineData("backup_checksum_mismatch")]
+    [InlineData("restore_manifest_invalid")]
+    [InlineData("previous_database_name_taken")]
+    [InlineData("database_name_taken")]
+    [InlineData("database_not_owned")]
+    [InlineData("working_database_missing")]
+    [InlineData("archive_file_missing")]
+    [InlineData("archive_file_store_missing")]
+    [InlineData("file_store_backup_missing")]
+    [InlineData("server_profile_missing")]
+    [InlineData("sql_1205")]
+    [InlineData("nieznany_kod")]
+    public void OperationErrorOnOneComputer_DoesNotSendUserToServerOrServiceConfiguration(string code)
+    {
+        var row = new CompanyOperationRow(new(Guid.NewGuid(), "Restore", A, "Firma", "Requested", "Failed", 1, code, "operator", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, "v1"), Local: true);
+        Assert.NotEmpty(row.Error);
+        Assert.DoesNotContain("serwer", row.Error, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("SQL", row.Error); Assert.DoesNotContain("Operations", row.Error);
+        Assert.Equal("", new CompanyOperationRow(row.Value with { LastErrorCode = null }, Local: true).Error);
+    }
+
+    [Fact]
+    public async Task Backups_OpenFolder_ShowsFolderOfThisCompany_AndImportFolderIsCreated()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vatowiec-kopie-" + Guid.NewGuid().ToString("N"));
+        var opened = new List<string>(); DeclarationsViewModel.LauncherForTests.Value = opened.Add;
+        try
+        {
+            void Copy(string folder, string manifest) { Directory.CreateDirectory(Path.Combine(root, folder)); File.WriteAllText(Path.Combine(root, folder, folder + ".manifest.json"), manifest); }
+            var api = new FakeApi { InstallationAdmin = true, BackupData = Status(A, reminderDue: false, canManage: true) };
+            using var model = new MainViewModel(_ => api) { UserName = "operator", LocalBackups = new(root) };
+            await model.Login("fixture-password"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.OpenCompanyBackups();
+
+            Copy("Vatowiec_Inna", $$"""{"companyId":"{{B}}"}"""); Copy("Vatowiec_Uszkodzona", "{ nie json"); Copy("_archive", $$"""{"companyId":"{{A}}"}""");
+            model.CompanyBackups!.OpenFolder(); // ta firma nie ma jeszcze kopii — folder wspólny
+            Copy("Vatowiec_Firma", $$"""{"companyId":"{{A}}"}""");
+            model.CompanyBackups!.OpenFolder();
+            await model.OpenRestore();
+            model.CompanyOperationsScreen!.OpenImportFolder();
+            Assert.Equal([root, Path.Combine(root, "Vatowiec_Firma"), Path.Combine(root, "_import")], opened);
+            Assert.True(Directory.Exists(opened[2]));
+            Assert.Equal(BackupImportScanner.ImportFolder, LocalBackups.ImportFolderName);
+        }
+        finally { DeclarationsViewModel.LauncherForTests.Value = null; if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task Backups_LeadToRestoreSection_AndBackToBackups_OnlyForInstallationAdministrator()
+    {
+        var api = new FakeApi { InstallationAdmin = true, BackupData = Status(A, reminderDue: false, canManage: true) };
+        using var model = new MainViewModel(_ => api) { UserName = "admin" };
+        var places = new List<string>(); model.SettingsPlaceRequested += places.Add;
+        await model.Login("fixture-password"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.OpenCompanyBackups();
+        Assert.True(model.CompanyBackups!.CanRestore);
+        await model.OpenRestore();
+        Assert.True(model.IsCompanyOperationsScreen); Assert.Equal("RestoreSection", Assert.Single(places));
+        // Kopia wgrana w międzyczasie do folderu trafia na listę bez ponownego otwierania ekranu.
+        Assert.False(model.CompanyOperationsScreen!.HasRestoreSources);
+        api.RestoreSourceData = [new("Import", null, B, "Przeniesiona", "_import/a.bak", DateTimeOffset.UtcNow, 5_000_000, "Import", false)];
+        await model.CompanyOperationsScreen!.RefreshRestoreSources();
+        Assert.True(model.CompanyOperationsScreen!.HasRestoreSources);
+        await model.CloseCompanyOperations();
+        Assert.True(model.IsCompanyBackupsScreen);
+        // Ten sam ekran otwarty z Ustawień instalacji wraca do nich.
+        await model.OpenGusSettings(); await model.OpenCompanyOperations(); await model.CloseCompanyOperations();
+        Assert.True(model.IsGusSettings);
+
+        var userApi = new FakeApi { BackupData = Status(A, reminderDue: false, canManage: false) };
+        using var user = new MainViewModel(_ => userApi) { UserName = "operator" };
+        await user.Login("fixture-password"); user.SelectedCompany = user.Companies[0]; await user.OpenCompany(); await user.OpenCompanyBackups();
+        Assert.True(user.CompanyBackups!.NeedsAdministratorToRestore);
+        await user.OpenRestore();
+        Assert.True(user.IsCompanyBackupsScreen);
+    }
+
     private static CompanyBackupStatusResponse Status(Guid company, bool reminderDue, bool canManage, bool canRequest = true) =>
         new(company, null, [], new("Every30Days", "Reminder", 22, null, true), canRequest, canManage, reminderDue, null, 7);
 

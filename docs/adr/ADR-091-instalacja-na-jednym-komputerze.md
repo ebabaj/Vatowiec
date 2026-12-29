@@ -206,3 +206,24 @@ w miejscach, w których szuka ich kod).
 
 **Sprawdzenie przed aktualizacją (2026-12-24):** `PersonalInstallation.Update` sprawdza historię migracji wszystkich baz, zanim
 zrobi kopię i pierwszą zmianę. Baza firmy z nowszej wersji zatrzymuje aktualizację bez zmian w bazie programu.
+
+## 10. Kopie zapasowe na jednym komputerze (2026-12-29)
+
+**Polecenie właściciela (2026-12-29):** w instalacji na jednym komputerze nie używać określenia „Utwórz kopię na serwerze”, bo użytkownicy rozumieją je jako
+wysłanie danych do chmury albo na serwer autora programu; w sieci zostają określenia „na serwerze”. Mechanizm tworzenia, sprawdzania i odtwarzania bez zmian.
+
+**Decyzja.**
+
+1. O trybie rozstrzyga `MainViewModel.LocalBackups` (katalog kopii): podaje go tylko okno instalacji na jednym komputerze, w sieci jest pusty. Od niego zależą
+   teksty ekranów „Kopie zapasowe” i „Firmy”, komunikaty operacji (`CompanyOperationRow.Local`) i przyciski folderów.
+2. Ekran kopii mówi, że kopia zostaje na komputerze i nie jest nigdzie wysyłana, oraz wymienia pliki kompletu: `NAZWA.bak`, `NAZWA.manifest.json`,
+   `NAZWA_Pliki_ROK.bak`.
+3. „Otwórz folder kopii” otwiera katalog tej firmy, rozpoznany po `companyId` w opisie kopii (użytkownik nie zna nazwy bazy); bez kopii — wspólny katalog.
+   Okno tylko otwiera katalog. Pliki tworzy, sprawdza i usuwa wyłącznie usługa Operations.
+4. „Odtwórz dane z kopii…” (administrator instalacji, w obu trybach) prowadzi do istniejącej sekcji „Odtwarzanie z kopii”, a „Wróć” z powrotem do kopii firmy.
+   Przy niej są „Odśwież listę kopii” i — na jednym komputerze — „Otwórz folder na przeniesione kopie” (`_import`, ADR-044 krok 3).
+5. Kopia przed aktualizacją programu (`_aktualizacja`) nie ma opisu i nie da się jej odtworzyć z ekranu; instrukcja o tym mówi.
+
+**Sprawdzenie (2026-12-29).** Teksty obu trybów, folder firmy, przejście do odtwarzania i powrót — testy modelu i prawdziwego okna. Procedura z instrukcji
+„na nowym komputerze” — `PersonalFullProgramTests.BackupMovedToAnotherComputerIsRestoredThere` na dwóch osobnych instalacjach LocalDB: komplet plików
+z jednej wgrany do `_import` drugiej, odtworzona firma z bazą plików, usunięta firma tymczasowa.

@@ -1,7 +1,9 @@
 # Kopie zapasowe firm (ADR-044 krok 2, ADR-045)
 
 Decyzje: [ADR-044](adr/ADR-044-provisioning-i-backup-firmy.md), [ADR-045](adr/ADR-045-nazwy-baz-i-usuwanie-firmy.md).
-Dotyczy VATowiec Network. Odtwarzanie kopii to krok 3 ADR-044 (jeszcze niewdrożony).
+Opisuje instalację sieciową. Mechanizm jest ten sam na jednym komputerze, ale ekran mówi tam o tym komputerze, a nie o serwerze
+([instrukcja](personal-windows-installation.md#kopie-zapasowe), [ADR-091 §10](adr/ADR-091-instalacja-na-jednym-komputerze.md)).
+Odtwarzanie: [company-restore.md](company-restore.md).
 
 ## Dla użytkownika
 
@@ -21,6 +23,7 @@ i harmonogram firmy.
   (dla firmy bez kopii — od jej utworzenia), z przyciskami „Utwórz kopię teraz” i
   „Przypomnij później” (najwcześniej następnego dnia, osobno dla każdego użytkownika).
   Program nie pyta o kopię przy zamykaniu.
+- **Odtwórz dane z kopii…** (administrator instalacji) — przechodzi do Ustawienia instalacji → Firmy → Odtwarzanie z kopii.
 
 **Ustawienia instalacji → Firmy → Kopie zapasowe firm** (administrator instalacji):
 przełącznik zlecania kopii przez użytkowników i liczba zachowywanych kopii każdej firmy

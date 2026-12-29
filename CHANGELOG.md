@@ -32,6 +32,9 @@ danych i dostosowuje je do nowej wersji.
   wybranego okresu i od początku roku. Kwotę można zaznaczyć i skopiować. Kolumna wolna i koszty B+R są tylko wtedy, gdy mają kwotę.
 - **Sortowanie dwuklikiem.** Jeśli przypadkowe kliknięcia nagłówka zmieniają Ci kolejność, zaznacz „Sortuj dwuklikiem” pod prawym przyciskiem na nagłówku.
   Wybór dotyczy wszystkich tabel i jest zapamiętany. Bez niego nadal sortuje jedno kliknięcie.
+- **Kopie zapasowe po ludzku.** Na jednym komputerze przycisk nazywa się „Utwórz lokalną kopię zapasową”, a program mówi wprost, że kopia zostaje na Twoim
+  komputerze i nigdzie jej nie wysyła. „Otwórz folder kopii” pokazuje pliki, a obok jest napisane, które z nich tworzą komplet. „Odtwórz dane z kopii…”
+  prowadzi prosto do odtwarzania. Instrukcja opisuje też krok po kroku przeniesienie danych na nowy komputer.
 - **„Zamknij” zawsze widoczne.** Na ekranie, na którym w trakcie pracy przybywało przycisków po prawej, ostatni z nich był ucięty.
 
 ## 0.2.6 — 27 grudnia 2026

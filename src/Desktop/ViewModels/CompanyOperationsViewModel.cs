@@ -8,7 +8,7 @@ namespace Vatowiec.Desktop.ViewModels;
 // Operations, usuwanie (ADR-045), odtwarzanie z kopii (ADR-044 krok 3) i polityka kopii instalacji. Klient tylko zleca
 // i odczytuje stan przez API. Stabilizacja 3 (§12 krok 4): wydzielony z MainViewModel; nawigacja zostaje w MainViewModel.
 public sealed class CompanyOperationsViewModel(
-    IVatowiecApiClient api, ScreenHost host, Func<bool> isOpen, Func<bool> isInstallationAdministrator) : INotifyPropertyChanged
+    IVatowiecApiClient api, ScreenHost host, Func<bool> isOpen, Func<bool> isInstallationAdministrator, LocalBackups? local = null) : INotifyPropertyChanged
 {
     private const int CompanyOperationsPage = 50;
     private CompanyOperationRow[] companyOperations = [];
@@ -21,6 +21,24 @@ public sealed class CompanyOperationsViewModel(
     private Guid provisionOperationKey = Guid.NewGuid();
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    // ADR-091 §10: na jednym komputerze ekran mówi o tym komputerze, a nie o serwerze.
+    public bool IsLocal => local != null;
+    public string RetryHint => IsLocal
+        ? "Operację, która wymaga sprawdzenia, ponów dopiero po wyjaśnieniu przyczyny. Program nigdy nie usuwa ani nie przejmuje bazy o niepotwierdzonym pochodzeniu."
+        : "Ponowienie operacji wymagającej sprawdzenia ma sens dopiero po wyjaśnieniu stanu serwera SQL. Program nigdy nie usuwa ani nie przejmuje bazy o niepotwierdzonym pochodzeniu.";
+    public string PolicyText => IsLocal ? "Użytkownicy firm mogą tworzyć kopie zapasowe (administrator zawsze może)"
+        : "Użytkownicy firm mogą zlecać kopie na serwerze (administrator instalacji może zawsze)";
+    public string DeleteHint => "Usunięcie czyści bazę firmy, jej kopie, prawa użytkowników, historię operacji i audyt. Zostaje tylko wpis w rejestrze usuniętych firm " +
+        $"(nazwa, NIP, REGON, data, wykonawca) oraz — jeśli wybrano — kopia archiwalna {ArchivePlace}.";
+    public string ArchiveText => $"Przed usunięciem utwórz kopię archiwalną {ArchivePlace} (zalecane)";
+    private string ArchivePlace => IsLocal ? "na tym komputerze" : "na serwerze";
+    public string RestoreHint => IsLocal
+        ? "Na liście są kopie firm i archiwa usuniętych firm z tego komputera. Kopię z innego dysku albo komputera wgraj najpierw do folderu na przeniesione kopie: " +
+          "wszystkie pliki o tym samym początku nazwy (NAZWA.bak, NAZWA.manifest.json i NAZWA_Pliki_ROK.bak). Pojawi się na liście w ciągu kilku minut — kliknij „Odśwież listę kopii”. " +
+          "Program najpierw odtwarza kopię obok i sprawdza ją, a dopiero potem przełącza dane firmy."
+        : "Kopie firm, archiwa usuniętych firm oraz pliki z manifestem VATowca umieszczone w podkatalogu _import katalogu kopii na serwerze. " +
+          "Kopia jest najpierw odtwarzana do bazy roboczej i sprawdzana; dopiero potem następuje przełączenie.";
 
     public CompanyOperationRow[] CompanyOperations => companyOperations;
     public ServerProfileResponse[] ServerProfiles => serverProfiles;
@@ -72,7 +90,7 @@ public sealed class CompanyOperationsViewModel(
         if (!isOpen()) return;
         var rows = await api.CompanyOperations(offset);
         var selected = selectedCompanyOperation?.Value.Id;
-        companyOperations = rows.Take(CompanyOperationsPage).Select(x => new CompanyOperationRow(x)).ToArray();
+        companyOperations = rows.Take(CompanyOperationsPage).Select(x => new CompanyOperationRow(x, IsLocal)).ToArray();
         CompanyOperationsHasNext = rows.Length > CompanyOperationsPage;
         companyOperationsOffset = offset;
         selectedCompanyOperation = companyOperations.FirstOrDefault(x => x.Value.Id == selected);
@@ -132,7 +150,7 @@ public sealed class CompanyOperationsViewModel(
     public bool IsDeleteConfirmVisible => isOpen() && deleteConfirmStep == 1;
     public bool IsDeleteWithoutArchiveWarningVisible => isOpen() && deleteConfirmStep == 2;
     public string DeleteConfirmText => companyToDelete is null ? "" : $"Czy na pewno chcesz usunąć firmę „{companyToDelete.Name}”?" +
-        (deleteWithArchive ? " Przed usunięciem powstanie kopia archiwalna na serwerze." : "");
+        (deleteWithArchive ? $" Przed usunięciem powstanie kopia archiwalna {ArchivePlace}." : "");
     public string DeleteWithoutArchiveText => companyToDelete is null ? "" :
         $"Nie wybrano kopii archiwalnej. Usunięcie firmy „{companyToDelete.Name}” razem z bazą {companyToDelete.DatabaseName}, " +
         "jej kopiami, prawami użytkowników i historią jest nieodwracalne. Obowiązek przechowywania dokumentacji podatkowej spoczywa na podatniku.";
@@ -206,6 +224,20 @@ public sealed class CompanyOperationsViewModel(
         selectedRestoreSource = restoreSources.FirstOrDefault(x => x.Key == selected);
     }
 
+    // Kopia wgrana do folderu przeniesionych kopii trafia na listę po odczycie przez usługę — bez ponownego otwierania ekranu.
+    public Task RefreshRestoreSources() => host.Run(async () =>
+    {
+        await ReadRestoreSources();
+        if (selectedRestoreSource == null) restoreConfirmVisible = false;
+    });
+
+    public void OpenImportFolder()
+    {
+        if (local == null) return;
+        try { DeclarationsViewModel.Launch(local.ImportFolder()); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { host.Report($"Nie udało się otworzyć folderu: {Path.Combine(local.Root, LocalBackups.ImportFolderName)}."); }
+    }
+
     public void RequestRestore() { if (CanRequestRestore) { restoreConfirmVisible = true; host.ChangedAll(); } }
     public void CancelRestoreConfirmation() { restoreConfirmVisible = false; host.ChangedAll(); }
 
@@ -255,7 +287,8 @@ public sealed class CompanyOperationsViewModel(
     internal void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 }
 
-public sealed record CompanyOperationRow(CompanyOperationResponse Value)
+// Local — instalacja na jednym komputerze: bez odsyłania do serwera SQL i konfiguracji usługi (ADR-091 §10).
+public sealed record CompanyOperationRow(CompanyOperationResponse Value, bool Local = false)
 {
     public string Name => Value.Kind switch { "Backup" => "Kopia: ", "Delete" => "Usunięcie: ", "Restore" => "Odtworzenie: ", "FileStore" => "Baza plików: ", _ => "" } + Value.CompanyName;
     public bool CanRetry => Value.Status is "Failed" or "NeedsReconciliation";
@@ -281,6 +314,7 @@ public sealed record CompanyOperationRow(CompanyOperationResponse Value)
     };
     public string Status => Value.Status switch
     {
+        "Pending" when Local => Value.Attempt > 0 ? "Oczekuje na ponowienie" : "Oczekuje na wykonanie",
         "Pending" => Value.Attempt > 0 ? "Oczekuje na ponowienie przez usługę" : "Oczekuje na usługę VATowiec Operations",
         "Running" => "W toku",
         "Failed" => "Błąd — wymaga ponowienia",
@@ -289,7 +323,26 @@ public sealed record CompanyOperationRow(CompanyOperationResponse Value)
         "Cancelled" => "Anulowane",
         _ => Value.Status
     };
-    public string Error => Value.LastErrorCode switch
+    public string Error => (Local ? LocalError : null) ?? ServerError;
+    private const string AskFirst = "Zanim ponowisz, wybierz POMOC → Zgłoś błąd.";
+    private string? LocalError => Value.LastErrorCode switch
+    {
+        "database_not_owned" => "Na tym komputerze jest już baza o tej nazwie, która nie należy do tej operacji. Program jej nie przejmie ani nie usunie.",
+        "backup_root_missing" => "Program nie ma ustawionego folderu kopii. Uruchom go ponownie.",
+        "backup_storage_failed" => "Nie udało się zapisać, odczytać lub usunąć pliku kopii. Sprawdź wolne miejsce na dysku.",
+        "database_missing" => "Baza utworzona wcześniej przez tę operację zniknęła. " + AskFirst,
+        "company_identity_mismatch" => "Baza zawiera dane innej firmy. " + AskFirst,
+        "schema_history_unknown" => "Baza ma nieznaną historię zmian budowy. " + AskFirst,
+        "previous_database_name_taken" => "Nazwa dla dotychczasowej bazy jest zajęta. " + AskFirst,
+        "database_name_taken" => "Docelowa nazwa bazy jest zajęta. " + AskFirst,
+        "working_database_not_owned" or "working_database_missing" or "restore_switch_incomplete" => "Stan baz odtworzenia nie zgadza się z planem. " + AskFirst,
+        "archive_file_missing" => "Plik kopii archiwalnej zniknął. Usuwanie firmy wstrzymano. " + AskFirst,
+        "archive_file_store_missing" => "W archiwum brakuje bazy plików jednego z lat (JPK, UPO i inne pliki firmy). Usuwanie wstrzymano, a bazy firmy zostały na tym komputerze. " + AskFirst,
+        "server_profile_missing" or "server_profile_invalid" or "server_profile_mismatch" or "server_profile_policy" => "Program nie ma połączenia z bazą danych tej operacji. Uruchom go ponownie.",
+        { } code when code.StartsWith("sql_", StringComparison.Ordinal) => $"Błąd bazy danych nr {code[4..]}. Uruchom ponownie program i spróbuj jeszcze raz.",
+        _ => null
+    };
+    private string ServerError => Value.LastErrorCode switch
     {
         null => "",
         "database_not_owned" => "Na serwerze istnieje baza o tej nazwie, która nie należy do tej operacji. Program jej nie przejmie ani nie usunie.",

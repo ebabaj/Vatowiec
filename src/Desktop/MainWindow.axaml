@@ -176,7 +176,7 @@
           <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
             <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}"/>
             <WrapPanel>
-              <Button Content="Utwórz kopię teraz" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}"/>
+              <Button Content="{Binding ReminderCreateText}" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}"/>
               <Button Content="Przypomnij później" Click="SnoozeBackupReminderClick"/>
             </WrapPanel>
           </StackPanel>
@@ -191,7 +191,7 @@
               <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
                 <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}"/>
                 <WrapPanel>
-                  <Button Content="Utwórz kopię teraz" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}" AutomationProperties.AutomationId="BackupFromReminder"/>
+                  <Button Content="{Binding ReminderCreateText}" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}" AutomationProperties.AutomationId="BackupFromReminder"/>
                   <Button Content="Przypomnij później" Click="SnoozeBackupReminderClick" AutomationProperties.AutomationId="SnoozeBackupReminder"/>
                 </WrapPanel>
               </StackPanel>
@@ -445,23 +445,23 @@
             <Button Content="Poprzednie" Click="CompanyOperationsPreviousClick" IsEnabled="{Binding CompanyOperationsHasPrevious}"/>
             <Button Content="Następne" Click="CompanyOperationsNextClick" IsEnabled="{Binding CompanyOperationsHasNext}"/>
           </WrapPanel>
-          <TextBlock Text="Ponowienie operacji wymagającej sprawdzenia ma sens dopiero po wyjaśnieniu stanu serwera SQL. Program nigdy nie usuwa ani nie przejmuje bazy o niepotwierdzonym pochodzeniu." TextWrapping="Wrap" Opacity="0.7"/>
+          <TextBlock Text="{Binding RetryHint}" TextWrapping="Wrap" Opacity="0.7"/>
           <StackPanel Spacing="8" IsVisible="{Binding HasBackupPolicy}">
             <TextBlock Text="Kopie zapasowe firm" FontSize="20"/>
             <CheckBox IsChecked="{Binding PolicyUsersMayRequest, Mode=TwoWay}" AutomationProperties.AutomationId="PolicyUsersMayRequest">
-              <TextBlock Text="Użytkownicy firm mogą zlecać kopie na serwerze (administrator instalacji może zawsze)" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding PolicyText}" TextWrapping="Wrap"/>
             </CheckBox>
             <TextBlock Text="Liczba zachowywanych kopii każdej firmy (1–365); starsze są usuwane automatycznie"/>
             <TextBox Text="{Binding PolicyRetained, Mode=TwoWay}" MaxLength="3" Width="80" HorizontalAlignment="Left" AutomationProperties.AutomationId="PolicyRetained"/>
             <WrapPanel><Button Content="Zapisz ustawienia kopii" Click="SaveBackupPolicyClick" IsEnabled="{Binding CanSaveBackupPolicy}" AutomationProperties.AutomationId="SaveBackupPolicy"/></WrapPanel>
           </StackPanel>
           <TextBlock Text="Usuwanie firmy" FontSize="20"/>
-          <TextBlock Text="Usunięcie czyści bazę firmy, jej kopie, prawa użytkowników, historię operacji i audyt. Zostaje tylko wpis w rejestrze usuniętych firm (nazwa, NIP, REGON, data, wykonawca) oraz — jeśli wybrano — kopia archiwalna na serwerze." TextWrapping="Wrap" Opacity="0.7"/>
+          <TextBlock Text="{Binding DeleteHint}" TextWrapping="Wrap" Opacity="0.7"/>
           <ComboBox ItemsSource="{Binding InstallationCompanies}" SelectedItem="{Binding CompanyToDelete, Mode=TwoWay}" HorizontalAlignment="Stretch" PlaceholderText="Wybierz firmę" AutomationProperties.AutomationId="CompanyToDelete">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:InstallationCompanyResponse"><TextBlock><Run Text="{Binding Name}"/><Run Text=" — "/><Run Text="{Binding DatabaseName}"/></TextBlock></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
           <CheckBox IsChecked="{Binding DeleteWithArchive, Mode=TwoWay}" AutomationProperties.AutomationId="DeleteWithArchive">
-            <TextBlock Text="Przed usunięciem utwórz kopię archiwalną na serwerze (zalecane)" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ArchiveText}" TextWrapping="Wrap"/>
           </CheckBox>
           <WrapPanel><Button Content="Usuń firmę…" Click="RequestCompanyDeleteClick" IsEnabled="{Binding CanRequestCompanyDelete}" AutomationProperties.AutomationId="RequestCompanyDelete"/></WrapPanel>
           <StackPanel IsVisible="{Binding IsDeleteConfirmVisible}" Spacing="8">
@@ -472,16 +472,22 @@
             <TextBlock Text="{Binding DeleteWithoutArchiveText}" TextWrapping="Wrap" Foreground="{DynamicResource AppErrorTextBrush}" FontWeight="SemiBold"/>
             <WrapPanel><Button Content="Usuń bez kopii archiwalnej" Click="ConfirmCompanyDeleteClick" AutomationProperties.AutomationId="ConfirmCompanyDeleteWithoutArchive"/><Button Content="Anuluj" Click="CancelCompanyDeleteConfirmationClick"/></WrapPanel>
           </StackPanel>
+          <StackPanel Spacing="12" AutomationProperties.AutomationId="RestoreSection">
           <TextBlock Text="Odtwarzanie z kopii" FontSize="20"/>
-          <TextBlock Text="Kopie firm, archiwa usuniętych firm oraz pliki z manifestem VATowca umieszczone w podkatalogu _import katalogu kopii na serwerze. Kopia jest najpierw odtwarzana do bazy roboczej i sprawdzana; dopiero potem następuje przełączenie." TextWrapping="Wrap" Opacity="0.7"/>
+          <TextBlock Text="{Binding RestoreHint}" TextWrapping="Wrap" Opacity="0.7"/>
           <TextBlock Text="Brak kopii do odtworzenia." IsVisible="{Binding !HasRestoreSources}"/>
           <ComboBox ItemsSource="{Binding RestoreSources}" SelectedItem="{Binding SelectedRestoreSource, Mode=TwoWay}" IsVisible="{Binding HasRestoreSources}" HorizontalAlignment="Stretch" PlaceholderText="Wybierz kopię" AutomationProperties.AutomationId="RestoreSource">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:RestoreSourceRow"><TextBlock Text="{Binding Text}" TextWrapping="Wrap"/></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
-          <WrapPanel><Button Content="Odtwórz…" Click="RequestRestoreClick" IsEnabled="{Binding CanRequestRestore}" AutomationProperties.AutomationId="RequestRestore"/></WrapPanel>
+          <WrapPanel>
+            <Button Content="Odtwórz…" Click="RequestRestoreClick" IsEnabled="{Binding CanRequestRestore}" AutomationProperties.AutomationId="RequestRestore"/>
+            <Button Content="Odśwież listę kopii" Click="RefreshRestoreSourcesClick" AutomationProperties.AutomationId="RefreshRestoreSources"/>
+            <Button Content="Otwórz folder na przeniesione kopie" Click="OpenImportFolderClick" IsVisible="{Binding IsLocal}" AutomationProperties.AutomationId="OpenImportFolder"/>
+          </WrapPanel>
           <StackPanel IsVisible="{Binding IsRestoreConfirmVisible}" Spacing="8">
             <TextBlock Text="{Binding RestoreConfirmText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
             <WrapPanel><Button Content="Tak, odtwórz" Click="ConfirmRestoreClick" AutomationProperties.AutomationId="ConfirmRestore"/><Button Content="Anuluj" Click="CancelRestoreConfirmationClick"/></WrapPanel>
+          </StackPanel>
           </StackPanel>
           <StackPanel IsVisible="{Binding HasDeletedCompanies}" Spacing="4">
             <TextBlock Text="Usunięte firmy" FontSize="16"/>
@@ -550,23 +556,33 @@
           <TextBlock Text="{Binding LastBackupText}" FontSize="16" TextWrapping="Wrap" AutomationProperties.AutomationId="LastBackup"/>
           <TextBlock Text="{Binding LatestBackupOperationText}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap" IsVisible="{Binding LatestBackupOperationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
           <WrapPanel>
-            <Button Content="Utwórz kopię na serwerze" Click="RequestCompanyBackupClick" IsEnabled="{Binding CanRequestBackup}" AutomationProperties.AutomationId="RequestCompanyBackup"/>
+            <Button Content="{Binding CreateText}" Click="RequestCompanyBackupClick" IsEnabled="{Binding CanRequestBackup}" AutomationProperties.AutomationId="RequestCompanyBackup"/>
+            <Button Content="Otwórz folder kopii" Click="OpenBackupFolderClick" IsVisible="{Binding IsLocal}" ToolTip.Tip="Otwiera w Eksploratorze Windows folder z kopiami tej firmy" AutomationProperties.AutomationId="OpenBackupFolder"/>
             <Button Content="Odśwież" Click="RefreshCompanyBackupsClick" AutomationProperties.AutomationId="RefreshCompanyBackups"/>
           </WrapPanel>
+          <Border Classes="surfaceCard" Padding="12" IsVisible="{Binding IsLocal}" AutomationProperties.AutomationId="LocalBackupInfo">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding LocalInfo}" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding LocalFiles}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
           <TextBlock Text="{Binding RetentionText}" Opacity="0.7" TextWrapping="Wrap"/>
-          <TextBlock Text="Kopie na serwerze" FontSize="20"/>
+          <TextBlock Text="{Binding ListTitle}" FontSize="20"/>
           <TextBlock Text="Brak kopii tej firmy." IsVisible="{Binding HasNoBackups}"/>
           <ItemsControl ItemsSource="{Binding BackupLines}" AutomationProperties.AutomationId="CompanyBackupsList">
             <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate>
           </ItemsControl>
+          <TextBlock Text="Odtwarzanie danych" FontSize="20"/>
+          <WrapPanel IsVisible="{Binding CanRestore}"><Button Content="Odtwórz dane z kopii…" Click="OpenRestoreClick" ToolTip.Tip="Przechodzi do wyboru kopii; przed zmianą danych program zapyta o potwierdzenie" AutomationProperties.AutomationId="OpenRestore"/></WrapPanel>
+          <TextBlock Text="Dane z kopii może odtworzyć administrator instalacji." IsVisible="{Binding NeedsAdministratorToRestore}" TextWrapping="Wrap"/>
           <TextBlock Text="Harmonogram kopii tej firmy" FontSize="20"/>
           <TextBlock Text="{Binding BackupScheduleText}" Opacity="0.7" TextWrapping="Wrap"/>
           <StackPanel Spacing="6" IsEnabled="{Binding CanEditBackupSchedule}">
             <TextBlock Text="Częstotliwość"/>
             <ComboBox ItemsSource="{x:Static vm:CompanyBackupsViewModel.BackupFrequencyNames}" SelectedIndex="{Binding BackupFrequencyIndex, Mode=TwoWay}" AutomationProperties.AutomationId="BackupFrequency"/>
             <TextBlock Text="Po upływie okresu"/>
-            <ComboBox ItemsSource="{x:Static vm:CompanyBackupsViewModel.BackupModeNames}" SelectedIndex="{Binding BackupModeIndex, Mode=TwoWay}" AutomationProperties.AutomationId="BackupMode"/>
-            <TextBlock Text="Godzina kopii automatycznej (czas serwera)" IsVisible="{Binding IsBackupHourVisible}"/>
+            <ComboBox ItemsSource="{Binding BackupModeNames}" SelectedIndex="{Binding BackupModeIndex, Mode=TwoWay}" AutomationProperties.AutomationId="BackupMode"/>
+            <TextBlock Text="{Binding BackupHourText}" TextWrapping="Wrap" IsVisible="{Binding IsBackupHourVisible}"/>
             <ComboBox ItemsSource="{x:Static vm:CompanyBackupsViewModel.BackupHours}" SelectedIndex="{Binding BackupHourIndex, Mode=TwoWay}" IsVisible="{Binding IsBackupHourVisible}" AutomationProperties.AutomationId="BackupHour"/>
           </StackPanel>
           <TextBlock Text="Zmiana harmonogramu wymaga prawa „Harmonogram kopii firmy” albo roli administratora instalacji. Program nie pyta o kopię przy zamykaniu; przypomina najwyżej raz po upływie okresu." Opacity="0.7" TextWrapping="Wrap"/>
