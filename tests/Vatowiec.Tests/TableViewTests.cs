@@ -570,11 +570,13 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     public VatPendingDocument[] VatPendingRows = [];
     public Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) => Task.FromResult(VatPendingRows);
     public KpirEntryItem[] KpirRows = [];
+    public (KpirTotals Month, KpirTotals Year)? KpirSums;
     // ADR-092 §11.17: wpisy dokumentu dla odsyłacza z listy (domyślnie — jak starsze API).
     public bool HasLedgerState;
     public Task<KpirDocumentEntries> KpirState(Guid companyId, int documentId) => HasLedgerState
         ? Task.FromResult(new KpirDocumentEntries(documentId, [.. KpirRows.Where(x => x.DocumentId == documentId)])) : throw new NotSupportedException();
-    public Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to) => Task.FromResult(new KpirMonthResponse(from, KpirRows, KpirTotals.Of(KpirRows.Select(x => x.Entry)), KpirTotals.Of(KpirRows.Select(x => x.Entry)), null, null, to));
+    public Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to) => Task.FromResult(new KpirMonthResponse(from, KpirRows,
+        KpirSums?.Month ?? KpirTotals.Of(KpirRows.Select(x => x.Entry)), KpirSums?.Year ?? KpirTotals.Of(KpirRows.Select(x => x.Entry)), null, null, to));
     public RevenueEntryItem[] RevenueRows = [];
     public Task<RevenueMonthResponse> RevenueMonth(Guid companyId, int from, int to) => Task.FromResult(new RevenueMonthResponse(from, RevenueRows, [], [], null, null, to, null));
     public DocumentMonthCount[] PendingMonths = [];

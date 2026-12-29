@@ -114,11 +114,12 @@ public sealed class KpirInventoryTests
         var model = new KpirViewModel(api, Company, true, action => action(), messages.Add, today: new DateOnly(2026, 12, 14));
         await model.Load();
         // Księga: suma okresu z linią spisów roku (spis na początek roku 2026 = spis z 31.12.2025).
-        Assert.Contains("Spis z natury 2026: na początek roku", model.TotalsText);
-        Assert.Contains("na koniec roku brak", model.TotalsText);
+        Assert.StartsWith("Spis z natury 2026: na początek roku", model.TotalsInventory);
+        Assert.Contains("na koniec roku brak", model.TotalsInventory);
 
         model.View = KpirViewModel.Views.Single(x => x.Code == "Inventories");
         Assert.True(model.ShowInventories);
+        Assert.Equal((null, ""), (model.Totals, model.TotalsInventory));
         Assert.Equal((2026, 2026), api.Years[^1]);
         Assert.Single(model.InventoryRows);
         Assert.Equal("na koniec roku podatkowego", model.InventoryRows[0].Cell("Reason"));

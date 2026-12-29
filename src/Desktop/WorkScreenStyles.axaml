@@ -40,6 +40,15 @@
     <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
+  <!-- ADR-082 §11: zestawienie sum pod tabelą (AmountSummary). -->
+  <Style Selector="desktop|AmountSummary"><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="8,2,0,0"/></Style>
+  <Style Selector="desktop|AmountSummary > :is(TextBlock)"><Setter Property="FontSize" Value="13"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style Selector="desktop|AmountSummary > :is(TextBlock).summaryHead"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/><Setter Property="TextAlignment" Value="Right"/></Style>
+  <Style Selector="desktop|AmountSummary > :is(TextBlock).summaryRow"><Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/></Style>
+  <Style Selector="desktop|AmountSummary > :is(TextBlock).summaryAmount"><Setter Property="TextAlignment" Value="Right"/></Style>
+  <Style Selector="desktop|AmountSummary > :is(TextBlock).total"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="desktop|AmountSummary > :is(TextBlock).summaryAmount.zero"><Setter Property="Foreground" Value="{DynamicResource AppFaintTextBrush}"/></Style>
+  <Style Selector="SelectableTextBlock.summaryNote"><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="8,0,0,0"/><Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/></Style>
   <!-- ADR-092 §3.4: pasek miesięcy — na całą szerokość okna, tuż nad paskiem stanu. -->
   <Style Selector="desktop|MonthTabs"><Setter Property="Background" Value="{DynamicResource AppStripBrush}"/></Style>
   <Style Selector="Border.monthStrip">

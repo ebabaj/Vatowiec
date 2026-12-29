@@ -230,6 +230,8 @@ nowy ekran niczego nie dodaje, a własne pozycje menu wiersza podaje przez `RowM
 Usuwa zawsze przez `MainViewModel.ClearFilters` i nie rusza okresu, wyszukiwania ani innych pól paska — nowy ekran niczego nie dodaje.
 **Poprzedni i następny dokument (właściciel 2026-12-29, ADR-092 §11.28):** po dokumentach w formularzu przechodzi wyłącznie `DocumentNavigation`, w kolejności listy, którą ekran podaje jako
 `DocumentListSource` w `OpenId`. Nowy ekran otwierający dokument z listy ma podać swoją. Zapis nie zmienia tej kolejności, a niezapisanych zmian program nigdy nie porzuca bez pytania.
+**Sumy pod księgą (właściciel 2026-12-29, ADR-082 §11):** pokazuje je wyłącznie `AmountSummary` z `KpirViewModel.TotalsOf`, wprost z `KpirTotals` serwera — klient sum nie liczy. Nowa kwota w `KpirTotals`
+musi mieć tam kolumnę. Kolejny ekran z sumami liczbowymi ma użyć tej samej kontrolki.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

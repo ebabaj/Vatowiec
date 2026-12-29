@@ -72,6 +72,7 @@ public sealed class DesktopStartupSmokeTests
                             await DocumentWindowChecks.SwitchedCompanyKeepsMenu();
                             await DocumentWindowChecks.RememberedVatRegisterIsShown();
                             await DocumentWindowChecks.OperationsFitLowWindow();
+                            await DocumentWindowChecks.KpirSumsMatchServer();
                             await DocumentWindowChecks.AdvancesAreShownForFinalInvoice();
                             await DocumentWindowChecks.DocumentsAreBrowsedInForm();
                             await DocumentWindowChecks.NumberGapIsAskedInWindow_AndKindOpensItsSeries();

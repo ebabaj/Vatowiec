@@ -172,6 +172,57 @@ internal static class DocumentWindowChecks
         Assert.Contains("Przycisk „Następny dokument”", model.Trail.Text);
     });
 
+    // ADR-082 §11: zestawienie sum KPiR pokazuje kwoty serwera pod właściwym nagłówkiem, w każdej szerokości okna w całości i bez zabierania miejsca tabeli.
+    internal static Task KpirSumsMatchServer() => InWindow(async (window, model, api) =>
+    {
+        var (month, year) = (KpirSummaryTests.Month, KpirSummaryTests.Year);
+        api.KpirSums = (month, year);
+        await model.OpenKpir(); await Settle();
+        (string Label, decimal Month, decimal Year)[] expected =
+        [
+            ("Sprzedaż", month.SalesRevenue, year.SalesRevenue), ("Pozostałe", month.OtherRevenue, year.OtherRevenue), ("Razem przychód", month.TotalRevenue, year.TotalRevenue),
+            ("Zakup towarów", month.PurchaseGoods, year.PurchaseGoods), ("Koszty uboczne", month.IncidentalCosts, year.IncidentalCosts), ("Wynagrodzenia", month.Salaries, year.Salaries),
+            ("Pozostałe", month.OtherExpenses, year.OtherExpenses), ("Razem wydatki", month.TotalExpenses, year.TotalExpenses),
+            ("Kolumna wolna", month.FreeAmount, year.FreeAmount), ("Koszty B+R", month.ResearchAmount, year.ResearchAmount)
+        ];
+        var lines = new List<int>();
+        foreach (var width in new[] { 1700, 1200, 900 })
+        {
+            window.Width = width; await Settle();
+            var sums = window.GetVisualDescendants().OfType<AmountSummary>().Single(x => x.IsEffectivelyVisible);
+            lines.Add(sums.LineCount);
+            Rect Place(Control x) => new(x.TranslatePoint(default, sums)!.Value, x.Bounds.Size);
+            var texts = sums.GetVisualChildren().OfType<TextBlock>().ToArray();
+            var heads = texts.Where(x => x.Classes.Contains("summaryHead") && x.Text != "").ToArray();
+            Assert.Equal(expected.Select(x => x.Label), heads.Select(x => x.Text));
+            var names = texts.Where(x => x.Classes.Contains("summaryRow") && x.Bounds.Height > 0).ToArray();
+            Assert.Equal(sums.LineCount * 2, names.Length);
+            foreach (var ((label, monthAmount, yearAmount), title) in expected.Zip(heads))
+            {
+                var head = Place(title);
+                // Pod nagłówkiem: najpierw okres, potem od początku roku.
+                var below = texts.Where(x => x.Classes.Contains("summaryAmount") && Math.Abs(Place(x).Right - head.Right) < 0.6 && Place(x).Y > head.Y).OrderBy(x => Place(x).Y).Take(2).ToArray();
+                Assert.Equal((label, DocumentText.Amount(monthAmount), DocumentText.Amount(yearAmount)), (label, below[0].Text, below[1].Text));
+                Assert.All(below, x => Assert.Equal(label.StartsWith("Razem", StringComparison.Ordinal) ? Avalonia.Media.FontWeight.SemiBold : Avalonia.Media.FontWeight.Normal, x.FontWeight));
+                Assert.All(below.Append(title), x => Assert.Equal(Avalonia.Media.TextAlignment.Right, x.TextAlignment));
+                Assert.All(below.Append(title), x =>
+                {
+                    Assert.True(x.Bounds.Width >= x.DesiredSize.Width - 0.6, $"{width}: {x.Text} ucięte");
+                    Assert.InRange(Place(x).Right, 0, sums.Bounds.Width + 0.6);
+                    Assert.InRange(Place(x).Bottom, 0, sums.Bounds.Height + 0.6);
+                });
+            }
+            Assert.True(sums.TranslatePoint(new Point(sums.Bounds.Width, 0), window)!.Value.X <= window.Bounds.Width - WorkScreenMetrics.OperationColumnWidth, $"{width}: sumy pod kolumną operacji");
+            Assert.InRange(sums.Bounds.Height, 1, sums.LineCount * 62);
+        }
+        Assert.Equal(1, lines[0]);
+        Assert.True(lines[2] is > 1 and <= 4, $"linie zestawienia: {string.Join(", ", lines)}");
+        // Rzadkie kolumny bez kwot znikają, bez śladu w zestawieniu.
+        api.KpirSums = (month with { FreeAmount = 0, ResearchAmount = 0 }, year with { FreeAmount = 0, ResearchAmount = 0 });
+        await model.Kpir!.Load(); await Settle();
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<AmountSummary>().Single(x => x.IsEffectivelyVisible).GetVisualChildren().OfType<TextBlock>(), x => x.Text is "Kolumna wolna" or "Koszty B+R");
+    });
+
     // Ekran z kilkoma widokami: przycisk dotyczy tabeli, którą widać.
     internal static Task FiltersButtonFollowsVisibleTable() => InWindow(async (window, model, api) =>
     {

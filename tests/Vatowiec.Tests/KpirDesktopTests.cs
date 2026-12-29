@@ -22,7 +22,7 @@ public sealed class KpirDesktopTests
         var row = Assert.Single(model.Rows);
         Assert.Equal((1, "11.2026", 1000m, 1000m), (row.Cell("Lp"), row.Cell("Period"), row.Cell("SalesRevenue"), row.Cell("TotalRevenue")));
         Assert.Equal("Wpisy: 1", model.CountText);
-        Assert.Contains("przychód 1", model.TotalsText);
+        Assert.Equal([1000m, 1000m], model.Totals!.Groups[0].Single(x => x.IsTotal).Values);
         Assert.True(model.HasNotice);
 
         await model.WriteCell(row, "OtherExpenses", "123,45");

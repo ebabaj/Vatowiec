@@ -28,6 +28,8 @@ danych i dostosowuje je do nowej wersji.
 - **Poprzedni i następny dokument.** W formularzu dokumentu przechodzisz do sąsiedniego bez wracania na listę. Kolejność jest taka jak na liście, z której
   otwarto dokument: z jej filtrami, sortowaniem i okresem, także z księgi, rejestru VAT i faktur z KSeF. Gdy są niezapisane zmiany, program pyta, czy je
   zapisać, odrzucić, czy zostać. Po zamknięciu zaznaczony jest ostatnio oglądany dokument.
+- **Sumy księgi w kolumnach.** Pod księgą przychodów i rozchodów zamiast zdania z kwotami jest małe zestawienie: przychody, zakupy i wydatki z sumami, dla
+  wybranego okresu i od początku roku. Kwotę można zaznaczyć i skopiować. Kolumna wolna i koszty B+R są tylko wtedy, gdy mają kwotę.
 - **„Zamknij” zawsze widoczne.** Na ekranie, na którym w trakcie pracy przybywało przycisków po prawej, ostatni z nich był ucięty.
 
 ## 0.2.6 — 27 grudnia 2026

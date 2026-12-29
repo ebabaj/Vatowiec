@@ -287,3 +287,15 @@ o pozostałych 55,75 informuje propozycja. Procent dotyczy też kolumny B+R i ko
 - Wpis zbiorczy podaje dokładnie jedną wersję każdego dokumentu z listy (`PendingDocumentSeen.Of`); dokument bez niej jest pominięty. Dokument zmieniony po jej wczytaniu jest pominięty
   z opisem, a reszta się zapisuje.
 - „Odznacz” na liście „Dokumenty do ujęcia” obejmuje także wiersze ukryte przez filtr.
+
+## 11. Zestawienie sum pod księgą (polecenie właściciela 2026-12-29)
+
+Tekst z sumami pod tabelą księgi zastępuje zestawienie liczbowe `AmountSummary`:
+
+- Dwa wiersze: wybrany okres i „Od początku roku” (dymek podaje ostatni miesiąc). Kolumny jak we wzorze księgi, w trzech grupach: przychody z sumą, zakup towarów
+  z kosztami ubocznymi, wydatki z sumą. Kolumna wolna i koszty B+R pojawiają się tylko wtedy, gdy mają kwotę w okresie albo od początku roku.
+- Kwoty pochodzą wprost z `KpirTotals` (`Month`, `YearToDate`) odpowiedzi serwera; klient niczego nie dodaje ani nie zaokrągla. Obejmują wszystkie wpisy
+  okresu, także ukryte przez filtr kolumny — mówi o tym dymek. Numer kolumny księgi podaje dymek nagłówka, ten sam co w tabeli.
+- W węższym oknie całe grupy przechodzą do następnej linii z powtórzonym opisem wierszy. Kwot program nie ucina i nie przewija.
+- Spis z natury na początek i koniec roku jest osobną linią pod zestawieniem, a ostrzeżenia (np. nieustalona forma opodatkowania) zostają nad nim.
+- Zasady liczenia księgi się nie zmieniły.

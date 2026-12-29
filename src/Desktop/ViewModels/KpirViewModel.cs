@@ -178,15 +178,17 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
          "ResearchDescription", "Notes", .. AmountColumns.Keys, .. own.Columns];
     private TableDefinition Table => own.With(TableCatalog.KpirEntries);
 
-    public string ListStatus => all.Length == 0 ? $"Brak wpisów w księdze ({Period.Label})." : "";
+    public string ListStatus => ShowEntries && all.Length == 0 ? $"Brak wpisów w księdze ({Period.Label})." : "";
     public string InventoryStatus => inventoryAll.Length == 0
         ? $"Brak spisów z natury w latach okresu ({Period.Label}). Spis sporządza się m.in. na 1 stycznia, na koniec roku podatkowego, na dzień rozpoczęcia i likwidacji działalności."
         : InventoryYears();
     public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty ({Period.Label}) są w księdze albo nie mają pozycji z kolumną księgi." : "";
     public string? Notice => month?.Notice;
     public bool HasNotice => ShowEntries && !string.IsNullOrEmpty(month?.Notice);
-    public string TotalsText => month is not { } m || !ShowEntries ? "" : Totals(Period.From == Period.To ? "Miesiąc" : "Okres", m.Month)
-        + Environment.NewLine + Totals($"Od początku roku do {ClosedPeriodAreas.Month(Period.To)}", m.YearToDate) + InventoryLine(Period.To / 100);
+    // ADR-082 §11: sumy okresu i od początku roku — wprost z odpowiedzi serwera (KpirTotals), program po tej stronie niczego nie dodaje.
+    private AmountTable? totals;
+    public AmountTable? Totals => ShowEntries ? totals : null;
+    public string TotalsInventory => ShowEntries && month is not null ? InventoryLine(Period.To / 100) : "";
 
     // Spis z natury na początek i koniec roku (§20 ust. 2: na początek — spis na 1 stycznia albo na 31 grudnia roku poprzedniego).
     private string InventoryLine(int year)
@@ -194,7 +196,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
         if (yearInventories.Length == 0) return "";
         var opening = KpirInventoryRules.Opening(year, yearInventories);
         var closing = KpirInventoryRules.Closing(year, yearInventories);
-        return Environment.NewLine + $"Spis z natury {year}: na początek roku " + (opening is { } o ? $"{DocumentText.Amount(o.Total)} zł ({DocumentText.Date(o.Date, "")})" : "brak")
+        return $"Spis z natury {year}: na początek roku " + (opening is { } o ? $"{DocumentText.Amount(o.Total)} zł ({DocumentText.Date(o.Date, "")})" : "brak")
             + " · na koniec roku " + (closing is { } c ? $"{DocumentText.Amount(c.Total)} zł" : "brak");
     }
 
@@ -225,12 +227,26 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
         _ => TableCounts.Hint("Wpisy księgi", $"w okresie {Period.Label}", "autofiltr", TableCounts.Local(rows.Length, all.Length), false)
     };
 
-    private static string Totals(string label, KpirTotals t) =>
-        $"{label}: przychód {DocumentText.Amount(t.TotalRevenue)} zł (sprzedaż {DocumentText.Amount(t.SalesRevenue)}, pozostałe {DocumentText.Amount(t.OtherRevenue)})"
-        + $" · zakup towarów {DocumentText.Amount(t.PurchaseGoods)} · koszty uboczne {DocumentText.Amount(t.IncidentalCosts)}"
-        + $" · wydatki {DocumentText.Amount(t.TotalExpenses)} zł (wynagrodzenia {DocumentText.Amount(t.Salaries)}, pozostałe {DocumentText.Amount(t.OtherExpenses)})"
-        + (t.FreeAmount != 0 ? $" · kolumna wolna {DocumentText.Amount(t.FreeAmount)}" : "")
-        + (t.ResearchAmount != 0 ? $" · B+R {DocumentText.Amount(t.ResearchAmount)}" : "");
+    // Grupy jak we wzorze księgi. Kolumna wolna i B+R są tylko wtedy, gdy mają kwotę. Numer kolumny księgi podaje dymek, ten sam co w nagłówku tabeli.
+    public static AmountTable TotalsOf(KpirMonthResponse response)
+    {
+        KpirTotals[] sums = [response.Month, response.YearToDate];
+        AmountColumn Column(string label, string id, Func<KpirTotals, decimal> amount, bool isTotal = false)
+        {
+            var column = TableCatalog.KpirEntries.Columns.Single(x => x.Id == id);
+            return new(label, (column.Label == label ? "" : column.Label + ". ") + column.Hint, [.. sums.Select(amount)], isTotal, column.Label);
+        }
+        AmountColumn[] rare = [Column("Kolumna wolna", "FreeAmount", x => x.FreeAmount), Column("Koszty B+R", "ResearchAmount", x => x.ResearchAmount)];
+        AmountColumn[][] groups =
+        [
+            [Column("Sprzedaż", "SalesRevenue", x => x.SalesRevenue), Column("Pozostałe", "OtherRevenue", x => x.OtherRevenue), Column("Razem przychód", "TotalRevenue", x => x.TotalRevenue, true)],
+            [Column("Zakup towarów", "PurchaseGoods", x => x.PurchaseGoods), Column("Koszty uboczne", "IncidentalCosts", x => x.IncidentalCosts)],
+            [Column("Wynagrodzenia", "Salaries", x => x.Salaries), Column("Pozostałe", "OtherExpenses", x => x.OtherExpenses), Column("Razem wydatki", "TotalExpenses", x => x.TotalExpenses, true)],
+            [.. rare.Where(x => x.Values.Any(v => v != 0))]
+        ];
+        return new([TablePeriods.ShortLabel(response.Period, response.To ?? response.Period), "Od początku roku"], [.. groups.Where(x => x.Length > 0)],
+            $"Sumy wszystkich wpisów (bez autofiltru): wybranego okresu i od początku roku do {ClosedPeriodAreas.Month(response.To ?? response.Period)}.");
+    }
 
     public Task Load() => Reload();
     public Task Refresh() => Reload();
@@ -372,6 +388,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     {
         var id = current?.Item.Id;
         month = response;
+        totals = TotalsOf(response);
         all = [.. response.Entries.Select(x => new KpirEntryRow(x, own.Of(x.Id)))];
         Arrange(id);
     }
