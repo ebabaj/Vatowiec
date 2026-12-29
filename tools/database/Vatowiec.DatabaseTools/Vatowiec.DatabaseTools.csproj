@@ -5,4 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../src/Modules/Core/Infrastructure/Vatowiec.Core.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="PerformanceSeed.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

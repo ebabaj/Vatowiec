@@ -12,7 +12,7 @@ using Vatowiec.Core.Infrastructure.Identity;
 
 namespace Vatowiec.DatabaseTools;
 
-internal static class LocalDatabases
+internal static partial class LocalDatabases
 {
     private const string Server = @"localhost\SQLEXPRESS";
     private const string Marker = "Vatowiec.LocalTestPurpose";
@@ -38,12 +38,13 @@ internal static class LocalDatabases
     }.ConnectionString;
 
     private static string Purpose(string database) => TestDatabases.Contains(database, StringComparer.Ordinal)
-        ? "VATowiec SQL test fixture v2" : "VATowiec M0 fictional company demonstration v1";
+        ? "VATowiec SQL test fixture v2" : PerformanceNames.Contains(database, StringComparer.Ordinal) ? "VATowiec performance fixture v1" : "VATowiec M0 fictional company demonstration v1";
 
     private static void CheckName(string database)
     {
         if (database != SystemDatabase &&
-            !DemoCompanies.Any(x => x.Database == database) && !TestDatabases.Contains(database, StringComparer.Ordinal))
+            !DemoCompanies.Any(x => x.Database == database) && !TestDatabases.Contains(database, StringComparer.Ordinal) &&
+            !PerformanceNames.Contains(database, StringComparer.Ordinal))
             throw new InvalidOperationException("Baza spoza jawnej listy lokalnych baz testowych VATowca.");
     }
 
@@ -228,7 +229,7 @@ internal static class LocalDatabases
 
     private static async Task DropTestDatabase(string database)
     {
-        if (!TestDatabases.Contains(database, StringComparer.Ordinal)) throw new InvalidOperationException("Usuwać wolno wyłącznie bazy testowe runnera.");
+        if (!TestDatabases.Concat(PerformanceNames).Contains(database, StringComparer.Ordinal)) throw new InvalidOperationException("Usuwać wolno wyłącznie bazy testowe runnera.");
         // Własność sprawdza TestDatabaseSet: baza utworzona przez ten przebieg albo ze znacznikiem przeznaczenia testowego.
         SqlConnection.ClearAllPools();
         await Execute("master", $"ALTER DATABASE {Identifier(database)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {Identifier(database)};");
@@ -238,9 +239,7 @@ internal static class LocalDatabases
     // (polecenie właściciela 2026-12-13: bez pełnego przebiegu przy zmianie jednego obszaru). Bez niego — wszystkie.
     public static async Task Test(string? only = null)
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Vatowiec.slnx"))) root = root.Parent;
-        if (root is null) throw new InvalidOperationException("Nie znaleziono Vatowiec.slnx.");
+        var root = RepositoryRoot();
         // Fragment trafia do filtra dotnet test — tylko litery, cyfry, kropka i podkreślenie (bez składni filtra: & | ! ( ) =).
         if (only is not null && (only.Length == 0 || !only.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_')))
             throw new InvalidOperationException("Fragment nazwy testu: litery, cyfry, kropka albo podkreślenie (np. FakturaXlSqlTests).");
@@ -252,10 +251,10 @@ internal static class LocalDatabases
         {
             await PrepareTests();
             var reportName = $"sql-integration-{Guid.NewGuid():N}.trx";
-            var reportDirectory = Path.Combine(root.FullName, "TestResults");
+            var reportDirectory = Path.Combine(root, "TestResults");
             var start = new ProcessStartInfo("dotnet")
             {
-                WorkingDirectory = root.FullName,
+                WorkingDirectory = root,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
