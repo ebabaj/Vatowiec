@@ -36,6 +36,9 @@ danych i dostosowuje je do nowej wersji.
   komputerze i nigdzie jej nie wysyła. „Otwórz folder kopii” pokazuje pliki, a obok jest napisane, które z nich tworzą komplet. „Odtwórz dane z kopii…”
   prowadzi prosto do odtwarzania. Instrukcja opisuje też krok po kroku przeniesienie danych na nowy komputer.
 - **„Zamknij” zawsze widoczne.** Na ekranie, na którym w trakcie pracy przybywało przycisków po prawej, ostatni z nich był ucięty.
+- **Szybsza praca z tysiącami dokumentów.** Listy dokumentów i rejestrów VAT otwierają się, sortują i doczytują dużo szybciej, a liczby przy miesiącach pojawiają się
+  szybko. W firmie z 10 000 dokumentów w roku sortowanie po kontrahencie kończyło się wcześniej błędem, a lista „do ujęcia” w rejestrach VAT w ogóle się nie otwierała.
+  Kwoty, sumy i pliki JPK się nie zmieniają. Przy pierwszym uruchomieniu program dostosuje bazę (po zrobieniu kopii).
 
 ## 0.2.6 — 27 grudnia 2026
 

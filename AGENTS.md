@@ -608,6 +608,11 @@ zastępuje go tylko w firmie jednej osoby fizycznej — wspólnika program nie z
 deklaracji liczą te same funkcje co plik JPK_V7. Kwoty ewidencji i kwoty z pliku są zawsze osobno, a różnica VAT nigdy nie jest nazywana kwotą do zapłaty. Kwartał nie liczy się drugi raz obok miesięcy, a nadwyżek
 z deklaracji się nie sumuje. Nowe pole JPK_V7 z podstawą albo podatkiem musi trafić także do tego zestawienia.
 
+**Wydajność przy tysiącach dokumentów ([ADR-109](docs/adr/ADR-109-wydajnosc-pracy-z-calym-rokiem.md), właściciel 2026-12-29):** nigdy kosztem sum, kompletności eksportu ani izolacji firm (filtr firmy
+w `CompanyDbContext` zostaje). Lista porcjami czyta najpierw identyfikatory, potem dane tylko tej porcji (`DocumentTableQuery.Items`, `VatEntryTableQuery.Page`); wartość używana w kilku kolumnach albo w sortowaniu to
+`from x in (…).Take(1).DefaultIfEmpty()`, nie `let` z podzapytaniem. Nie pytaj bazy w pętli po dokumentach ani dniach (`DocumentStore.PartyViews`). Zaznaczenie wiersza w kliencie nie odświeża całego ekranu. Większą zmianę list, księgi
+albo rejestrów zmierz według [docs/wydajnosc.md](docs/wydajnosc.md) i porównaj skróty odpowiedzi przed i po. Nowa migracja bazy firmy wymaga `migrate-contractors` przed testami SQL.
+
 **Zeznania roczne ([ADR-103](docs/adr/ADR-103-zeznania-roczne.md), instrukcja [docs/zeznania-roczne.md](docs/zeznania-roczne.md)):** PIT-28, PIT-36 i PIT-36L za 2026 r. liczy wyłącznie `TaxReturnCalculator`
 (Core.Application), dane składa `TaxReturnReader`, plik buduje i czyta `TaxReturnWriter`, zapisuje `TaxReturnService`. Pozycje i ograniczenia podaje schemat MF (`TaxReturnSchema`) — nie przepisuj ich do kodu. Zapisuje się
 tylko wpisy użytkownika (`tax.TaxReturnEntries`); nieznana kwota jest brakiem, nigdy zerem, a wstrzymane zaliczki wstrzymują plik. Nowy rok to nowe wzory: dopisz je w `TaxReturnSchema`, `TaxReturnForms` i czujce. Numer PESEL —
