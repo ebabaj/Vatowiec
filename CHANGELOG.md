@@ -14,6 +14,9 @@ danych i dostosowuje je do nowej wersji.
 - **Zaliczki przy fakturze końcowej.** Program czyta z KSeF, które faktury zaliczkowe rozlicza faktura końcowa. W szczegółach takiego dokumentu jest zakładka
   „Zaliczki” z numerem, datą, numerem KSeF i wartością brutto każdej z nich. Zaliczkę, której nie ma jeszcze w dokumentach, program powiąże sam, gdy ją dodasz.
   Daty ani kwoty, której nie zna, nie wpisuje. Obliczenia VAT, księgi i ryczałtu się nie zmieniają.
+- **Ctrl+C w tabelach.** Skrót kopiuje zaznaczoną komórkę w każdej tabeli, także tylko do odczytu; dotąd w schowku zostawała poprzednia wartość. Kwota
+  kopiuje się bez odstępów między tysiącami, więc arkusz rozpoznaje ją jako liczbę. To samo robi „Kopiuj wartość” pod prawym przyciskiem myszy. Gdy
+  schowek jest zajęty, program mówi, że nie skopiował.
 
 ## 0.2.6 — 27 grudnia 2026
 

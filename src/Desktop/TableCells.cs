@@ -178,7 +178,7 @@ public sealed class TableCells : StackPanel
             var header = Value == null;
             var value = Value is CurrencySelection selection ? selection.Currency : Value;
             var state = header ? null : StateOf(value!, column.Id);
-            var text = header ? column.Label : state is { Kind: "Saving" } || Failed(state) ? Format(StateValue(state!.Text, column), column) : Format(Cell(value!, column.Id), column);
+            var text = header ? column.Label : Shown(value!, column, state);
             // ADR-061 (decyzja właściciela 2026-12-05): wiersz i nagłówek w jednej linii; ucięty tekst — dymek.
             var label = new TextBlock
             {
@@ -325,6 +325,22 @@ public sealed class TableCells : StackPanel
         }
         MarkCurrent();
     }
+
+    // Tekst pokazywany w komórce: wartość wiersza, a w trakcie zapisu i po odrzuceniu — wartość wpisana.
+    private static string Shown(object value, TableColumn column, TableCellState? state) =>
+        Format(state is { Kind: "Saving" } || Failed(state) ? StateValue(state!.Text, column) : Cell(value, column.Id), column);
+
+    // ADR-079 §16: ten sam tekst do schowka.
+    internal string? TextToCopy(TableColumn column) => (Value is CurrencySelection selection ? selection.Currency : Value) is { } value
+        ? ForClipboard(Shown(value, column, StateOf(value, column.Id)), column) : null;
+
+    // Liczba bez odstępów między tysiącami (w tabeli są to spacje nierozdzielające, z którymi arkusz bierze kwotę za tekst), z przecinkiem
+    // i zwykłym minusem. Odstępy w tekście (telefon, rachunek) zostają.
+    public static string ForClipboard(string shown, TableColumn column) =>
+        ShownNumber.IsMatch(shown) && (column.DataType is "Decimal" or "Integer" || shown.AsSpan().ContainsAny('\u00A0', '\u202F'))
+            ? string.Concat(shown.Where(c => !char.IsWhiteSpace(c))).Replace('\u2212', '-').Replace('.', ',') : shown;
+    private static readonly System.Text.RegularExpressions.Regex ShownNumber =
+        new(@"^[-\u2212]?\d+(?:[ \u00A0\u202F]\d{3})*(?:[,.]\d+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static object? StateValue(string? text, TableColumn column) => column.DataType == "Boolean" && text is "true" or "false" ? text == "true" : text;
 
@@ -538,6 +554,10 @@ public sealed class TableCells : StackPanel
         combo.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); combo.IsDropDownOpen = false; }
+            else if (TableKeys.IsCopy(e))
+            {
+                e.Handled = true; this.FindAncestorOfType<ConfigurableTable>()?.Copy(column, (combo.SelectedItem as CellChoice)?.Label ?? "");
+            }
             else if (EditKey(e, false) is { } move)
             {
                 e.Handled = true;

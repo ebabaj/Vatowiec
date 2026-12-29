@@ -44,6 +44,15 @@ public sealed partial class MainViewModel
     // Próba edycji zablokowanej komórki — komunikat w pasku stanu.
     public void ReportLockedCell(string text) { message = text; MarkMessage(MessageTone.Warning); Changed(nameof(Message)); }
 
+    // ADR-079 §16: samej wartości komunikat nie powtarza — trafia on do zgłoszenia błędu.
+    public void ReportCopiedCell(string column, bool copied, bool empty)
+    {
+        message = !copied ? $"Nie skopiowano wartości z kolumny „{column}” — schowek Windows jest niedostępny, zwykle używa go inny program. Może w nim być wartość skopiowana wcześniej. Spróbuj ponownie."
+            : empty ? $"Komórka w kolumnie „{column}” jest pusta — schowek wyczyszczono." : $"Skopiowano wartość z kolumny „{column}”.";
+        MarkMessage(copied ? MessageTone.Info : MessageTone.Error);
+        Changed(nameof(Message));
+    }
+
     public ContractorFieldConflictView? ContractorFieldConflict { get; private set; }
     public bool HasContractorFieldConflict => ContractorFieldConflict != null;
 

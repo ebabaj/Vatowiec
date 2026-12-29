@@ -38,11 +38,6 @@ public partial class BugReportWindow : Window
 
     private void Run(Func<Task> action) => UiActions.Run(action, _ => model.ReportFailure());
 
-    private async Task<bool> Copy(string text)
-    {
-        if (Clipboard is not { } clipboard) return false;
-        try { await clipboard.SetTextAsync(text); return true; }
-        // Schowek zajęty przez inny program — użytkownik może skopiować zaznaczony podgląd.
-        catch (Exception error) when (error is InvalidOperationException or TimeoutException or System.Runtime.InteropServices.COMException) { return false; }
-    }
+    // Schowek zajęty przez inny program — użytkownik może skopiować zaznaczony podgląd.
+    private Task<bool> Copy(string text) => ClipboardText.Write(this, text);
 }

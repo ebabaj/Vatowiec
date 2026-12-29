@@ -62,6 +62,8 @@ public sealed class DesktopStartupSmokeTests
                             Assert.True(model.IsLogin);
                             await MarksManyRows();
                             await TableKeyboardLikeSpreadsheet();
+                            await TableCopyChecks.Run();
+                            TableCopyChecks.EveryTableSupportsCopy(window);
                             await LastRowAboveHorizontalScrollBar();
                             await OversizedWindowFitsScreen(window);
                             await DocumentWindowChecks.SwitchedCompanyKeepsMenu();

@@ -57,6 +57,8 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
 - **Enter / Shift+Enter** zapisuje komórkę i przechodzi wiersz niżej / wyżej. Po kilku Tabach wraca do kolumny, od której zacząłeś.
 - **Tab / Shift+Tab** zapisuje i przechodzi do następnej / poprzedniej komórki, którą można edytować.
 - **Pisanie** zastępuje treść komórki, **F2** ją poprawia, **Delete** czyści, **Esc** porzuca zmianę.
+- **Ctrl+C** kopiuje zaznaczoną komórkę, także tylko do odczytu; kwotę bez odstępów między tysiącami, żeby arkusz rozpoznał liczbę. To samo robi
+  „Kopiuj wartość” pod prawym przyciskiem myszy. Pusta komórka czyści schowek. O wyniku mówi komunikat na dole okna.
 - **Ctrl+O** otwiera rekord z zaznaczonego wiersza.
 - **Shift+↓ / Shift+↑**, Shift+klik i Ctrl+klik zaznaczają kilka wierszy (lista dokumentów, ich pozycje i słowniki).
 - **Ctrl+Enter** wpisuje edytowaną wartość do wszystkich zaznaczonych wierszy.

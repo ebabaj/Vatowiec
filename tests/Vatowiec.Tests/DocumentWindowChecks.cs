@@ -202,17 +202,18 @@ internal static class DocumentWindowChecks
 
         screen.Selected = screen.Rows[0]; await Settle(150); await screen.Details.Loading; await Settle();
         var lines = List(window, "DocumentDetailLines");
-        var view = lines.FindAncestorOfType<DocumentDetailsView>()!;
+        var table = lines.FindAncestorOfType<ConfigurableTable>()!;
         var row = lines.ContainerFromIndex(1)!;
         var at = row.TranslatePoint(new Point(30, row.Bounds.Height / 2), window)!.Value;
         window.MouseDown(at, MouseButton.Right); window.MouseUp(at, MouseButton.Right); await Settle();
-        var item = Assert.Single(view.OpenedLineMenu!.Items.OfType<MenuItem>());
-        Assert.True(view.OpenedLineMenu.IsOpen); Assert.True(item.IsEnabled);
+        var items = table.OpenedCellMenu!.Items.OfType<MenuItem>().ToArray(); var item = items[^1];
+        Assert.Equal([ConfigurableTable.CopyLabel, DocumentDetailsView.SaveAsProductLabel], items.Select(x => x.Header as string)); // ADR-079 §16
+        Assert.True(table.OpenedCellMenu.IsOpen); Assert.True(item.IsEnabled);
         item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); await Settle(150);
         Assert.Equal("Usługa B", Assert.Single(api.SavedDictionaryRows).Values["Name"]);
         Assert.Equal((DocumentFields.Product, "2", (int?)2), (api.DocumentPatches[^1].Changes[0].Field, api.DocumentPatches[^1].Changes[0].Value, api.DocumentPatches[^1].Changes[0].Line));
         Assert.Contains("Przycisk „Zapisz w kartotece towarów i usług”", model.Trail.Text);
-        view.OpenedLineMenu.Close(); await Settle();
+        table.OpenedCellMenu.Close(); await Settle();
     });
 
     // E2: F2 i Enter na pustej dacie pozycji niczego nie zapisują.

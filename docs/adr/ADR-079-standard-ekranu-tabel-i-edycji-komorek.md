@@ -338,3 +338,20 @@ Lista dokumentów ma kilkanaście operacji. W oknie o wysokości 720 „Zapisz d
   (`WorkScreenMetrics.OperationSizes`). W wysokim oknie wygląd się nie zmienia.
 - Gdy nie mieszczą się nawet najciaśniejsze przyciski, kolumnę się przewija.
 - Pilnuje tego test `OperationsFitLowWindow`, uruchamiany także na GitHubie.
+
+## 16. Kopiowanie wartości komórki (2026-12-29)
+
+Użytkowniczka zgłosiła, że po zaznaczeniu komórki z kwotą i Ctrl+C w schowku zostawała poprzednia wartość. Tabele nie obsługiwały tego skrótu:
+kopiowało tylko pole tekstowe otwartej komórki, a komórki tylko do odczytu nie da się otworzyć.
+
+- **Ctrl+C i Ctrl+Insert** kopiują aktywną komórkę zaznaczonego wiersza w każdej tabeli, także tylko do odczytu. Przy kilku zaznaczonych wierszach
+  to komórka wiersza wskazanego jako ostatni. Obsługa jest wyłącznie w `ConfigurableTable` (`TableKeys.IsCopy`, `Copy`) — ekran jej nie powtarza.
+- **Tekst** jest ten sam, który pokazuje komórka (`TableCells.TextToCopy`): te same miejsca po przecinku, daty i nazwy. Z liczb znikają tylko odstępy
+  między tysiącami, bo z nimi arkusz bierze kwotę za tekst; przecinek zostaje. Numer telefonu i rachunku kopiuje się z odstępami.
+- **Otwarty edytor** zachowuje własne Ctrl+C: kopiuje zaznaczony fragment. Z otwartej listy kopiuje się wskazana pozycja.
+- **Prawy przycisk na komórce** otwiera menu „Kopiuj wartość”. Ekran dodaje do niego własne pozycje przez `RowMenu` (pozycje dokumentu: „Zapisz w kartotece
+  towarów i usług”). Nagłówek i klawisz menu nadal otwierają „Kolumny”.
+- **Pusta komórka** czyści schowek, żeby Ctrl+V nie wkleiło poprzedniej kwoty.
+- **Komunikat** „Skopiowano…” pojawia się dopiero po udanym zapisie. Gdy schowek trzyma inny program, Avalonia ponawia próbę przez około sekundę, a potem
+  program mówi, że nie skopiował i że w schowku może być wcześniejsza wartość. Zapis robi `ClipboardText.Write`, wspólny z kopiowaniem przelewu i zgłoszenia błędu.
+- Pilnują tego `TableCopyTests` i `TableCopyChecks` (także na GitHubie) oraz `TableCopyUiTests` — prawdziwe okno i schowek Windows odczytany przez osobny proces.

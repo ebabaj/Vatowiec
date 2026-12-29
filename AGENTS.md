@@ -224,6 +224,8 @@ ze złożonych plików w Deklaracjach. Bramka JPK tych plików nie dotyczy (wysy
 w wierszu `METHOD`. Zapłata ma tylko własną formę, nieznana nazwa zostaje w uwagach, a brak formy to puste pole — nowy import ma robić tak samo. Uzupełniania dokumentów zaimportowanych wcześniej nie wdrażaj bez decyzji właściciela.
 **Zaliczki przy fakturze końcowej (właściciel 2026-12-29, ADR-049 §7.4):** dokument do numeru zaliczki dobiera wyłącznie `AdvanceLinks` (od razu albo później, gdy zaliczka trafi do bazy); każda nowa ścieżka zapisu dokumentów
 musi wywołać `AdvanceLinks.Waiting`. Daty i kwoty, której nie ma w źródle ani w powiązanym dokumencie, program nie podaje. Powiązanie `ADV` nie jest fakturą korygowaną — pomijaj je, szukając faktury pierwotnej. Uzupełniania dawnych dokumentów nie wdrażaj bez decyzji właściciela.
+**Kopiowanie komórki (właściciel 2026-12-29, ADR-079 §16):** Ctrl+C i „Kopiuj wartość” obsługuje wyłącznie `ConfigurableTable`, tekst podaje `TableCells.TextToCopy`, a do schowka zapisuje `ClipboardText.Write` —
+nowy ekran niczego nie dodaje, a własne pozycje menu wiersza podaje przez `RowMenu`. „Skopiowano” wolno napisać dopiero po udanym zapisie do schowka.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

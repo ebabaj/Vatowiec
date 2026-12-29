@@ -102,7 +102,7 @@ public partial class MainWindow : Window, IProgramWindow
         WireTable(KpirScreen.KpirInventoryTable); WireTable(KpirScreen.KpirInventoryItemTable); // ADR-082 §8: spisy z natury
         // ADR-079: wizualizacja PDF z kolumny operacji — plik otwiera domyślny program systemu.
         model.FileOpener = OpenInDefaultProgram;
-        model.CopyText = CopyText; // ADR-101: rachunek i tytuł przelewu do schowka
+        model.CopyText = text => ClipboardText.Write(this, text); // ADR-101: rachunek i tytuł przelewu do schowka
         model.FilePicker = PickFile; // ADR-079 §10: „Dodaj z pliku…” i podobne operacje z kolumny po prawej
         model.FolderPicker = PickFolder; // ADR-080: katalog firmy starego programu
         model.AdministrationPrompts = new WindowAdministrationPrompts(this);
@@ -117,6 +117,7 @@ public partial class MainWindow : Window, IProgramWindow
             TableMenuAction.SaveSheet when e.Source is ConfigurableTable table => model.SaveTableToSheet(e.TableId, table.Columns ?? [], () => TableRows(table)),
             _ => Task.CompletedTask
         }));
+        AddHandler(ConfigurableTable.CellCopiedEvent, (_, e) => model.ReportCopiedCell(e.Column.Label, e.Copied, e.WasEmpty)); // ADR-079 §16
         // ADR-079: zmiana firmy — lokalne stany walidacji komórek dotyczą wierszy poprzedniej bazy.
         model.CompanyDataCleared += (_, _) => { foreach (var table in this.GetVisualDescendants().OfType<ConfigurableTable>()) table.ClearLocalCellStates(); };
         // ADR-058: panel „Nowy” (także z panelu operacji) — kursor od razu w polu NIP.
@@ -225,13 +226,6 @@ public partial class MainWindow : Window, IProgramWindow
         if (list.SelectedIndex >= 0) list.ScrollIntoView(list.SelectedIndex);
         if (list.SelectedIndex >= 0 && list.ContainerFromIndex(list.SelectedIndex) is { } row) row.Focus(NavigationMethod.Directional);
         else list.Focus(NavigationMethod.Directional);
-    }
-
-    private async Task<bool> CopyText(string text)
-    {
-        if (Clipboard is not { } clipboard) return false;
-        try { await clipboard.SetTextAsync(text); return true; }
-        catch (Exception error) when (error is InvalidOperationException or TimeoutException or System.Runtime.InteropServices.COMException) { return false; } // schowek zajęty przez inny program
     }
 
     private void Run(Func<Task> action) => UiActions.Run(action, model.ReportUnexpectedError);

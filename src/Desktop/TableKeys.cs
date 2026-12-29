@@ -7,4 +7,7 @@ namespace Vatowiec.Desktop;
 public static class TableKeys
 {
     public static bool IsOpen(KeyEventArgs e) => e.Key == Key.O && e.KeyModifiers == KeyModifiers.Control && e.Source is not Avalonia.Controls.TextBox;
+
+    // ADR-079 §16: kopiowanie aktywnej komórki. Dokładnie Ctrl — prawy Alt to w Windows Ctrl+Alt, a z C wpisuje „ć”.
+    public static bool IsCopy(KeyEventArgs e) => e.Key is Key.C or Key.Insert && e.KeyModifiers == KeyModifiers.Control;
 }

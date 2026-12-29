@@ -49,6 +49,15 @@ internal static class TableUi
         await Task.Delay(120);
     }
 
+    public static async Task RightClick(Control control)
+    {
+        await EnsureForeground();
+        var point = control.PointToScreen(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2));
+        Assert.True(SetCursorPos(point.X, point.Y)); await Task.Delay(60);
+        mouse_event(8, 0, 0, 0, UIntPtr.Zero); await Task.Delay(30); mouse_event(16, 0, 0, 0, UIntPtr.Zero);
+        await Task.Delay(120);
+    }
+
     public static async Task Hover(Control control)
     {
         var point = control.PointToScreen(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2));

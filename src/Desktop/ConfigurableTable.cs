@@ -39,6 +39,14 @@ public sealed class TableMenuEventArgs(RoutedEvent routedEvent, string tableId, 
     public bool On { get; } = on;
 }
 
+// ADR-079 §16: wynik kopiowania komórki (zdarzenie bąbelkowe, komunikat pokazuje okno). Copied — schowek ma nową wartość.
+public sealed class TableCellCopiedEventArgs(TableColumn column, bool copied, bool empty) : RoutedEventArgs(ConfigurableTable.CellCopiedEvent)
+{
+    public TableColumn Column { get; } = column;
+    public bool Copied { get; } = copied;
+    public bool WasEmpty { get; } = empty;
+}
+
 // ADR-057: wspólna tabela. Nagłówek (prawy przycisk — kolumny i ustawienia widoku,
 // przeciąganie — szerokość i kolejność), wiersze o stałej wysokości i suwak powiększenia.
 public sealed class ConfigurableTable : Grid
@@ -128,6 +136,7 @@ public sealed class ConfigurableTable : Grid
     public TableCells HeaderCells => cells;
     public ScrollViewer Body => body;
     public ContextMenu? OpenedHeaderMenu { get; private set; }
+    public ContextMenu? OpenedCellMenu { get; private set; }
     public event EventHandler<ColumnLayoutEventArgs>? LayoutPreview;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutCommitted;
     public event EventHandler<ColumnSortEventArgs>? SortRequested;
@@ -208,8 +217,9 @@ public sealed class ConfigurableTable : Grid
         // ADR-092 §3.3: klawisz menu i Shift+F10 na wierszu otwierają menu kolumn (nagłówek nie przyjmuje fokusu).
         AddHandler(ContextRequestedEvent, (_, e) =>
         {
-            if (e.TryGetPosition(this, out Point _) || RowsList(e) is null) return;
-            e.Handled = true; OpenHeaderMenu(showColumns: true);
+            if (RowsList(e) is null) return;
+            if (!e.TryGetPosition(this, out Point _)) { e.Handled = true; OpenHeaderMenu(showColumns: true); }
+            else if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) is { } row) { e.Handled = true; OpenCellMenu(row, e.Source as Visual); }
         });
         body.ScrollChanged += (_, _) => heading.Offset = new Vector(body.Offset.X, 0);
         heading.ScrollChanged += (_, _) =>
@@ -224,6 +234,61 @@ public sealed class ConfigurableTable : Grid
     public void OpenHeaderMenu(bool showColumns = false)
     {
         OpenedHeaderMenu = HeaderMenu(showColumns); OpenedHeaderMenu.Open(header);
+    }
+
+    // ADR-079 §16: prawy przycisk na wierszu — „Kopiuj wartość” wskazanej komórki i pozycje ekranu dla tego wiersza.
+    public const string CopyLabel = "Kopiuj wartość";
+    internal Func<object, IEnumerable<MenuItem>>? RowMenu { get; set; }
+    private void OpenCellMenu(ListBoxItem row, Visual? source)
+    {
+        // Kolumnę ustawiło już naciśnięcie przycisku na komórce; za ostatnią kolumną nie ma czego kopiować.
+        var column = source?.FindAncestorOfType<TableCells>(true) is { } cells && source != cells ? Columns?.FirstOrDefault(c => c.Id == CurrentColumn) : null;
+        var text = column is null ? null : row.GetVisualDescendants().OfType<TableCells>().FirstOrDefault()?.TextToCopy(column);
+        var copy = new MenuItem { Header = CopyLabel, InputGesture = new KeyGesture(Key.C, KeyModifiers.Control), IsEnabled = text is not null };
+        AutomationProperties.SetAutomationId(copy, "CopyCellValue");
+        copy.Click += (_, _) => { if (text is not null) Copy(column!, text); };
+        OpenedCellMenu = new ContextMenu();
+        OpenedCellMenu.Items.Add(copy);
+        foreach (var item in row.DataContext is { } value ? RowMenu?.Invoke(value) ?? [] : []) OpenedCellMenu.Items.Add(item);
+        OpenedCellMenu.Open(this);
+    }
+
+    public static readonly RoutedEvent<TableCellCopiedEventArgs> CellCopiedEvent =
+        RoutedEvent.Register<ConfigurableTable, TableCellCopiedEventArgs>("CellCopied", RoutingStrategies.Bubble);
+    // Zapis do schowka; testy podstawiają własny.
+    public Func<string, Task<bool>>? ClipboardWriter { get; set; }
+
+    // Zajęty schowek jest ponawiany do sekundy. Skrót naciśnięty w tym czasie nie ściga się z poprzednim: na końcu w schowku jest
+    // ostatnio wskazana komórka i tylko jej dotyczy komunikat.
+    private static (ConfigurableTable Table, TopLevel? Window, TableColumn Column, string Text)? toCopy;
+    private static bool copying;
+    internal void Copy(TableColumn column, string text)
+    {
+        toCopy = (this, TopLevel.GetTopLevel(this), column, text);
+        if (!copying) UiActions.Run(CopyLatest, _ => RaiseEvent(new TableCellCopiedEventArgs(column, false, text.Length == 0)));
+    }
+    private static async Task CopyLatest()
+    {
+        copying = true;
+        try
+        {
+            while (toCopy is { } cell)
+            {
+                toCopy = null;
+                var copied = await (cell.Table.ClipboardWriter?.Invoke(cell.Text) ?? ClipboardText.Write(cell.Window, cell.Text));
+                if (toCopy is null) cell.Table.RaiseEvent(new TableCellCopiedEventArgs(cell.Column, copied, cell.Text.Length == 0));
+            }
+        }
+        finally { copying = false; }
+    }
+
+    private bool CopyCurrent(ListBox list)
+    {
+        if (CurrentRow(list) is not (>= 0 and var index) || Columns?.FirstOrDefault(c => c.Id == Current()) is not { } column) return false;
+        if (list.ContainerFromIndex(index) is null) list.ScrollIntoView(index); // wiersz przewinięty poza widok
+        if (SelectedCells(list)?.TextToCopy(column) is not { } text) return false;
+        Copy(column, text);
+        return true;
     }
 
     private MenuItem? columnsMenu;
@@ -342,6 +407,8 @@ public sealed class ConfigurableTable : Grid
 
     private void RowsKeyDown(object? sender, KeyEventArgs e)
     {
+        // Zaznaczony fragment w otwartej komórce kopiuje samo pole tekstowe (RowsList go pomija).
+        if (TableKeys.IsCopy(e) && (RowsList(e) ?? (e.Source == body.Content ? body.Content as ListBox : null)) is { } copied) { e.Handled = CopyCurrent(copied); return; }
         if (RowsList(e) is not { } list) return;
         if ((e.Key is Key.Enter or Key.Tab) && (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift))
         {

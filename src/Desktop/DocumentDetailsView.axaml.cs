@@ -1,7 +1,5 @@
-using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.VisualTree;
 using Vatowiec.Desktop.ViewModels;
 
@@ -15,6 +13,7 @@ public partial class DocumentDetailsView : UserControl
     public DocumentDetailsView()
     {
         InitializeComponent();
+        DetailLineTable.RowMenu = LineMenu;
         DataContextChanged += (_, _) =>
         {
             if (details is not null) details.Leaving -= FinishEditing;
@@ -24,13 +23,11 @@ public partial class DocumentDetailsView : UserControl
     }
 
     public const string SaveAsProductLabel = "Zapisz w kartotece towarów i usług";
-    public ContextMenu? OpenedLineMenu { get; private set; }
 
     // ADR-092 §11.26: prawy przycisk na pozycji. Klawisz menu i nagłówek nadal otwierają „Kolumny” (ConfigurableTable).
-    private void LineMenuRequested(object? sender, ContextRequestedEventArgs e)
+    private MenuItem[] LineMenu(object value)
     {
-        if (sender is not ListBox list || details is not { } screen || !e.TryGetPosition(list, out Point _) ||
-            (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true)?.DataContext is not DocumentDetailRow row) return;
+        if (details is not { } screen || value is not DocumentDetailRow row) return [];
         var save = new MenuItem { Header = SaveAsProductLabel, IsEnabled = screen.CanSaveAsProduct(row) };
         AutomationProperties.SetAutomationId(save, "SaveDetailLineAsProduct");
         save.Click += (_, _) =>
@@ -39,9 +36,7 @@ public partial class DocumentDetailsView : UserControl
             model.Trail.Action(ReportTrail.Button(SaveAsProductLabel)!);
             UiActions.Run(() => screen.SaveAsProduct(row), model.ReportUnexpectedError);
         };
-        OpenedLineMenu = new ContextMenu { ItemsSource = new[] { save } };
-        OpenedLineMenu.Open(list);
-        e.Handled = true;
+        return [save];
     }
 
     // Wartość wpisana w komórce zapisuje się także po kliknięciu innego dokumentu na liście.
