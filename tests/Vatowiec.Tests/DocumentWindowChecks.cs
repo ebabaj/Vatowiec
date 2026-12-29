@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Vatowiec.Desktop;
@@ -75,6 +76,82 @@ internal static class DocumentWindowChecks
         var texts = table.GetVisualDescendants().OfType<TextBlock>().Select(x => x.Text).ToArray();
         Assert.Superset(new HashSet<string?> { "Numer faktury zaliczkowej", "ZAL 3/2026", "5555555555-20261010-BBBBBBBBBBBB-01", DocumentAdvanceRow.InDocuments, DocumentAdvanceRow.Missing }, texts.ToHashSet());
     });
+
+    private static TableFiltersButton[] FiltersButtons(Window window) => [.. window.GetVisualDescendants().OfType<TableFiltersButton>().Where(x => x.IsEffectivelyVisible)];
+    private static async Task ClickOn(Window window, Control control)
+    {
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left); window.MouseUp(point, MouseButton.Left); await Settle();
+    }
+
+    // ADR-079 §17: przycisk na pasku filtrów liczy filtry kolumn i usuwa je jednym kliknięciem; okres, wyszukiwanie i firma zostają.
+    internal static Task FiltersAreClearedFromToolbar() => InWindow(async (window, model, api) =>
+    {
+        var table = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.Name == "DocumentTable");
+        var button = Assert.Single(FiltersButtons(window));
+        Assert.Equal((0, false, "DocumentsClearFiltersButton"), (button.Count, button.IsEffectivelyEnabled, AutomationProperties.GetAutomationId(button)));
+        Assert.True(button.TranslatePoint(new Point(0, button.Bounds.Height), window)!.Value.Y <= table.TranslatePoint(default, window)!.Value.Y);
+        var width = button.Bounds.Width;
+        TextBlock Title(string column) => table.HeaderCells.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Classes.Contains("tableColumnTitle") && x.Text == model.DocumentColumns.Single(c => c.Id == column).Label);
+        Assert.DoesNotContain("filtered", Title("Number").Classes);
+
+        model.Documents!.SearchText = "FV"; await model.ChangeSort("Documents", "Number", false); await Settle();
+        await model.ApplyFilter("Documents", "Number", new("Number", ["FV 7/2026"]));
+        await model.ApplyFilter("Documents", "IssueDate", new("IssueDate", From: "2026-11-01", To: "2026-11-30")); await Settle();
+        var before = api.DocumentSearches[^1]; var company = model.SelectedCompany; var period = model.Documents.Period.Value;
+        Assert.Equal((2, 2, true), (before.Filters!.Length, button.Count, button.IsEffectivelyEnabled));
+        Assert.Equal(width, button.Bounds.Width, 1.0); // pasek nie zmienia układu
+        Assert.Contains(button.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "2" && x.IsEffectivelyVisible);
+        Assert.Equal("Usuń filtry kolumn (2)", AutomationProperties.GetName(button));
+        Assert.Contains(Title("Number").Text!, (string)ToolTip.GetTip(button)!);
+        Assert.Contains("filtered", Title("Number").Classes);
+        // Menu nagłówka zostaje i ma to samo polecenie.
+        table.OpenHeaderMenu(); await Settle();
+        Assert.True(table.OpenedHeaderMenu!.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "Usuń wszystkie filtry")).IsEnabled);
+        table.OpenedHeaderMenu.Close(); await Settle();
+
+        var searches = api.DocumentSearches.Count;
+        await ClickOn(window, button);
+        var after = api.DocumentSearches[^1];
+        Assert.Equal(searches + 1, api.DocumentSearches.Count); Assert.Null(after.Filters); Assert.Empty(model.DocumentFilters);
+        Assert.Equal((before.Period, before.Text, "FV"), (after.Period, after.Text, after.Text)); Assert.Equal(before.Sort, after.Sort);
+        Assert.Equal((period, company), (model.Documents.Period.Value, model.SelectedCompany));
+        Assert.Equal((0, false), (button.Count, button.IsEffectivelyEnabled)); Assert.DoesNotContain("filtered", Title("Number").Classes);
+        Assert.Contains("Przycisk „Usuń filtry kolumn”", model.Trail.Text);
+
+        // Tabela szczegółów ma własny przycisk nad nagłówkiem — tylko gdy ma filtry; pasek ekranu liczy dalej filtry listy.
+        model.Documents.Selected = model.Documents.Rows[0]; await model.Documents.Details.Loading; await Settle();
+        await model.ApplyFilter("Documents", "Number", new("Number", ["FV 7/2026"]));
+        await model.ApplyFilter("DocumentLines", "Name", new("Name", ["Usługa A"])); await Settle();
+        var own = Assert.Single(FiltersButtons(window), x => x != button);
+        Assert.Equal((1, "DetailLineTable", 1), (own.Count, own.Table!.Name, button.Count));
+        await ClickOn(window, own);
+        Assert.Empty(model.FiltersOf("DocumentLines")); Assert.Single(model.DocumentFilters); Assert.Same(button, Assert.Single(FiltersButtons(window)));
+    });
+
+    // Ekran z kilkoma widokami: przycisk dotyczy tabeli, którą widać.
+    internal static Task FiltersButtonFollowsVisibleTable() => InWindow(async (window, model, api) =>
+    {
+        await model.OpenVatRegisters(); await Settle();
+        Assert.Equal("EntryTable", Assert.Single(FiltersButtons(window)).Table!.Name);
+        model.VatRegisters!.View = VatRegistersViewModel.Views[1]; await Settle();
+        Assert.Equal("PendingTable", Assert.Single(FiltersButtons(window)).Table!.Name);
+        // Ekran bez paska filtrów: przycisk stoi w wierszu tytułu.
+        model.CloseDocumentArea(); await model.OpenDeclarations(); await Settle();
+        var button = Assert.Single(FiltersButtons(window));
+        var title = window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.IsEffectivelyVisible && AutomationProperties.GetAutomationId(x) == "ScreenTitle");
+        Assert.Equal(("DeclarationTable", 0), (button.Table!.Name, Grid.GetRow(button)));
+        Assert.InRange(button.TranslatePoint(default, window)!.Value.Y, title.TranslatePoint(default, window)!.Value.Y - 8, title.TranslatePoint(new Point(0, title.Bounds.Height), window)!.Value.Y);
+    });
+
+    // Każda tabela okna głównego jest podłączona do wspólnego usuwania filtrów.
+    internal static void EveryTableClearsFilters(Window window)
+    {
+        var handler = typeof(ConfigurableTable).GetField(nameof(ConfigurableTable.ClearFiltersRequested), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var tables = window.GetLogicalDescendants().OfType<ConfigurableTable>().ToArray();
+        Assert.True(tables.Length > 25, $"Znaleziono tylko {tables.Length} tabel.");
+        Assert.All(tables, x => Assert.True(handler.GetValue(x) is not null, $"Tabela {x.TableId} ({x.Name}) nie obsługuje usuwania filtrów."));
+    }
 
     // Kolumna operacji w niskim oknie: przyciski są ciaśniejsze, a „Zapisz do arkusza” i „Zamknij” nie znikają pod dolną krawędzią.
     // Gdy nie starcza nawet tego, kolumnę się przewija.

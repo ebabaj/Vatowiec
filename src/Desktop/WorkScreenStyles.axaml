@@ -9,13 +9,15 @@
     <Setter Property="Template">
       <ControlTemplate>
         <Grid RowDefinitions="*,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="{x:Static desktop:WorkScreenMetrics.OperationColumnGap}">
-          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="{x:Static desktop:WorkScreenMetrics.SectionSpacing}">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="*,Auto" RowSpacing="{x:Static desktop:WorkScreenMetrics.SectionSpacing}">
             <TextBlock Classes="screenTitle" Text="{TemplateBinding Title}" AutomationProperties.AutomationId="ScreenTitle"/>
+            <!-- ADR-079 §17: filtry kolumn głównej tabeli ekranu; wiersz wybiera WorkScreen (pasek filtrów, a bez niego tytuł). -->
+            <desktop:TableFiltersButton Name="PART_Filters" Grid.Row="1" Grid.Column="1" VerticalAlignment="Bottom" Margin="8,0,0,4"/>
             <ContentPresenter Grid.Row="1" Name="PART_Toolbar" Content="{TemplateBinding Toolbar}"
                               IsVisible="{Binding $parent[desktop:WorkScreen].Toolbar, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-            <ContentPresenter Grid.Row="2" Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+            <ContentPresenter Grid.Row="2" Grid.ColumnSpan="2" Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                               HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-            <ContentPresenter Grid.Row="3" Name="PART_Footer" Content="{TemplateBinding Footer}"
+            <ContentPresenter Grid.Row="3" Grid.ColumnSpan="2" Name="PART_Footer" Content="{TemplateBinding Footer}"
                               IsVisible="{Binding $parent[desktop:WorkScreen].Footer, Converter={x:Static ObjectConverters.IsNotNull}}"/>
           </Grid>
           <desktop:OperationColumn Grid.Column="1" Operations="{TemplateBinding Operations}"

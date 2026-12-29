@@ -226,6 +226,8 @@ w wierszu `METHOD`. Zapłata ma tylko własną formę, nieznana nazwa zostaje w 
 musi wywołać `AdvanceLinks.Waiting`. Daty i kwoty, której nie ma w źródle ani w powiązanym dokumencie, program nie podaje. Powiązanie `ADV` nie jest fakturą korygowaną — pomijaj je, szukając faktury pierwotnej. Dawnych dokumentów nie uzupełniamy (decyzja właściciela 2026-12-29: „tylko dla nowo importowanych”).
 **Kopiowanie komórki (właściciel 2026-12-29, ADR-079 §16):** Ctrl+C i „Kopiuj wartość” obsługuje wyłącznie `ConfigurableTable`, tekst podaje `TableCells.TextToCopy`, a do schowka zapisuje `ClipboardText.Write` —
 nowy ekran niczego nie dodaje, a własne pozycje menu wiersza podaje przez `RowMenu`. „Skopiowano” wolno napisać dopiero po udanym zapisie do schowka.
+**Usuwanie filtrów (właściciel 2026-12-29, ADR-079 §17):** przycisk z liczbą filtrów kolumn to wyłącznie `TableFiltersButton`; tabelę ekranu wybiera dla niego `WorkScreen`, a pozostałe tabele pokazują go nad nagłówkiem.
+Usuwa zawsze przez `MainViewModel.ClearFilters` i nie rusza okresu, wyszukiwania ani innych pól paska — nowy ekran niczego nie dodaje.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

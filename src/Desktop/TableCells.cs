@@ -189,7 +189,7 @@ public sealed class TableCells : StackPanel
                 TextAlignment = !header && column.DataType is "Decimal" or "Integer" ? TextAlignment.Right : TextAlignment.Left
             };
             label.Classes.Add("tableCell");
-            if (header) label.Classes.Add("tableColumnTitle");
+            if (header) { label.Classes.Add("tableColumnTitle"); label.Classes.Set("filtered", Filters?.Any(f => f.Column == column.Id) == true); }
             // Nagłówek z objaśnieniem (np. pole JPK w Rejestrach VAT) — dymek zawsze: nazwa kolumny i objaśnienie.
             if (header && column.Hint is { Length: > 0 } hint) ToolTip.SetTip(label, column.Label + Environment.NewLine + hint);
             else TrimmedTextToolTip.Attach(label);

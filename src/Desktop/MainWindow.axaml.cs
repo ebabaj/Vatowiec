@@ -30,6 +30,7 @@ public partial class MainWindow : Window, IProgramWindow
     {
         if (!ReferenceEquals(e.Source, button) || GetTopLevel(button)?.DataContext is not MainViewModel model || AutomationProperties.GetAutomationId(button) == "ReportShownError") return;
         var label = button.DataContext is WorkspaceOperation operation && operation.Command == button.Command ? operation.Label
+            : button is TableFiltersButton ? TableFiltersButton.Label
             : button.Content is string text && BindingOperations.GetBindingExpressionBase(button, ContentProperty) is null ? text : null;
         if (ReportTrail.Button(label, (button.DataContext as DocumentPartyBox)?.Title) is { } step) model.Trail.Action(step);
     });

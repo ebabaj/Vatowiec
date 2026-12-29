@@ -64,6 +64,9 @@ public sealed class DesktopStartupSmokeTests
                             await TableKeyboardLikeSpreadsheet();
                             await TableCopyChecks.Run();
                             TableCopyChecks.EveryTableSupportsCopy(window);
+                            DocumentWindowChecks.EveryTableClearsFilters(window);
+                            await DocumentWindowChecks.FiltersAreClearedFromToolbar();
+                            await DocumentWindowChecks.FiltersButtonFollowsVisibleTable();
                             await LastRowAboveHorizontalScrollBar();
                             await OversizedWindowFitsScreen(window);
                             await DocumentWindowChecks.SwitchedCompanyKeepsMenu();

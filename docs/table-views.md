@@ -11,6 +11,12 @@ i na liście dokumentów to samo robi „Zapisz do arkusza” po prawej. Arkusz 
 i kolejnością tabeli; brakującą kolumnę włącz najpierw w „Kolumny”. Plik otwiera się od razu, a zostaje w
 `Dokumenty\[Firma]\Raporty\Arkusze`. Każdy zapis to nowy plik. Szczegóły: [ADR-094](adr/ADR-094-zapis-tabeli-do-arkusza.md).
 
+## Filtry kolumn
+
+Lejek w nagłówku kolumny ustawia filtr. Kolumna z filtrem ma zieloną nazwę i pełny lejek. Przycisk z przekreślonym lejkiem na pasku nad
+tabelą pokazuje, ile filtrów działa, a kliknięcie usuwa wszystkie. Okres, wyszukiwanie i sortowanie zostają bez zmian. To samo robi „Usuń
+wszystkie filtry” pod prawym przyciskiem na nagłówku. Szczegóły: [ADR-079](adr/ADR-079-standard-ekranu-tabel-i-edycji-komorek.md) §17.
+
 ## Korzystanie z interfejsu
 
 Network rozpoczyna logowanie ze zwiniętym „Ustawienia połączenia” pod formularzem.

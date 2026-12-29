@@ -145,9 +145,21 @@ public sealed class ConfigurableTable : Grid
     public event EventHandler<ColumnFilterEventArgs>? FilterRequested;
     public event EventHandler? ClearFiltersRequested;
 
+    // ADR-079 §17: przycisk usuwania filtrów tej tabeli jest na pasku ekranu (WorkScreen); inaczej tabela pokazuje własny, dopóki ma filtry.
+    private readonly TableFiltersButton ownFilters = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(4) };
+    private readonly Panel ownFiltersRow = new() { IsVisible = false };
+    private WorkScreen? screen;
+    public bool HasSharedFiltersButton { get => hasSharedFilters; internal set { hasSharedFilters = value; ShowOwnFilters(); } }
+    private bool hasSharedFilters;
+    private void ShowOwnFilters() => ownFiltersRow.IsVisible = !hasSharedFilters && Filters is { Length: > 0 };
+    public void ClearFilters() => ClearFiltersRequested?.Invoke(this, EventArgs.Empty);
+
     public ConfigurableTable()
     {
-        RowDefinitions = new RowDefinitions("*,Auto");
+        RowDefinitions = new RowDefinitions("Auto,*,Auto");
+        ownFilters.Table = this;
+        ownFiltersRow.Children.Add(ownFilters);
+        Children.Add(ownFiltersRow);
         heading.Content = cells;
         header = new Grid();
         header.Classes.Add("tableHeader");
@@ -186,12 +198,13 @@ public sealed class ConfigurableTable : Grid
         clip.Classes.Add("surfaceClip");
         card.Child = clip;
         card.Classes.Add("surfaceCard");
+        SetRow(card, 1);
         Children.Add(card);
 
         // ADR-079: powiększenie tabel jest jedno — suwak w pasku stanu okna (makieta właściciela). Własny suwak tabeli
         // (ShowZoom) tylko dla tabeli poza oknem głównym.
         zoomBar.Bind(TableZoomBar.ZoomProperty, new Avalonia.Data.Binding(nameof(Zoom)) { Source = this, Mode = Avalonia.Data.BindingMode.TwoWay });
-        SetRow(zoomBar, 1);
+        SetRow(zoomBar, 2);
         Children.Add(zoomBar);
         ApplyZoom();
 
@@ -324,7 +337,7 @@ public sealed class ConfigurableTable : Grid
         menu.Items.Add(autoFilter);
         var clear = new MenuItem { Header = "Usuń wszystkie filtry", IsEnabled = Filters is { Length: > 0 } };
         AutomationProperties.SetAutomationId(clear, id + "ClearFilters");
-        clear.Click += (_, _) => ClearFiltersRequested?.Invoke(this, EventArgs.Empty);
+        clear.Click += (_, _) => ClearFilters();
         menu.Items.Add(clear);
         menu.Items.Add(new Separator());
         menu.Items.Add(Command("Zapisz do arkusza (XLSX)", id + "SaveSheet", TableMenuAction.SaveSheet,
@@ -514,8 +527,8 @@ public sealed class ConfigurableTable : Grid
 
     // §11.22: zapis komórki podmienia wiersz (TableRows.Replace) — kursor i otwarta komórka przechodzą do nowego wiersza, zanim program
     // obsłuży następny klawisz.
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); TableRows.Replacing += RowReplacing; TableRows.Refreshed += RowsRefreshed; }
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); TableRows.Replacing -= RowReplacing; TableRows.Refreshed -= RowsRefreshed; }
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); screen = this.FindAncestorOfType<WorkScreen>(); screen?.AddTable(this); TableRows.Replacing += RowReplacing; TableRows.Refreshed += RowsRefreshed; }
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); screen?.RemoveTable(this); screen = null; TableRows.Replacing -= RowReplacing; TableRows.Refreshed -= RowsRefreshed; }
     private void RowsRefreshed(object rows, object current)
     {
         if (body.Content is ListBox list && ReferenceEquals(list.ItemsSource, rows) && list.SelectedItem != current && list.Items.Contains(current)) list.SelectedItem = current;
@@ -574,7 +587,7 @@ public sealed class ConfigurableTable : Grid
         if (change.Property == ZoomProperty) ApplyZoom();
         if (change.Property == ShowZoomProperty) zoomBar.IsVisible = ShowZoom;
         if (change.Property == SortProperty) cells.Sort = Sort;
-        if (change.Property == FiltersProperty) cells.Filters = Filters;
+        if (change.Property == FiltersProperty) { cells.Filters = Filters; ShowOwnFilters(); }
         if (change.Property == ViewProperty) SyncColumnItems();
         if (change.Property == AutoFilterOffProperty || change.Property == TableIdProperty) cells.Filterable = IsAutoFilterOn;
     }

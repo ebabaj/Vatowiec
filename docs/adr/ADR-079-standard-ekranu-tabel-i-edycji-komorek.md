@@ -355,3 +355,16 @@ kopiowało tylko pole tekstowe otwartej komórki, a komórki tylko do odczytu ni
 - **Komunikat** „Skopiowano…” pojawia się dopiero po udanym zapisie. Gdy schowek trzyma inny program, Avalonia ponawia próbę przez około sekundę, a potem
   program mówi, że nie skopiował i że w schowku może być wcześniejsza wartość. Zapis robi `ClipboardText.Write`, wspólny z kopiowaniem przelewu i zgłoszenia błędu.
 - Pilnują tego `TableCopyTests` i `TableCopyChecks` (także na GitHubie) oraz `TableCopyUiTests` — prawdziwe okno i schowek Windows odczytany przez osobny proces.
+
+## 17. Przycisk usuwania filtrów (2026-12-29)
+
+Polecenie właściciela: aktywne filtry mają być widoczne w każdej tabeli i znikać jednym kliknięciem. Dotąd usuwało je tylko menu nagłówka.
+
+- **Na pasku filtrów** po prawej stoi `TableFiltersButton`: przekreślony lejek i liczba filtrów kolumn. Dymek wymienia kolumny z filtrem. Bez filtrów
+  przycisk jest przygaszony i ma tę samą szerokość, więc pasek nie zmienia układu. Na ekranie bez paska filtrów stoi w wierszu tytułu.
+- **Tabela** jest najwyższą widoczną tabelą ekranu, poza tabelami szczegółów. Wybiera ją wyłącznie `WorkScreen`, więc nowy ekran niczego nie dodaje.
+- **Pozostałe tabele** (szczegóły dokumentu, karta kontrahenta, tabele w formularzach) pokazują ten sam przycisk nad nagłówkiem, dopóki mają filtry.
+- **Usuwanie** idzie tą samą drogą co „Usuń wszystkie filtry” w menu nagłówka: `ConfigurableTable.ClearFilters` → `MainViewModel.ClearFilters`. Okres, wyszukiwanie,
+  pozostałe pola nad tabelą, sortowanie i firma zostają. Znikają też filtry czekające na ukrytych kolumnach; liczba ich nie obejmuje, bo nie działają.
+- **Kolumna z filtrem** ma pełny zielony lejek i zieloną nazwę.
+- Pilnują tego `DocumentWindowChecks` (także na GitHubie), razem ze sprawdzeniem, że każda tabela okna głównego obsługuje usuwanie filtrów.

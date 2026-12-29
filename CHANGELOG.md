@@ -23,6 +23,8 @@ danych i dostosowuje je do nowej wersji.
 - **Zestawienie roczne VAT.** Nowy raport w menu RAPORTY: 12 miesięcy roku w jednej tabeli, ze sprzedażą i zakupami netto, VAT należnym, VAT naliczonym
   do odliczenia, różnicą i stanem deklaracji, a na końcu suma roku. Przy rozliczeniu kwartalnym są też podsumowania kwartałów. Kwoty z ewidencji i z pliku
   JPK_VAT są osobno, a gdy ewidencja zmieniła się po wysłaniu, program o tym mówi. Z miesiąca przejdziesz do jego rejestru, a tabelę zapiszesz do arkusza.
+- **Filtry widać i usuwasz je jednym kliknięciem.** Na pasku nad każdą tabelą jest przycisk z lejkiem i liczbą działających filtrów kolumn; dymek mówi, które
+  to kolumny. Kliknięcie usuwa wszystkie, a okres, wyszukiwanie i sortowanie zostają. Kolumna z filtrem ma zieloną nazwę i pełny lejek.
 - **„Zamknij” zawsze widoczne.** Na ekranie, na którym w trakcie pracy przybywało przycisków po prawej, ostatni z nich był ucięty.
 
 ## 0.2.6 — 27 grudnia 2026

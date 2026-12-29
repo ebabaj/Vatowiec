@@ -187,9 +187,49 @@ public sealed class WorkScreen : ContentControl
     public IEnumerable? Operations { get => GetValue(OperationsProperty); set => SetValue(OperationsProperty, value); }
     public object? Strip { get => GetValue(StripProperty); set => SetValue(StripProperty, value); }
 
+    // ADR-079 §17: przycisk usuwania filtrów na pasku należy do głównej tabeli ekranu — najwyższej widocznej, poza tabelami szczegółów.
+    // Ekran bez paska filtrów pokazuje go w wierszu tytułu. Widoki ekranu podmieniają tabele przez IsVisible, dlatego wybór powtarza układ okna.
+    private readonly List<ConfigurableTable> tables = [];
+    private TableFiltersButton? filters;
+    internal void AddTable(ConfigurableTable table) { if (!tables.Contains(table)) tables.Add(table); }
+    internal void RemoveTable(ConfigurableTable table)
+    {
+        tables.Remove(table);
+        if (filters?.Table == table) filters.Table = null;
+        table.HasSharedFiltersButton = false;
+    }
+
+    public WorkScreen() => LayoutUpdated += (_, _) => FollowTable();
+
+    protected override void OnApplyTemplate(Avalonia.Controls.Primitives.TemplateAppliedEventArgs e)
+    {
+        base.OnApplyTemplate(e);
+        if (filters is not null) filters.Table = null;
+        filters = e.NameScope.Find<TableFiltersButton>("PART_Filters");
+        PlaceFilters();
+    }
+
+    private void PlaceFilters()
+    {
+        if (filters is null) return;
+        Grid.SetRow(filters, Toolbar is null ? 0 : 1);
+        filters.MinHeight = Toolbar is null ? 30 : 36; // jak pola paska (styl .screenToolbar)
+    }
+
+    private void FollowTable()
+    {
+        if (filters is null || !IsEffectivelyVisible) return;
+        var main = tables.Where(x => x.IsEffectivelyVisible && !x.IsDetails).MinBy(x => x.TranslatePoint(default, this)?.Y ?? double.MaxValue);
+        if (filters.Table == main) return;
+        if (filters.Table is { } old) old.HasSharedFiltersButton = false;
+        filters.Table = main;
+        if (main is not null) main.HasSharedFiltersButton = true;
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == ToolbarProperty) PlaceFilters();
         // Pasek i komunikat są logicznymi dziećmi ekranu (jak nagłówek HeaderedContentControl) — dziedziczą DataContext.
         if (change.Property != ToolbarProperty && change.Property != FooterProperty && change.Property != StripProperty) return;
         if (change.Property == ToolbarProperty && change.NewValue is Control toolbar) toolbar.Classes.Add("screenToolbar");
