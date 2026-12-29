@@ -116,6 +116,7 @@ public sealed class TableAppearanceUiTests
                         await flyout.Apply(); await Until(() => !model.IsContractorLoading && model.ContractorFilters.Length == 1);
                         var applied = Assert.Single(api.LastSearch!.Filters!);
                         Assert.Equal((sorted, "FIXTURE", true), (applied.Column, string.Join(",", applied.Values!), applied.Empty));
+                        await Task.Delay(100); // nagłówek powstaje od nowa przy najbliższym rozmieszczeniu (ADR-109)
                         funnel = contractorTable.HeaderCells.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("tableFilterButton"));
                         Assert.Contains("active", funnel.Classes);
                         var tableMenu = await TableUi.OpenHeaderMenu(contractorTable);
@@ -222,7 +223,7 @@ public sealed class TableAppearanceUiTests
         // ADR-079 §9: menu nagłówka — „Kolumny” (ptaszki), autofiltr, usunięcie filtrów i układ domyślny; bez osobnego okna.
         var menu = await TableUi.OpenHeaderMenu(table);
         // ADR-094: przed układem domyślnym zapis tabeli do arkusza.
-        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Zapisz do arkusza (XLSX)", "Przywróć domyślny układ"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string).Take(5));
+        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Sortuj dwuklikiem", "Zapisz do arkusza (XLSX)", "Przywróć domyślny układ"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string).Take(6));
         menu.Close(); await Task.Delay(60);
         var first = table.Columns![0].Id;
         await TableUi.ShowColumns(table, model, [first]);
