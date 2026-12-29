@@ -1359,7 +1359,8 @@ przeniesiony przed tą zmianą nie jest przez nią „zmieniony w starym program
 (`LegacyDocument.IsUnchanged`), bo inaczej import zastąpiłby go razem
 z ewidencją VAT.
 
-**Dokumenty zaimportowane wcześniej — PROPOZYCJA, niewdrożona.** Same się nie
+**Dokumenty zaimportowane wcześniej — ODRZUCONE** (właściciel 2026-12-29:
+„tylko dla nowo importowanych zmiana”). Same się nie
 uzupełnią:
 
 - z KSeF — ponowne dodanie zastępuje całą treść, a dokumentów poprawionych
@@ -1431,7 +1432,8 @@ powiązania da się odtworzyć:
 - dokumentów poprawionych ręcznie albo ujętych w ewidencji ta droga nie rusza,
   bo zastępuje całą treść.
 
-*PROPOZYCJA, niewdrożona:* polecenie, które po podglądzie dopisuje z oryginału
+*ODRZUCONE* (właściciel 2026-12-29: „tylko dla nowo importowanych zmiana”):
+polecenie, które po podglądzie dopisuje z oryginału
 XML same powiązania `ADV`. Dotyczyłoby tylko dokumentów połączonych ze skrzynką
 i bez żadnego powiązania `ADV`, a dokumenty w trakcie wysyłki pomijało. Reszty
 dokumentu i ewidencji by nie zmieniało. Wdrożenie wymaga decyzji właściciela.
