@@ -638,13 +638,16 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
     // stronie, z tą samą regułą kompletności co zakładka dokumentu (VatEntryRules.Coverage), liczone zbiorczo.
     // Miesiąc dokumentu: sprzedaż — data sprzedaży (bez niej wystawienia), zakup — data wpływu (bez niej wystawienia);
     // dokumenty bez dat — w każdym miesiącu.
-    public Task<VatPendingDocument[]> Pending(VatPendingRequest? request, CancellationToken ct) => Pending(request, true, 5000, ct);
+    public Task<VatPendingDocument[]> Pending(VatPendingRequest? request, CancellationToken ct) => Pending(request, true, ct);
 
     // ADR-092 §3.4: liczba dokumentów do ujęcia w każdym miesiącu zakresu (zakładki miesięcy); dokumenty bez dat — Period null.
     public async Task<DocumentMonthCount[]> PendingMonths(VatPendingRequest? request, CancellationToken ct) =>
-        PendingMonth.Counts((await Pending(request, false, 50_000, ct)).GroupBy(x => x.PeriodDate is { } date ? TablePeriods.Of(date) : 0).ToDictionary(x => x.Key, x => x.Count()));
+        PendingMonth.Counts((await Pending(request, false, ct)).GroupBy(x => x.PeriodDate is { } date ? TablePeriods.Of(date) : 0).ToDictionary(x => x.Key, x => x.Count()));
 
-    private async Task<VatPendingDocument[]> Pending(VatPendingRequest? request, bool names, int limit, CancellationToken ct)
+    // Ile dokumentów miesięcy program sprawdza i ile „do ujęcia” pokazuje naraz. Dokumenty już ujęte nie zajmują miejsca na liście (ADR-109).
+    private const int PendingChecked = 200_000, PendingShown = 5000;
+
+    private async Task<VatPendingDocument[]> Pending(VatPendingRequest? request, bool names, CancellationToken ct)
     {
         if (request is null || request.Register is not (VatRegisterKind.Sale or VatRegisterKind.Purchase) || !TablePeriods.ValidMonth(request.From) ||
             !TablePeriods.ValidMonth(request.To) || request.From > request.To || TablePeriods.Months(request.From, request.To) > TablePeriods.MaxMonths)
@@ -657,7 +660,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         candidates = candidates.Where(x => (x.Direction == DocumentDirection.Sale ? x.Document.SaleDate ?? x.Document.IssueDate : x.Document.ReceivedDate ?? x.Document.IssueDate) == null ||
             (x.Direction == DocumentDirection.Sale ? x.Document.SaleDate ?? x.Document.IssueDate : x.Document.ReceivedDate ?? x.Document.IssueDate) >= first &&
             (x.Direction == DocumentDirection.Sale ? x.Document.SaleDate ?? x.Document.IssueDate : x.Document.ReceivedDate ?? x.Document.IssueDate) < next);
-        var docs = await candidates.Select(x => new
+        var docs = await candidates.OrderBy(x => x.Document.Id).Select(x => new
         {
             x.Document.Id,
             x.Document.DocumentKindId,
@@ -669,10 +672,9 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
             x.Document.ReceivedDate,
             x.Document.CurrencyCode,
             x.Document.TotalAmount,
-            x.Document.Attention,
-            CounterpartyName = names ? x.CounterpartyName : null
-        }).Take(limit + 1).ToListAsync(ct);
-        if (docs.Count > limit) throw Error(400, "vat_pending_too_many", "Za dużo dokumentów w wybranych miesiącach — wybierz krótszy okres.");
+            x.Document.Attention
+        }).Take(PendingChecked + 1).ToListAsync(ct);
+        if (docs.Count > PendingChecked) throw Error(400, "vat_pending_too_many", "Za dużo dokumentów w wybranych miesiącach — wybierz krótszy okres.");
         var ids = docs.Select(x => x.Id).ToList();
         var kinds = await db.DocumentKinds.AsNoTracking().ToDictionaryAsync(x => x.Id, x => new { x.DefaultSaleVatRegisterId, x.DefaultPurchaseVatRegisterId }, ct);
         var summaries = (await db.DocumentVatSummaries.AsNoTracking().Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.Id)
@@ -703,10 +705,16 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
             var coverage = VatEntryRules.Coverage(side, source, map, [.. byDocument[d.Id]], null, null);
             if (coverage.State is not (VatCoverageStates.None or VatCoverageStates.Partial or VatCoverageStates.Unknown or VatCoverageStates.Check)) continue;
             pending.Add(new VatPendingDocument(d.Id, d.Symbol, d.Number, d.IssueDate,
-                d.Direction == DocumentDirection.Sale ? d.SaleDate ?? d.IssueDate : d.ReceivedDate ?? d.IssueDate, d.CounterpartyName, d.TotalAmount,
+                d.Direction == DocumentDirection.Sale ? d.SaleDate ?? d.IssueDate : d.ReceivedDate ?? d.IssueDate, null, d.TotalAmount,
                 d.CurrencyCode, coverage.State, coverage.Groups.Sum(g => g.NetAmount - g.CoveredNet), coverage.Groups.Sum(g => g.VatAmount - g.CoveredVat)));
         }
-        return [.. pending];
+        if (!names) return [.. pending];
+        if (pending.Count > PendingShown) throw Error(400, "vat_pending_too_many", "Za dużo dokumentów do ujęcia w wybranych miesiącach — wybierz krótszy okres.");
+        // Nazwy tylko dla dokumentów, które zostały na liście.
+        var shown = pending.Select(x => x.DocumentId).ToList();
+        var counterparties = await DocumentTableQuery.Rows(db).Where(x => shown.Contains(x.Document.Id)).Select(x => new { x.Document.Id, x.CounterpartyName })
+            .ToDictionaryAsync(x => x.Id, x => x.CounterpartyName, ct);
+        return [.. pending.Select(x => x with { CounterpartyName = counterparties.GetValueOrDefault(x.DocumentId) })];
     }
 
     // §7.11: podpowiedzi ulgi na złe długi (sprzedaż) i korekty niezapłaconego zakupu: dokumenty strony z terminem płatności
