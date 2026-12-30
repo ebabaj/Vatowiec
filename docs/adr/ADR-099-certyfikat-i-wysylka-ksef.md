@@ -19,7 +19,17 @@ Certyfikat jest ważny do 2 lat, a token krócej (Dz.U. 2026 poz. 1771, sprawdzo
 
 Nowy token program przyjmuje bez zmian: ma do 160 znaków, znak `|` jest dozwolony, a logowanie (`auth/ksef-token`)
 zostaje to samo. Po końcu ważności KSeF odpowiada kodem 450, a program pokazuje „Token poza okresem ważności”
-przy ostatnim pobraniu. Wcześniejszego ostrzeżenia, jak przy certyfikacie, przy tokenie nie ma.
+przy ostatnim pobraniu.
+
+Program ostrzega też wcześniej (właściciel 2026-12-30: „Tak, dodaj ostrzeżenie o kończącym się tokenie KSeF”):
+
+1. Okno ustawień pokazuje dzień, do którego token jest ważny, a od 30 dni przed końcem — ostrzeżenie, jak przy certyfikacie.
+   Gdy program loguje się certyfikatem, token jest nieużywany i ostrzeżenia nie ma.
+2. Datę odczytuje z tokenu wyłącznie `KsefTokenValidity`: nowy token ma ją w treści (`exp-RRRRMMDD`), a dawny zaczyna się
+   od daty utworzenia i na produkcji podlega terminowi z tabeli. Gdy data z tokenu nie wynika, program mówi, że jej nie zna.
+3. Datę zapisuje API razem z nowym tokenem (`security.KsefConfiguration.TokenValidTo`, migracja `KsefTokenValidToAdr099`).
+   Tokenom zapisanym wcześniej uzupełnia ją usługa Operations przy najbliższym udanym pobraniu.
+4. Data służy tylko do ostrzeżenia. O tym, czy token jest ważny, rozstrzyga KSeF — program logowania nie wstrzymuje.
 
 ## 2. Wczytanie certyfikatu
 

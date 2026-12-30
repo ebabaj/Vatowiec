@@ -74,7 +74,7 @@ Bez przedłużenia od 1 stycznia wraca 23%, więc stawkę paliwa w kartotece tow
 
 | Akt | Czego dotyczy | Program |
 |---|---|---|
-| Dz.U. 2026 poz. 1771 (#8 i #10) | tokeny KSeF: nowa ważność i nowy rodzaj tokenu od 1.01.2027 | bez zmian w kodzie; terminy w ADR-099 §1 |
+| Dz.U. 2026 poz. 1771 (#8 i #10) | tokeny KSeF: nowa ważność i nowy rodzaj tokenu od 1.01.2027 | logowanie bez zmian; dodane ostrzeżenie o końcu ważności tokenu, terminy w ADR-099 §1 |
 | Dz.U. 2026 poz. 1771 (#8 i #10) | certyfikat i token ograniczone do jednego NIP | bez zmian; program loguje się zawsze w kontekście NIP firmy |
 | Dz.U. 2026 poz. 1771 (#8 i #10) | uprawnienie do identyfikatorów zbiorczych | bez wpływu, program ich nie używa |
 | Dz.U. 2026 poz. 1776 (#9) | program pilotażowy leczenia zapalenia stawów | bez wpływu, składki zdrowotnej nie dotyczy |

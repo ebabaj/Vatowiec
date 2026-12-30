@@ -71,6 +71,7 @@ public static class KsefEndpoints
             CertificateName = row.CertificateName,
             CertificateValidToUtc = row.CertificateValidToUtc,
             CertificateSavedAtUtc = row.CertificateSavedAtUtc,
+            TokenValidTo = row.TokenValidTo,
             SendingEnabled = row.SendingEnabled
         };
     }
@@ -133,7 +134,7 @@ public static class KsefEndpoints
             db.CompanyProfileChanges.Add(new CompanyProfileChange(actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, Sending(row.SendingEnabled), Sending(sending)));
             row.SendingEnabled = sending;
         }
-        if (sealedToken is not null) { row.ProtectedToken = sealedToken; row.TokenSavedAtUtc = now; }
+        if (sealedToken is not null) { row.ProtectedToken = sealedToken; row.TokenSavedAtUtc = now; row.TokenValidTo = KsefTokenValidity.ValidTo(token!, value.Environment); }
         row.NextRunAtUtc = row.IsEnabled && row.CanLogIn ? now : null;
         await db.SaveChangesAsync(ct);
         await Resume(db, ct);
@@ -217,7 +218,7 @@ public static class KsefEndpoints
         if (value is not { Confirm: true }) return Error(400, "confirmation_required", "Potwierdź usunięcie tokenu KSeF.");
         return await ChangeLogin(companyId, value.RowVersion, access.Context, system, row =>
         {
-            row.ProtectedToken = null; row.TokenSavedAtUtc = null;
+            row.ProtectedToken = null; row.TokenSavedAtUtc = null; row.TokenValidTo = null;
             if (!row.CanLogIn) row.NextRunAtUtc = null;
         }, create: false, http.RequestAborted);
     }

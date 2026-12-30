@@ -13,6 +13,8 @@ public sealed record KsefSettingsResponse(Guid CompanyId, string Environment, bo
     public string? CertificateName { get; init; }
     public DateTimeOffset? CertificateValidToUtc { get; init; }
     public DateTimeOffset? CertificateSavedAtUtc { get; init; }
+    // Ostatni dzień ważności tokenu; puste — nieznany.
+    public DateOnly? TokenValidTo { get; init; }
     public bool CanLogIn => TokenConfigured || CertificateConfigured;
     // ADR-099 §4: wysyłka faktur; w każdej firmie wyłączona, dopóki użytkownik jej nie włączy.
     public bool SendingEnabled { get; init; }

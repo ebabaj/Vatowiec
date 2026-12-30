@@ -568,6 +568,7 @@ KSeF i sprawdzi nim pobieranie na produkcji. Kod przejęty z eLiczydła wymaga w
 operację KSeF używaną przez program dopisz do `sources.json`, a po obejrzeniu zmian zapisz stan (`--save`). Nocna naprawa zgłoszeń pomija etykietę `czujka`. Stron gov.pl GitHub nie otworzy — 10 źródeł sprawdza co noc zadanie na komputerze właściciela (ADR §4).
 **Certyfikat KSeF ([ADR-099](docs/adr/ADR-099-certyfikat-i-wysylka-ksef.md)):** do KSeF loguje wyłącznie `KsefLogin` (Operations): zapisany certyfikat ma pierwszeństwo przed tokenem, a nieważny daje
 błąd, nigdy ciche przejście na token. Plik certyfikatu sprawdza `KsefCertificateFile`, podpisuje `KsefAuthDocument`; hasła pliku nie zapisuj, klucza prywatnego API nie odczyta po zapisie.
+Dzień końca ważności tokenu podaje wyłącznie `KsefTokenValidity` (właściciel 2026-12-30, ADR-099 §1): służy tylko do ostrzeżenia, a nieznanej daty program nie zgaduje.
 **Wysyłka faktur do KSeF (ADR-099 §4, instrukcja [docs/ksef-wysylka.md](docs/ksef-wysylka.md)):** włącza ją w firmie dopiero `KsefConfiguration.SendingEnabled`, zleca wyłącznie użytkownik; osobnego prawa nie ma. Zlecenia
 i ich stan zmienia tylko `KsefSubmissions`, wysyła `KsefSubmissionService` (Operations). Faktury o nieustalonym wyniku program **nigdy nie wysyła drugi raz sam**. Treści dokumentu w trakcie wysyłki nie zmienia się
 (`KsefSubmissions.Locked`, kod `document_sending`) — nowa ścieżka zapisu dokumentu też musi to sprawdzić. Numer dostaje dokument tylko z produkcji. Panel klienta: `KsefSendViewModel`.

@@ -121,6 +121,22 @@ public sealed class KsefApiSqlTests
             var config = await db.KsefConfigurations.AsNoTracking().SingleAsync();
             Assert.Equal("token-fikcyjny", store.Unseal(config.ProtectedToken!));
             Assert.NotNull((await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == A)).NextRunAtUtc);
+
+            // ADR-099 §1: data końca z tokenu; zapis samych ustawień jej nie zmienia, a nowy token — tak.
+            Assert.Null(status.TokenValidTo);
+            async Task<DateOnly?> TokenEnd(string? token)
+            {
+                using var response = await client.PutAsJsonAsync(root + "/integrations/ksef",
+                    new SaveKsefSettingsRequest(KsefEnvironments.Test, token, 60, true, new DateOnly(2026, 3, 1), status.RowVersion));
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                status = (await response.Content.ReadFromJsonAsync<KsefSettingsResponse>(Web))!;
+                return status.TokenValidTo;
+            }
+            var dated = "20270115-EC-0000000000-0000000000-00|nip-0000000000|exp-20270414|" + new string('a', 64);
+            Assert.Equal(new DateOnly(2027, 4, 14), await TokenEnd(dated));
+            Assert.Equal(dated, store.Unseal((await db.KsefConfigurations.AsNoTracking().SingleAsync()).ProtectedToken!));
+            Assert.Equal(new DateOnly(2027, 4, 14), await TokenEnd(null));
+            Assert.Null(await TokenEnd("token-fikcyjny"));
             Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(root + "/integrations/ksef",
                 new SaveKsefSettingsRequest(KsefEnvironments.Test, null, 60, true, null, "AAAAAAAAAAA="))).StatusCode);
 
@@ -397,7 +413,8 @@ public sealed class KsefApiSqlTests
             using var removed = await client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, root + "/integrations/ksef/token")
             { Content = JsonContent.Create(new DeleteKsefTokenRequest(status.RowVersion, true)) });
             Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
-            Assert.False((await removed.Content.ReadFromJsonAsync<KsefSettingsResponse>(Web))!.TokenConfigured);
+            var afterRemoval = (await removed.Content.ReadFromJsonAsync<KsefSettingsResponse>(Web))!;
+            Assert.Equal((false, null), (afterRemoval.TokenConfigured, afterRemoval.TokenValidTo));
             Assert.Null((await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == A)).NextRunAtUtc);
 
             // §10 (decyzja właściciela 2026-12-20): błędna faktura nie zatrzymuje reszty i nie ginie — trafia do dokumentów z opisem.

@@ -16,6 +16,7 @@ namespace Vatowiec.Tests;
 public sealed class KsefSqlTests
 {
     private static readonly DateTimeOffset Start = new(2099, 5, 10, 12, 0, 0, TimeSpan.Zero);
+    private const string DatedToken = "20990501-EC-0000000000-0000000000-00|nip-0000000000|exp-20990801|token-fikcyjny";
 
     [SqlServerFact]
     public async Task Sync_DownloadsOnlyNewInvoicesFromCheckpointAndHonoursSchedule()
@@ -42,7 +43,7 @@ public sealed class KsefSqlTests
                     Environment = KsefEnvironments.Test,
                     IsEnabled = true,
                     DownloadFrom = new DateOnly(2099, 5, 1),
-                    ProtectedToken = KsefTokenSeal.Seal(new ServiceKey { PublicKey = store.PublicKey }, "token-fikcyjny")
+                    ProtectedToken = KsefTokenSeal.Seal(new ServiceKey { PublicKey = store.PublicKey }, DatedToken)
                 });
                 await company.SaveChangesAsync();
             }
@@ -56,7 +57,7 @@ public sealed class KsefSqlTests
             };
 
             Assert.Equal(1, await service.RunDue(default));
-            Assert.Equal((KsefEnvironments.Test, KsefTests.CompanyNip, "token-fikcyjny"), fake.Login);
+            Assert.Equal((KsefEnvironments.Test, KsefTests.CompanyNip, DatedToken), fake.Login);
             Assert.Equal(KsefSync.Start(null, new DateOnly(2099, 5, 1)), fake.Calls[0].From);
             await using (var company = a.Company(id))
             {
@@ -67,6 +68,7 @@ public sealed class KsefSqlTests
                 var config = await company.KsefConfigurations.SingleAsync();
                 Assert.Equal((hwm, hwm), (config.SalesCheckpointUtc, config.CostsCheckpointUtc));
                 Assert.Equal(Start.AddMinutes(60), config.NextRunAtUtc);
+                Assert.Equal(new DateOnly(2099, 8, 1), config.TokenValidTo); // token zapisany bez daty — uzupełnia ją pobranie
                 Assert.Equal("<Faktura>01</Faktura>", System.Text.Encoding.UTF8.GetString((await company.KsefInvoices.SingleAsync(x => x.KsefNumber.EndsWith("-01"))).Content!));
             }
             Assert.Equal(Start.AddMinutes(60), (await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == id)).NextRunAtUtc);

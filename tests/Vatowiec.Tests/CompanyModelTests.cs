@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(34, system.Database.GetMigrations().Count());
         Assert.EndsWith("_ArchiveManifestSha", system.Database.GetMigrations().Last());
-        Assert.Equal(62, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_WydajnoscAdr109", company.Database.GetMigrations().Last());
+        Assert.Equal(63, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_KsefTokenValidToAdr099", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
@@ -169,6 +169,9 @@ public sealed class CompanyModelTests
         var returnsSql = Script("_TaxReturnsAdr103");
         Assert.Contains("CREATE TABLE [tax].[ReturnEntries]", returnsSql); Assert.DoesNotContain("DROP ", returnsSql); Assert.DoesNotContain("ALTER TABLE", returnsSql);
         // ADR-069 §7.3: znacznik kontrahenta — sama nowa kolumna, u dotychczasowych kontrahentów niezaznaczona.
+        // ADR-099 §1: data ważności tokenu KSeF — sama nowa pusta kolumna.
+        var tokenSql = Script("_KsefTokenValidToAdr099");
+        Assert.Contains("ADD [TokenValidTo] date NULL", tokenSql); Assert.DoesNotContain("DROP ", tokenSql); Assert.DoesNotContain("UPDATE ", tokenSql);
         // ADR-109: tylko dwa indeksy — bez zmiany tabel i danych.
         var speedSql = Script("_WydajnoscAdr109");
         Assert.Equal(2, speedSql.Split("CREATE INDEX").Length - 1);

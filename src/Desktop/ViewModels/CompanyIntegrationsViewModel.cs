@@ -152,8 +152,8 @@ public sealed class CompanyIntegrationsViewModel(
             {
                 (s.CertificateConfigured ? "Program loguje się certyfikatem" : s.TokenConfigured ? "Program loguje się tokenem" : "Brak certyfikatu i tokenu KSeF") +
                     $" · środowisko {KsefText.Environment(s.Environment)}",
-                s.CertificateConfigured ? $"Certyfikat {s.CertificateName}, ważny do {When(s.CertificateValidToUtc)}{Expiry(s.CertificateValidToUtc)}" : "Certyfikat: brak",
-                s.TokenConfigured ? $"Token zapisany {When(s.TokenSavedAtUtc)}" + (s.CertificateConfigured ? " (nieużywany, dopóki jest certyfikat)" : "") : "Token: brak",
+                s.CertificateConfigured ? $"Certyfikat {s.CertificateName}, ważny do {When(s.CertificateValidToUtc)}{Expiry(s.CertificateValidToUtc, "wczytaj nowy")}" : "Certyfikat: brak",
+                s.TokenConfigured ? $"Token zapisany {When(s.TokenSavedAtUtc)}{TokenExpiry(s)}" : "Token: brak",
                 s.IsEnabled ? $"Pobieranie automatyczne co {s.IntervalMinutes} min · następne: {When(s.NextRunAtUtc)}" : "Pobieranie automatyczne wyłączone",
                 s.SendingEnabled ? "Wysyłka faktur do KSeF włączona (DOKUMENTY → Dokumenty → „Wyślij do KSeF…”)" : "Wysyłka faktur do KSeF wyłączona"
             };
@@ -165,13 +165,23 @@ public sealed class CompanyIntegrationsViewModel(
         }
     }
 
-    // Miesiąc przed końcem ważności — czas na pobranie nowego certyfikatu.
-    private static string Expiry(DateTimeOffset? validTo) => validTo is not { } end ? "" : (end - DateTimeOffset.UtcNow).TotalDays switch
+    // Miesiąc przed końcem ważności — czas na nowy certyfikat albo token.
+    private static string Expiry(DateTimeOffset? validTo, string advice) => validTo is not { } end ? "" : (end - DateTimeOffset.UtcNow).TotalDays switch
     {
-        <= 0 => " — ⚠ stracił ważność, wczytaj nowy",
-        <= 30 and var days => $" — ⚠ zostało dni: {(int)Math.Ceiling(days)}, wczytaj nowy",
+        <= 0 => $" — ⚠ stracił ważność, {advice}",
+        <= 30 and var days => $" — ⚠ zostało dni: {(int)Math.Ceiling(days)}, {advice}",
         _ => ""
     };
+
+    // ADR-099 §1: token jest ważny do końca podanego dnia. Nieużywany token (jest certyfikat) nie wymaga ostrzeżenia.
+    private static string TokenExpiry(KsefSettingsResponse s)
+    {
+        var validTo = s.TokenValidTo is { } day ? $", ważny do {day:yyyy-MM-dd}" : "";
+        if (s.CertificateConfigured) return validTo + " (nieużywany, dopóki jest certyfikat)";
+        if (s.TokenValidTo is not { } last) return ". Data końca ważności jest nieznana — sprawdź ją w Aplikacji Podatnika KSeF";
+        var end = last.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        return validTo + Expiry(new DateTimeOffset(end, PolishTime.Zone.GetUtcOffset(end)), "wygeneruj nowy w Aplikacji Podatnika KSeF i wpisz go poniżej");
+    }
 
     private async Task ReadKsefStatus()
     {

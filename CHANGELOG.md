@@ -39,6 +39,8 @@ danych i dostosowuje je do nowej wersji.
 - **Szybsza praca z tysiącami dokumentów.** Listy dokumentów i rejestrów VAT otwierają się, sortują i doczytują dużo szybciej, a liczby przy miesiącach pojawiają się
   szybko. W firmie z 10 000 dokumentów w roku sortowanie po kontrahencie kończyło się wcześniej błędem, a lista „do ujęcia” w rejestrach VAT w ogóle się nie otwierała.
   Kwoty, sumy i pliki JPK się nie zmieniają. Przy pierwszym uruchomieniu program dostosuje bazę (po zrobieniu kopii).
+- **Ostrzeżenie o kończącym się tokenie KSeF.** Od 1 stycznia 2027 nowe tokeny są ważne najwyżej 365 dni, a bez wskazania okresu tylko 90. W Ustawieniach firmy →
+  Integracje zewnętrzne → KSeF program pokazuje, do kiedy token działa, i ostrzega miesiąc przed końcem, tak jak przy certyfikacie.
 
 ## 0.2.6 — 27 grudnia 2026
 

@@ -49,6 +49,27 @@ public sealed partial class DesktopTests
         Assert.Empty(api.KsefSaves);
     }
 
+    // ADR-099 §1: ostrzeżenie o tokenie miesiąc przed końcem, jak przy certyfikacie; nieużywany token go nie ma.
+    [Fact]
+    public async Task KsefSettings_WarnsAboutEndingToken()
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, PolishTime.Zone).DateTime);
+        async Task<string> Status(DateOnly? validTo, bool certificate = false)
+        {
+            var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations"], KsefToken = (validTo, certificate) };
+            using var model = await Open(api); await model.OpenDataPortSettings();
+            return model.CompanyIntegrations!.KsefStatus;
+        }
+        Assert.Contains($"ważny do {today.AddDays(9):yyyy-MM-dd} — ⚠ zostało dni: 10, wygeneruj nowy", await Status(today.AddDays(9)));
+        Assert.Contains("⚠ zostało dni: 1,", await Status(today)); // ostatni dzień jeszcze ważny
+        Assert.Contains("⚠ stracił ważność, wygeneruj nowy", await Status(today.AddDays(-1)));
+        var later = await Status(today.AddDays(60));
+        Assert.Contains($"ważny do {today.AddDays(60):yyyy-MM-dd}", later); Assert.DoesNotContain("⚠", later);
+        Assert.Contains("Data końca ważności jest nieznana", await Status(null));
+        var unused = await Status(today.AddDays(-1), certificate: true);
+        Assert.Contains("nieużywany", unused); Assert.DoesNotContain("⚠", unused);
+    }
+
     // ADR-099: certyfikat z pliku — do .crt program prosi o .key, plik .p12 wystarcza sam.
     [Fact]
     public async Task Certificate_AsksForKeyOnlyWhenFileHasNone()
@@ -78,11 +99,23 @@ public sealed partial class DesktopTests
     private sealed partial class FakeApi
     {
         private KsefSettingsResponse? ksef;
+        public (DateOnly? ValidTo, bool Certificate) KsefToken
+        {
+            init => ksef = Ksef(Guid.Empty) with
+            {
+                TokenConfigured = true,
+                TokenSavedAtUtc = DateTimeOffset.UtcNow,
+                TokenValidTo = value.ValidTo,
+                CertificateConfigured = value.Certificate,
+                CertificateName = value.Certificate ? "Jan Fikcyjny" : null,
+                CertificateValidToUtc = value.Certificate ? DateTimeOffset.UtcNow.AddDays(400) : null
+            };
+        }
         public List<SaveKsefSettingsRequest> KsefSaves { get; } = [];
         public int KsefDeletes { get; private set; }
         private KsefSettingsResponse Ksef(Guid companyId) => ksef ??= new(companyId, "Production", false, null, 60, false, new DateOnly(2026, 2, 1),
             null, null, null, null, true, null);
-        public Task<KsefSettingsResponse> KsefSettings(Guid companyId) => Task.FromResult(Ksef(companyId));
+        public Task<KsefSettingsResponse> KsefSettings(Guid companyId) => Task.FromResult(ksef = Ksef(companyId) with { CompanyId = companyId });
         public Task<KsefSettingsResponse> SaveKsefSettings(Guid companyId, SaveKsefSettingsRequest value)
         {
             KsefSaves.Add(value);

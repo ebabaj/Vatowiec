@@ -38,6 +38,8 @@ public static class KsefLogin
         {
             throw new KsefException("ksef_token_unreadable", "Nie można odczytać zapisanego tokenu KSeF (zmienił się klucz usługi Operations albo zapis jest uszkodzony). Wpisz token ponownie w ustawieniach firmy.");
         }
+        // Token zapisany przed wprowadzeniem daty ważności: datę zapisze pobieranie razem ze swoim wynikiem.
+        config.TokenValidTo ??= KsefTokenValidity.ValidTo(token, config.Environment);
         return await client.Authenticate(environment ?? config.Environment, nip, token, ct);
     }
 }
