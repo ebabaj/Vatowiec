@@ -33,7 +33,11 @@ z `known.json`. Każda nowa pozycja to zgłoszenie z etykietą `czujka`.
 4. Po obejrzeniu zmian stan zapisuje człowiek albo agent: `python tools/watch/watch_sources.py --save`,
    w commicie razem ze zmianą programu.
 5. Nowy wzór, akt albo operacja KSeF używana przez program musi trafić do `sources.json`.
-6. Nocna naprawa zgłoszeń pomija etykietę `czujka` — wymagają decyzji, a nie poprawki błędu.
+6. Zgłoszenia czujki ocenia nocne zadanie na komputerze właściciela (polecenie właściciela 2026-12-30; wcześniej je
+   pomijało). Skrypt pobiera pełną treść nowych aktów i plików, a Claude ocenia je i przygotowuje Pull Request z tabelą
+   wyników (jak w §6), poprawkami opisów i nowym `known.json`. Zmian stawek, terminów, wzorów ani operacji KSeF nie
+   wprowadza: opisuje je i zadaje pytanie, a taka pozycja nie trafia do `known.json`. Zgłoszenie zamyka się dopiero, gdy
+   właściciel scali Pull Request.
 
 ## 4. Czego nie robi
 

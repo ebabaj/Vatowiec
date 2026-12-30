@@ -276,12 +276,15 @@ public sealed partial class AuthenticationIntegrationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync($"/api/v1/companies/{Guid.NewGuid()}/profile")).StatusCode);
     }
 
+    /// <summary>Kontrahent 0 to własna firma: inne testy mogą nadać mu dane, więc nie liczy się do kartoteki.</summary>
+    private static bool OtherThanOwnCompany(JsonElement contractor) => contractor.GetProperty("id").GetInt32() != 0;
+
     [SqlServerFact]
     public async Task Resolver_SelectsPhysicalDatabaseWithItsOwnContractors()
     {
         using var op = await Login("operator.test");
-        var a = Assert.Single((await Json(op, $"/api/v1/companies/{companyA}/contractors")).EnumerateArray());
-        var b = Assert.Single((await Json(op, $"/api/v1/companies/{companyB}/contractors")).EnumerateArray());
+        var a = Assert.Single((await Json(op, $"/api/v1/companies/{companyA}/contractors")).EnumerateArray(), OtherThanOwnCompany);
+        var b = Assert.Single((await Json(op, $"/api/v1/companies/{companyB}/contractors")).EnumerateArray(), OtherThanOwnCompany);
         Assert.Equal(contractorId, a.GetProperty("id").GetInt32());
         Assert.Equal(contractorIdB, b.GetProperty("id").GetInt32());
         Assert.Equal(companyA, a.GetProperty("companyId").GetGuid());
