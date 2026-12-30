@@ -12,7 +12,7 @@ internal sealed class OwnFieldValueConfiguration : IEntityTypeConfiguration<OwnF
         b.ToTable("OwnFieldValues", "core", t =>
         {
             t.HasCheckConstraint("CK_OwnFieldValues_Record",
-                "(CASE WHEN [KpirEntryId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [RevenueEntryId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [AssetId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [ContractorId] IS NULL THEN 0 ELSE 1 END) = 1");
+                "(" + string.Join(" + ", OwnFieldRecords.Columns.Values.Select(x => $"CASE WHEN [{x}] IS NULL THEN 0 ELSE 1 END")) + ") = 1");
             t.HasCheckConstraint("CK_OwnFieldValues_Value", "[Amount] IS NOT NULL OR [Text] IS NOT NULL OR [Date] IS NOT NULL");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
@@ -24,10 +24,18 @@ internal sealed class OwnFieldValueConfiguration : IEntityTypeConfiguration<OwnF
         b.HasOne<RevenueEntry>().WithMany().HasForeignKey(x => x.RevenueEntryId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne<Contractor>().WithMany().HasForeignKey(x => x.ContractorId).OnDelete(DeleteBehavior.NoAction);
-        b.HasIndex(x => new { x.KpirEntryId, x.Name }).IsUnique().HasFilter("[KpirEntryId] IS NOT NULL");
-        b.HasIndex(x => new { x.RevenueEntryId, x.Name }).IsUnique().HasFilter("[RevenueEntryId] IS NOT NULL");
-        b.HasIndex(x => new { x.AssetId, x.Name }).IsUnique().HasFilter("[AssetId] IS NOT NULL");
-        b.HasIndex(x => new { x.ContractorId, x.Name }).IsUnique().HasFilter("[ContractorId] IS NOT NULL");
+        b.HasOne<ContractorAddress>().WithMany().HasForeignKey(x => x.AddressId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<ContractorContact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<ContractorBankAccount>().WithMany().HasForeignKey(x => x.BankAccountId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<ProductGroup>().WithMany().HasForeignKey(x => x.ProductGroupId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        // Zapis dokumentu zakłada pozycje od nowa — wartości przenosi DocumentStore (ADR-089 §12), reszta znika razem z pozycją.
+        b.HasOne<DocumentLine>().WithMany().HasForeignKey(x => x.DocumentLineId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<VatRegisterEntry>().WithMany().HasForeignKey(x => x.VatEntryId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<KpirInventory>().WithMany().HasForeignKey(x => x.InventoryId).OnDelete(DeleteBehavior.Cascade);
+        foreach (var column in OwnFieldRecords.Columns.Values)
+            b.HasIndex(column, nameof(OwnFieldValue.Name)).IsUnique().HasFilter($"[{column}] IS NOT NULL");
     }
 }
 

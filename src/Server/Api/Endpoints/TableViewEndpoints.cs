@@ -110,7 +110,7 @@ public static class TableViewEndpoints
                 var layout = new TableLayout(value.Columns ?? basis.VisibleColumns,
                     [.. (value.ColumnOrder ?? []).Union(basis.ColumnOrder ?? [], StringComparer.Ordinal)], mergedWidths);
                 row.ColumnsJson = TableViewLayoutJson.Write(layout);
-                if (row.ColumnsJson.Length > 4096) return Error(400, "table_layout_invalid", "Układ tabeli jest zbyt duży.");
+                if (row.ColumnsJson.Length > TableView.LayoutLength) return Error(400, "table_layout_invalid", "Układ tabeli jest zbyt duży.");
             }
             if (value.PageSize != null) row.PageSize = value.PageSize;
         }

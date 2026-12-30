@@ -36,9 +36,12 @@ public static class JpkDefinitionEndpoints
                 return new IncomeTaxDeleted(id);
             }));
         group.MapPost("/{id:int}/trial", Trial);
-        group.MapPost("/own-fields", (OwnFieldWriteRequest? value, HttpContext http, SystemDbContext system, IAntiforgery csrf, TimeProvider clock) =>
+        // ADR-089 §12: Ustawienia instalacji → Pola własne — osobna sekcja, ten sam zapis i ta sama historia.
+        var fields = app.MapGroup("/api/v1/installation/own-fields").RequireAuthorization(InstallationAdministration.Policy);
+        fields.MapGet("", (SystemDbContext system, TimeProvider clock, CancellationToken ct) => Run(async () => await new JpkDefinitionStore(system, clock).Fields(ct)));
+        fields.MapPost("", (OwnFieldWriteRequest? value, HttpContext http, SystemDbContext system, IAntiforgery csrf, TimeProvider clock) =>
             Write(http, system, csrf, clock, async (x, actor, ct) => await x.CreateField(value, actor, ct)));
-        group.MapPut("/own-fields/{id:int}", (int id, OwnFieldWriteRequest? value, HttpContext http, SystemDbContext system, IAntiforgery csrf, TimeProvider clock) =>
+        fields.MapPut("/{id:int}", (int id, OwnFieldWriteRequest? value, HttpContext http, SystemDbContext system, IAntiforgery csrf, TimeProvider clock) =>
             Write(http, system, csrf, clock, async (x, actor, ct) => await x.SaveField(id, value, actor, ct)));
     }
 

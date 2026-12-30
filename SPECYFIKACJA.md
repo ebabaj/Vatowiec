@@ -663,6 +663,7 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | ORG-011 | Trwała identyfikacja aktora w historii księgowej mimo usunięcia jego konta z bazy systemowej | P0 |
 | ORG-012 | Indywidualne warunki finansowe Sale/Purchase, sposoby płatności i wielowalutowe limity kontrahenta | P1 |
 | ORG-013 | Dokumenty kontrahenta na jego karcie, historia kontaktów (data, rodzaj, notatka) i przypomnienia o terminie — odłożone, projekt: [ADR-097](docs/adr/ADR-097-dokumenty-i-historia-kontaktow-kontrahenta.md) | P1 |
+| ORG-014 | Pola własne: administrator definiuje dowolną liczbę dodatkowych pól (tekst, kwota, data, wybór z listy) dokumentów, pozycji i wszystkich kartotek oraz ewidencji; edycja w komórkach, filtrowanie, sortowanie, wyszukiwanie i zapis do arkusza — wdrożone 2026-12-30, [ADR-089 §12](docs/adr/ADR-089-definicje-plikow-jpk.md), [instrukcja](docs/pola-wlasne.md) | P1 |
 
 ### 6.2. Dokumenty i fakturowanie
 
@@ -737,7 +738,7 @@ i terminy ryczałtu, skali i podatku liniowego są w zestawach reguł z formuła
 | VAT-004 | Weryfikacja i zestawienie naliczonego/należnego VAT, kwot do zapłaty/przeniesienia/zwrotu — zestawienie roczne wdrożone: [ADR-108](docs/adr/ADR-108-zestawienie-roczne-vat.md), [instrukcja](docs/zestawienie-roczne-vat.md) | P1 |
 | VAT-005 | `JPK_V7M(3)` / `JPK_V7K(3)` według wersji i daty, walidacja XSD i reguł merytorycznych | P1 |
 | VAT-006 | Korekty JPK/deklaracji, powiązanie ze złożoną wersją i przyczyną | P1 |
-| VAT-007 | `JPK_PKPIR(3)`, `JPK_EWP(4)`, `JPK_ST(1)` tam, gdzie dotyczą podatnika i okresu — wdrożone, także na żądanie urzędu (ADR-088); definiowanie nowych plików JPK i pól własnych przez administratora — wdrożone (ADR-089, [instrukcja](docs/definicje-plikow-jpk.md)) | P1 |
+| VAT-007 | `JPK_PKPIR(3)`, `JPK_EWP(4)`, `JPK_ST(1)` tam, gdzie dotyczą podatnika i okresu — wdrożone, także na żądanie urzędu (ADR-088); definiowanie nowych plików JPK przez administratora — wdrożone (ADR-089, [instrukcja](docs/definicje-plikow-jpk.md)) | P1 |
 | VAT-008 | Rejestr wysyłek, identyfikatory, statusy, UPO, pobieranie i archiwizacja | P1 |
 | VAT-009 | VAT-UE i korekty VAT-UEK — wdrożone, wysyłka pliku poza programem: [ADR-096](docs/adr/ADR-096-informacja-podsumowujaca-vat-ue.md), [instrukcja](docs/vat-ue.md) | P1* |
 | VAT-010 | Inne formularze, np. VAT-8, VAT-9M i dokumenty na żądanie | P2 |

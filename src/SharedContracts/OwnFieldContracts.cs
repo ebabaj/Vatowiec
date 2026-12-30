@@ -1,6 +1,7 @@
 namespace Vatowiec.SharedContracts;
 
-// ADR-089 §5: pola własne — dane, których program nie zna. Miejsce: plik (wartość podawana przy wytwarzaniu) albo rekord firmy.
+// ADR-089 §5 i §12: pola własne — dane, których program nie zna. Miejsce: plik JPK (wartość podawana przy wytwarzaniu) albo rekord firmy.
+// Nowe miejsce: stała tutaj, tabela w OwnColumns.PlaceOf, kolumna rekordu w core.OwnFieldValues (OwnFieldRecords) i ograniczenie CK_OwnFields_Place.
 public static class OwnFieldPlaces
 {
     public const string File = "File";
@@ -8,14 +9,37 @@ public static class OwnFieldPlaces
     public const string Revenue = "Revenue";
     public const string Asset = "Asset";
     public const string Contractor = "Contractor";
-    public static readonly string[] All = [File, Kpir, Revenue, Asset, Contractor];
+    public const string Address = "Address";
+    public const string Contact = "Contact";
+    public const string BankAccount = "BankAccount";
+    public const string Product = "Product";
+    public const string ProductGroup = "ProductGroup";
+    public const string Document = "Document";
+    public const string DocumentLine = "DocumentLine";
+    public const string VatEntry = "VatEntry";
+    public const string Inventory = "Inventory";
+    // Kolejność na listach: dokumenty, kartoteki, ewidencje, plik JPK.
+    public static readonly string[] All = [Document, DocumentLine, Contractor, Address, Contact, BankAccount, Product, ProductGroup, Asset, Kpir, Revenue, VatEntry, Inventory, File];
+    // Dane kontrahentów mają prawa kartoteki, pozostałe miejsca — prawa dokumentów.
+    public static bool IsContractor(string? place) => place is Contractor or Address or Contact or BankAccount;
+    // Miejsca, których wartości mogą trafić do pliku JPK (JpkDataCatalog.IsIn).
+    public static bool IsInJpk(string? place) => place is File or Kpir or Revenue or Asset or Contractor;
     public static string Label(string? x) => x switch
     {
-        File => "plik",
+        File => "plik JPK",
         Kpir => "wpis księgi",
         Revenue => "wpis ewidencji przychodów",
         Asset => "środek trwały",
         Contractor => "kontrahent",
+        Address => "adres kontrahenta",
+        Contact => "kontakt kontrahenta",
+        BankAccount => "rachunek bankowy kontrahenta",
+        Product => "towar lub usługa",
+        ProductGroup => "grupa towarów",
+        Document => "dokument",
+        DocumentLine => "pozycja dokumentu",
+        VatEntry => "wpis ewidencji VAT",
+        Inventory => "spis z natury",
         _ => x ?? ""
     };
 }

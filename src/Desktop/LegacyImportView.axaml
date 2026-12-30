@@ -85,6 +85,9 @@
               <StackPanel Spacing="2" Margin="0,0,10,0"><TextBlock Text="Rejestr VAT" Classes="cardHint"/>
               <ComboBox ItemsSource="{Binding VatRegisters}" SelectedItem="{Binding VatRegister, Mode=TwoWay}" Width="260" AutomationProperties.AutomationId="LegacyMappingVatRegister"/></StackPanel>
             </WrapPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,0" IsVisible="{Binding IsOwnField}"><TextBlock Text="Pole własne w Vatowcu" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding OwnFields}" SelectedItem="{Binding OwnField, Mode=TwoWay}" Width="340" AutomationProperties.AutomationId="LegacyMappingOwnField"/></StackPanel>
+            <TextBlock Text="Nie ma jeszcze pola do wyboru. Dodaje je administrator: Ustawienia instalacji → Pola własne, rodzaj „tekst”." Classes="cardHint" TextWrapping="Wrap" VerticalAlignment="Bottom" IsVisible="{Binding HasNoOwnFields}"/>
             <StackPanel Spacing="2" IsVisible="{Binding IsCountry}"><TextBlock Text="Kod kraju" Classes="cardHint"/>
               <TextBox Text="{Binding Country, Mode=TwoWay}" Width="80" MaxLength="2" AutomationProperties.AutomationId="LegacyMappingCountry"/></StackPanel>
           </WrapPanel>

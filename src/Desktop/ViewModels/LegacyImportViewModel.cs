@@ -339,6 +339,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
             LegacyMappingKinds.DocumentKind => (target.NewSymbol is { } symbol ? $"nowy rodzaj {symbol}" : Option(view.DocumentKinds, target.DocumentKindId, "")) + (target.IsReceiptInvoice ? ", faktury do paragonów (FP)" : ""),
             LegacyMappingKinds.Category => Option(view.Categories, target.AccountingCategoryId, "bez ujęcia w księdze"),
             LegacyMappingKinds.Vat => string.Join(", ", Option(view.VatCategories, target.VatCategoryId, ""), Option(view.VatRates, target.VatRateId, "bez stawki"), Option(view.VatRegisters, target.VatRegisterId, "poza ewidencją VAT")),
+            LegacyMappingKinds.OwnField => target.OwnField is not { } own ? "nie przenoś" : view.OwnFields.FirstOrDefault(o => o.Key == x.Key && o.Name == own)?.Text ?? own,
             _ => target.CountryCode ?? ""
         };
     }
@@ -409,7 +410,8 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
         (contractors, documents, vatCheck) = (null, null, null); // odpowiedniki zmieniają plan kontrahentów, dokumentów i księgi
         ForgetLedger();
         Arrange(MarkedItems);
-        report(values.Length == 1 ? "Zatwierdzono odpowiednik." : $"Zatwierdzono odpowiedniki: {Count(values.Length)}.");
+        report((values.Length == 1 ? "Zatwierdzono odpowiednik." : $"Zatwierdzono odpowiedniki: {Count(values.Length)}.")
+            + (mappings.Filled > 0 ? $" Uzupełniono pola własne w rekordach przeniesionych wcześniej: {Count(mappings.Filled)}." : ""));
     });
 
     public Task Decide() => CanDecide ? SaveDecisions([new(contractor!.Row.Key, contractor.Decision)], "Zapisano decyzję.") : Task.CompletedTask;

@@ -56,6 +56,9 @@ public sealed partial class MainViewModel
             Abandoned = ListAbandoned(),
             LineSort = () => DocumentLineSort,
             LineFilters = () => DocumentLineFilters,
+            OwnTable = () => OwnColumnsOf(TableCatalog.Documents.Id),
+            OwnLines = () => OwnColumnsOf(DocumentLinesTableId),
+            ReadViews = async () => { await ReadTableView(TableCatalog.Documents.Id); await ReadTableView(DocumentLinesTableId); },
             SimpleForm = () => simpleDocument ??= signedInLoginTarget is not { } target || loginPreferences.Find(target)?.SimpleDocument != false,
             SimpleFormChosen = KeepDocumentForm,
             CreateContractor = NewContractorFromDocument,
@@ -91,7 +94,8 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         documentDictionaries = new DocumentDictionariesViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report,
-            ReadTableView, SortOf, FiltersOf, RefuseBusyChange, text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false));
+            ReadTableView, SortOf, FiltersOf, RefuseBusyChange, text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false))
+        { Own = OwnColumnsOf };
         var opened = documentDictionaries;
         WatchScreen(opened, () => documentDictionaries == opened, nameof(DictionaryOperations));
         ChangedAll();
@@ -131,7 +135,7 @@ public sealed partial class MainViewModel
     {
         var linked = new LinkedDocumentViewModel(new(api!, selectedCompany!.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false), RequestDiscard,
-            new(() => DocumentLineSort, () => DocumentLineFilters), new(() => DocumentSummarySort, () => DocumentSummaryFilters))
+            new(() => DocumentLineSort, () => DocumentLineFilters, () => OwnColumnsOf(DocumentLinesTableId)), new(() => DocumentSummarySort, () => DocumentSummaryFilters))
         {
             Choose = (text, answers) => AdministrationPrompts?.Choose(text, answers) ?? Task.FromResult<int?>(null),
             Advances = new(() => DocumentAdvanceSort, () => DocumentAdvanceFilters)
@@ -327,7 +331,15 @@ public sealed partial class MainViewModel
     public TableSort[] DocumentLineSort => SortOf(DocumentLinesTableId);
     public TableFilter[] DocumentLineFilters => FiltersOf(DocumentLinesTableId);
     // Edycja komórek pozycji — z prawem edycji dokumentów (zapis w bazie dopiero „Zapisz” dokumentu).
-    public string[] DocumentLineEditableColumns => documents is { CanEdit: true, Editor: not null } ? LineEditable : [];
+    public string[] DocumentLineEditableColumns
+    {
+        get
+        {
+            string[] next = documents is { CanEdit: true, Editor: not null } ? [.. LineEditable, .. OwnColumnsOf(DocumentLinesTableId).Select(x => x.Id)] : [];
+            return next.SequenceEqual(lineEditable) ? lineEditable : lineEditable = next;
+        }
+    }
+    private string[] lineEditable = [];
     private static readonly string[] LineEditable = [.. TableCatalog.DocumentLines.Columns.Select(c => c.Id)];
 
     private Task ArrangeDocumentLines()

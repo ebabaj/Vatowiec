@@ -94,6 +94,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     private readonly Func<string, TableFilter[]>? filters;
     private readonly CellEdits edits;
     private readonly OwnFieldTable own; // ADR-089: pola własne wpisów księgi
+    private readonly OwnFieldTable ownInventory; // i spisów z natury
     private KpirEntryRow[] all = [];
     private KpirEntryRow[] rows = [];
     private KpirPendingRow[] pendingAll = [];
@@ -117,6 +118,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
         this.api = api; this.companyId = companyId; this.canEdit = canEdit; this.run = run; this.report = report; this.sort = sort; this.filters = filters;
         edits = new(run, report);
         own = new(api, companyId, OwnFieldPlaces.Kpir);
+        ownInventory = new(api, companyId, OwnFieldPlaces.Inventory);
         Period = new TablePeriodState([TablePeriods.KpirPeriod], TablePeriods.KpirPeriod, Reload, _ => { },
             (today ?? DateOnly.FromDateTime(DateTime.Today)).AddMonths(-1));
     }
@@ -299,14 +301,19 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
             Accept(response);
         }
         else if (ShowPending) AcceptPending(await api.KpirPending(companyId, Period.From, Period.To), new Dictionary<int, string>());
-        else if (inventory is null) AcceptInventories(await api.KpirInventories(companyId, Period.From / 100, Period.To / 100));
+        else if (inventory is null)
+        {
+            var list = await api.KpirInventories(companyId, Period.From / 100, Period.To / 100);
+            await ownInventory.Read();
+            AcceptInventories(list);
+        }
         Loaded();
     }
 
     private void AcceptInventories(IEnumerable<KpirInventorySummary> items)
     {
         var id = currentInventory?.Item.Id;
-        inventoryAll = [.. items.Select(x => new KpirInventoryRow(x))];
+        inventoryAll = [.. items.Select(x => new KpirInventoryRow(x, ownInventory.Of(x.Id)))];
         currentInventory = inventoryAll.FirstOrDefault(x => x.Item.Id == id);
         deleteArmed = false;
         ArrangeInventoryRows();
@@ -314,7 +321,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
 
     private void ArrangeInventoryRows()
     {
-        inventoryRows = LocalTable.Apply(inventoryAll, TableCatalog.KpirInventories, sort?.Invoke(InventoriesTableId) ?? [], filters?.Invoke(InventoriesTableId) ?? [],
+        inventoryRows = LocalTable.Apply(inventoryAll, ownInventory.With(TableCatalog.KpirInventories), sort?.Invoke(InventoriesTableId) ?? [], filters?.Invoke(InventoriesTableId) ?? [],
             (row, column) => row.Cell(column));
         ChangedAll();
     }
@@ -327,7 +334,17 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     }
 
     public TableColumnValuesResponse InventoryColumnValues(string column, string? search, TableFilter[] others) =>
-        LocalTable.Values(inventoryAll, TableCatalog.KpirInventories, column, others, search, (row, id) => row.Cell(id));
+        LocalTable.Values(inventoryAll, ownInventory.With(TableCatalog.KpirInventories), column, others, search, (row, id) => row.Cell(id));
+
+    // ADR-089 §12: na liście spisów edytuje się pola własne; treść spisu — w jego formularzu.
+    public string[] InventoryColumns => canEdit ? ownInventory.Columns : [];
+    public Task WriteInventoryCell(KpirInventoryRow row, string column, string? text) => !InventoryColumns.Contains(column) ? Task.CompletedTask :
+        edits.Write(row, column, text, () => Changed(nameof(CellStates)), async () =>
+    {
+        if (!await ownInventory.Write(row.Item.Id, column, text)) return;
+        AcceptInventories(inventoryAll.Select(x => x.Item));
+        report("Zapisano pole własne spisu z natury.");
+    });
 
     // ADR-082 §8: spisy z natury — lista, formularz spisu, usunięcie (dwa kliknięcia; stan sprzed usunięcia w historii zmian).
     public KpirInventoryRow[] InventoryRows => inventoryRows;

@@ -18,14 +18,14 @@ public static class LegacySource
         new("DST_KLI", "Kontrahent", Always: true), new("OPIS_ZG", "Opis", Always: true), new("KWOTA", "Kwota", Kind.Amount, true), new("LP", "Lp. w księdze"),
         new("DO_ZAPLATY", "Do zapłaty", Kind.Amount), new("D_WYST", "Data wystawienia", Kind.Date), new("D_SP", "Data sprzedaży", Kind.Date), new("D_OTRZ", "Data wpływu", Kind.Date),
         new("D_TERMIN", "Termin płatności", Kind.Date), new("D_ZAPLATY", "Data zapłaty", Kind.Date), new("ZAPLATA", "Forma zapłaty"), new("WALUTA", "Waluta"), new("KURS", "Kurs", Kind.Amount),
-        new("NR_DOKZ", "Dotyczy dokumentu o numerze wewnętrznym"), new("KSEF", "Numer KSeF"), new("UWAGI", "Uwagi"), new("UZYTK", "Użytkownik"), new("DT_DOD", "Zapisano")];
+        new("NR_DOKZ", "Dotyczy dokumentu o numerze wewnętrznym"), new("KSEF", "Numer KSeF"), new("CEL", "Cel"), new("MIEJSCE", "Miejsce"), new("UWAGI", "Uwagi"), new("UZYTK", "Użytkownik"), new("DT_DOD", "Zapisano")];
     private static readonly Field[] Categories = [new("KAT_KP", "Kategoria"), new("KWOTA", "Kwota", Kind.Amount, true), new("RMD", "Miesiąc", Kind.Period)];
     private static readonly Field[] Register = [
         new("ZRV", "Strona"), new("DATA", "Data", Kind.Date), new("LP", "Lp. w rejestrze"), new("RD", "Rodzaj"), new("NDK", "Numer dokumentu"), new("DST_KLI", "Kontrahent"),
         new("PRZEDMIOT", "Przedmiot"), new("NETTO", "Netto", Kind.Amount, true), new("VAT", "VAT", Kind.Amount, true), new("D_SP", "Data sprzedaży", Kind.Date), new("KSEF", "Numer KSeF")];
     private static readonly Field[] Footer = [new("ZRV", "Strona"), new("KAT_RV", "Kategoria"), new("SV", "Stawka", Always: true), new("NETTO", "Netto", Kind.Amount, true),
         new("VAT", "VAT", Kind.Amount, true), new("RMV", "Miesiąc VAT", Kind.Period)];
-    private static readonly Field[] Lines = [new("LP", "Lp."), new("KOD_TU", "Towar lub usługa"), new("IL", "Ilość"), new("CENA", "Cena", Kind.Amount), new("SV", "Stawka"), new("NETTO", "Netto", Kind.Amount)];
+    private static readonly Field[] Lines = [new("LP", "Lp."), new("KOD_TU", "Towar lub usługa"), new("IL", "Ilość"), new("CENA", "Cena", Kind.Amount), new("SV", "Stawka"), new("NETTO", "Netto", Kind.Amount), new("MIEJSCE", "Miejsce")];
 
     // null — dokumentu o tym numerze wewnętrznym nie ma w danych.
     public static LegacySourceRecord? Read(LegacyPackage package, string key)

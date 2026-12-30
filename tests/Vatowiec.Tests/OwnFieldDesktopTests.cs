@@ -231,6 +231,54 @@ public sealed class OwnFieldDesktopTests
         await card.SaveContractor();
         Assert.Equal("hurt", card.OwnInputs[0].Text);
     }
+
+    // ADR-089 §12: osobna sekcja ustawień — dodanie, zmiana w komórkach, ukrycie; nazwa w formułach tylko przy polach, z których korzysta plik JPK.
+    [Fact]
+    public async Task Settings_AddEditHideField_AndRefreshTables()
+    {
+        var (api, messages, places) = (new JpkDefinitionsFakeApi(), new List<string>(), new List<string>());
+        var model = new OwnFieldsViewModel(api, async action =>
+        {
+            try { await action(); }
+            catch (Exception error) when (error is ApiException or ArgumentException) { messages.Add(error.Message); }
+        }, messages.Add)
+        { FieldsChanged = x => { places.Add(x); return Task.CompletedTask; } };
+        await model.Load();
+        Assert.Contains("Nie ma jeszcze", model.StateText);
+        model.Start();
+        Assert.Equal((OwnFieldPlaces.Document, OwnFieldKinds.Text), (model.NewPlace.Code, model.NewKind.Code));
+        model.NewLabel = "Cel — zakupu łączny";
+        Assert.Equal(("cel_zakupu_laczny", false, ""), (model.NewName, model.IsNewInJpk, model.NewFormulaName));
+        await model.SaveNew();
+        Assert.Equal((false, 1, null), (model.IsForm, model.Rows.Length, model.Current!.Cell("Formula")));
+
+        model.Start();
+        model.NewPlace = OwnFieldsViewModel.PlaceChoices.Single(x => x.Code == OwnFieldPlaces.Asset);
+        model.NewKind = OwnFieldsViewModel.KindChoices.Single(x => x.Code == OwnFieldKinds.Choice);
+        model.NewLabel = "Paliwo";
+        messages.Clear();
+        await model.SaveNew();
+        Assert.Contains("wartości listy", Assert.Single(messages));
+        Assert.True(model.IsForm); // formularz zostaje z wpisanymi danymi
+        model.NewOptions = "benzyna; prąd";
+        await model.SaveNew();
+        Assert.EndsWith("pole.paliwo", (string)model.Current!.Cell("Formula")!);
+        Assert.Equal([OwnFieldPlaces.Document, OwnFieldPlaces.Asset], places);
+
+        await model.WriteCell(model.Current, "Options", "benzyna; prąd; gaz");
+        await model.WriteCell(model.Current, "Label", "Rodzaj paliwa");
+        Assert.Equal((3, "Rodzaj paliwa"), (api.Fields[1].Field.Options!.Length, api.Fields[1].Field.Label));
+        await model.Toggle();
+        Assert.Equal((false, 1, "Pokaż pole"), (api.Fields[1].IsActive, model.Rows.Length, model.ToggleLabel));
+        model.ShowHidden = true;
+        Assert.Equal(2, model.Rows.Length);
+    }
+
+    [Theory]
+    [InlineData("Nr rejestracyjny (nowy)", "nr_rejestracyjny_nowy")]
+    [InlineData("  Żółć — łączna ", "zolc_laczna")]
+    [InlineData("2027 limit", "limit")]
+    public void FormulaName_FromLabel(string label, string expected) => Assert.Equal(expected, OwnFieldsViewModel.NameOf(label));
 }
 
 // Pola własne w pamięci: jak serwer — zapis zgłasza konflikt, gdy widziana wartość nie jest zapisaną.
@@ -347,7 +395,7 @@ public sealed partial class DesktopTests
     private sealed partial class FakeApi
     {
         public readonly OwnFieldFake Own = new();
-        public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => Own.Read(place, recordId);
+        public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null, int? contractorId = null) => Own.Read(place, recordId);
         public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => Own.Save(place, recordId, value);
         public Task<TableViewResponse> TableView(Guid companyId, string table) => Task.FromResult(Own.Fields.Length == 0 ? TableCatalog.Factory(table, []) : Own.View(table));
     }

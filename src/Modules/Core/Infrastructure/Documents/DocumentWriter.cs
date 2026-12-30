@@ -78,6 +78,8 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         if (!create && value?.Entry is not null) errors["Entry"] = ["Od razu do ewidencji trafia tylko nowy dokument. Zapisany wpisz na liście dokumentów albo na zakładce „Rejestr VAT”."];
         if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", errors.Values.First()[0], errors);
         var data = value!.Data;
+        if (!create && value.LineSources is { } sources && data.Lines is { } rows && sources.Length == rows.Length)
+            data = data with { Lines = [.. rows.Select((x, i) => x with { SourceId = sources[i] ?? 0 })] };
         var hash = IdentifierChecks.Hash(value.Defaults ? JsonSerializer.Serialize(new { documentId, data, value.Entry, value.Defaults }, Json) : value.Entry is { } chosen ? JsonSerializer.Serialize(new { documentId, data, chosen }, Json) : JsonSerializer.Serialize(new { documentId, data }, Json));
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
@@ -110,8 +112,9 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         // Każda zmiana tabel zależnych zmienia wersję nagłówka (ADR-049 pkt 4).
         if (!create) db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
         await db.SaveChangesAsync(ct);
-        if (!create) await DeleteChildren(db, document.Id, ct);
-        await AddChildren(db, document.Id, await RelatedPartyMarker.Apply(db, data, ct), ct);
+        data = await RelatedPartyMarker.Apply(db, data, ct);
+        if (create) await AddChildren(db, document.Id, data, ct);
+        else await Replace(db, document.Id, data, (record, id, was, now) => Change(record, id, actor, was, now), ct);
         var response = (await Load(db, companyId, document.Id, ct))!;
         var before = old is null ? null : JsonSerializer.Serialize(old, Json);
         var after = JsonSerializer.Serialize(response.Data, Json);
@@ -397,7 +400,10 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         var restored = JsonSerializer.Deserialize<DocumentData>(before, Json)!;
         if ((current.Header.KsefNumber is { Length: > 0 } || await KsefSubmissions.IsLocked(db, documentId, ct)) && Content(await _rates.WithoutOwn(current, ct)) != Content(await _rates.WithoutOwn(restored, ct)))
             throw Error(409, "document_in_ksef", "Faktura jest w KSeF albo jest właśnie wysyłana — cofnąć można tylko zmianę kategorii, powiązania z towarem, kursu, opisu i uwag.");
-        return restored;
+        // Cofnięcie zmiany pola: te same pozycje w tej samej kolejności, więc ich pola własne zostają. Cofnięcie dodania albo usunięcia pozycji
+        // dopasowuje je OwnLineValues po numerze i nazwie.
+        return current.Lines is { } now && restored.Lines is { } then && now.Length == then.Length
+            ? restored with { Lines = [.. then.Select((x, i) => x with { SourceId = now[i].SourceId })] } : restored;
     }
 
     // Treść faktury bez klasyfikacji w VATowcu; stopka jako suma, bo zmiana kategorii przenosi kwoty między grupami.
@@ -423,8 +429,7 @@ public sealed partial class DocumentWriter(CompanyDbContext db, Guid companyId, 
         // Zmiana samego nagłówka nie zastępuje tabel zależnych — pozycje zachowują identyfikatory.
         if (JsonSerializer.Serialize(old with { Header = data.Header }, Json) != JsonSerializer.Serialize(data, Json))
         {
-            await DeleteChildren(db, documentId, ct);
-            await AddChildren(db, documentId, data, ct);
+            await Replace(db, documentId, data, (record, id, was, now) => Change(record, id, actor, was, now), ct);
         }
         var saved = (await Load(db, companyId, documentId, ct))!.Data;
         var change = Change("Document", documentId, actor, JsonSerializer.Serialize(old, Json), JsonSerializer.Serialize(saved, Json));

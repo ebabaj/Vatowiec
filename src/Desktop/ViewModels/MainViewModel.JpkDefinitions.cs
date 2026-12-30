@@ -55,16 +55,6 @@ public sealed partial class MainViewModel
             DocumentOperation("Utwórz szkic", "JpkDefinitionsCreate", () => Fire(t.CreateFromSchema), () => t.CanCreate, gap: true),
             CloseOperation("JpkDefinitionsCancel", t.CancelForm, "Wróć do listy bez zapisywania")
         ],
-        { IsFieldForm: true } => [
-            DocumentOperation("Zapisz pole", "JpkDefinitionsSaveField", () => Fire(t.SaveNewField), () => true),
-            CloseOperation("JpkDefinitionsCancel", t.CancelForm, "Wróć do listy bez zapisywania")
-        ],
-        { IsOwnFieldList: true } => [
-            DocumentOperation("Dodaj pole…", "JpkDefinitionsAddField", t.StartField, () => true, hint: "Dana, której program nie zna — wartość wpisuje użytkownik."),
-            DocumentOperation(t.ToggleFieldLabel, "JpkDefinitionsToggleField", () => Fire(t.ToggleField), () => t.CanToggleField, hint: "Ukryte pole znika z formularzy i tabel. Wpisane wartości zostają."),
-            DocumentOperation("Odśwież", "JpkDefinitionsRefresh", () => Fire(t.Refresh), () => true, gap: true),
-            CloseOperation("JpkDefinitionsClose", CloseJpkDefinitions)
-        ],
         { IsOpen: false } => [
             DocumentOperation("Pokaż definicję (Ctrl+O)", "JpkDefinitionsOpen", () => Fire(t.Open), () => t.HasChosen),
             JpkCopy(t),

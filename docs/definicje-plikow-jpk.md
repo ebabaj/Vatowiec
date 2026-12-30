@@ -60,7 +60,9 @@ a teksty są w cudzysłowie.
 
 ## 4. Pola własne
 
-Nowe pole pliku może wymagać danej, której program nie zna. Wtedy dodaj **pole własne**: lista **Pola własne → Dodaj pole…**.
+Nowe pole pliku może wymagać danej, której program nie zna. Wtedy dodaj **pole własne**:
+**Ustawienia instalacji → Pola własne → Dodaj pole…**. Pola własne mogą być też w dokumentach, towarach i innych kartotekach, bez związku
+z plikami JPK — opisuje je [osobna instrukcja](pola-wlasne.md). W formułach plików można użyć pól z tych miejsc:
 
 | Miejsce | Gdzie wpisuje się wartość | Nazwa w formule |
 | --- | --- | --- |

@@ -107,9 +107,9 @@ public static partial class DocumentTableQuery
 
     // Kryteria listy z ograniczeniem „do uzupełnienia”; null — złe kryteria.
     public static async Task<(IQueryable<DocumentTableRow> Rows, LambdaExpression[] Leading)?> Search(CompanyDbContext db, DocumentSearchRequest value,
-        string? skipFilter, CancellationToken ct)
+        string? skipFilter, OwnField[]? own, CancellationToken ct)
     {
-        if (Search(db, value, skipFilter) is not { } table) return null;
+        if (Search(db, value, skipFilter, own) is not { } table) return null;
         if (!value.OnlyIncomplete) return table;
         var incomplete = Incomplete(db, await GapSetup(db, ct));
         return (table.Rows.Where(x => incomplete.Contains(x.Document.Id)), table.Leading);
@@ -165,6 +165,7 @@ public static partial class DocumentTableQuery
             .Select(x => new { x.DocumentId, x.VatCategoryId, x.VatRateId }).Distinct().ToListAsync(ct)).ToLookup(x => x.DocumentId);
         var entries = (await db.VatRegisterEntries.AsNoTracking().Where(x => ids.Contains(x.DocumentId)).ToListAsync(ct)).ToLookup(x => x.DocumentId);
         var gaps = await Gaps(db, await GapSetup(db, ct)).Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        var values = (await OwnFieldService.Read(db, OwnFieldPlaces.Document, [.. ids], ct)).ToLookup(x => x.RecordId, x => x.Value);
         return [.. rows.Select(x =>
         {
             var d = x.Document;
@@ -228,6 +229,7 @@ public static partial class DocumentTableQuery
                 PaymentMethodCode = x.PaymentMethodCode,
                 PaymentDueDate = x.PaymentDueDate,
                 PaidDate = x.PaidDate,
+                OwnValues = [.. values[d.Id]],
                 VatLock = VatEntryService.LockReason(stored, side),
                 Gaps = gap is null ? [] : [.. new[]
                 {

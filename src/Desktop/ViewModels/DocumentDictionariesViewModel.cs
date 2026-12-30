@@ -57,6 +57,7 @@ public sealed class DictionaryTableRow(DocumentDictionaryDefinition definition, 
 
     public object? Cell(string column)
     {
+        if (OwnColumns.Is(column)) return OwnColumns.Cell(Row.OwnValues, column);
         var definitionColumn = definition.Columns.FirstOrDefault(c => c.Name == column);
         var value = Row.Values.GetValueOrDefault(column);
         if (definitionColumn is null || value is null) return null;
@@ -193,12 +194,17 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
             return cells;
         }
     }
+    // ADR-089 §12: pola własne towarów i grup — kolumny z widoku tabeli, w formularzu wpisu osobny zapis zaraz po wpisie (także nowym).
+    public Func<string, TableColumn[]>? Own { get; init; }
+    private string? OwnPlace => OwnColumns.PlaceOf(TableId);
+    private TableColumn[] OwnTable => OwnPlace is not null && Own is { } own ? own(TableId!) : [];
+    public OwnValueInput[] OwnInputs { get; private set; } = [];
     private string[] editable = [];
     public string[] EditableColumns
     {
         get
         {
-            string[] next = CanEdit && fields is null && definition is { } d && DictionaryCellWriter.Editable.Contains(d.Name) ? [.. d.Columns.Select(x => x.Name)] : [];
+            string[] next = CanEdit && fields is null && definition is { } d && DictionaryCellWriter.Editable.Contains(d.Name) ? [.. d.Columns.Select(x => x.Name), .. OwnTable.Select(x => x.Id)] : [];
             if (!next.SequenceEqual(editable)) editable = next;
             return editable;
         }
@@ -222,8 +228,10 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
 
     public Task WriteCell(DictionaryTableRow row, string column, string? text, CellChoice? choice, bool toMarked)
     {
-        if (definition?.Columns.FirstOrDefault(x => x.Name == column) is not { } c || !EditableColumns.Contains(column) || !Rows.Contains(row)) return Task.CompletedTask;
+        if (definition is null || !EditableColumns.Contains(column) || !Rows.Contains(row)) return Task.CompletedTask;
         var rows = toMarked && marked.Contains(row) ? marked.OfType<DictionaryTableRow>().ToArray() : [row];
+        if (OwnColumns.Is(column)) return OwnTable.FirstOrDefault(x => x.Id == column) is { } own ? Cells.WriteOwn(definition.Name, OwnPlace!, own, row, rows, text) : Task.CompletedTask;
+        if (definition.Columns.FirstOrDefault(x => x.Name == column) is not { } c) return Task.CompletedTask;
         return Cells.Write(definition.Name, c, row, rows, text, choice?.Label);
     }
 
@@ -259,7 +267,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         ? hidesInactive && count is { Total: > 0 } ? "Brak aktywnych wpisów — wyłączone pokaże ptaszek „Pokaż nieaktywne”." : "Brak wpisów." : "";
     public string CountText => definition is null ? "" : TableCounts.Text("Wpisy", count, Rows.Count, hasMore);
     public string CountHint => definition is null ? "" : TableCounts.Hint("Wpisy", $"słownika „{definition.Label}”", hidesInactive ? "tylko aktywne, filtr, autofiltr" : "filtr, autofiltr", count, hasMore);
-    public bool IsDirty => fields != null && Snapshot() != original;
+    public bool IsDirty => fields != null && (Snapshot() != original || OwnInputs.Any(x => x.IsChanged));
 
     public Task Load(string? name) => run(async () =>
     {
@@ -370,6 +378,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         fields = definition!.Columns.Select(c => new DictionaryField(c, values.GetValueOrDefault(c.Name),
             c.Reference is { } r && references.TryGetValue(r, out var list) ? list : [])).ToArray();
         original = Snapshot();
+        OwnInputs = OwnValueInput.Create(OwnTable.Select(x => OwnColumns.Field(OwnPlace!, x)), editing?.OwnValues, () => { });
         ChangedAll();
     }
 
@@ -379,10 +388,18 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     {
         if (definition is null || fields is null || !CanEdit) return;
         var values = fields.ToDictionary(x => x.Column.Name, x => x.Value());
-        var saved = editing is null
+        var own = OwnValueInput.Changes(OwnInputs);
+        // Zmienione są tylko pola własne — wpis zostaje w tej samej wersji.
+        var saved = editing is { } same && own.Length > 0 && Snapshot() == original ? same : editing is null
             ? await api.SaveDocumentDictionaryRow(companyId, definition.Name, null, new DocumentDictionaryWriteRequest(values, OperationId: operationId))
             : await api.SaveDocumentDictionaryRow(companyId, definition.Name, editing.Id, new DocumentDictionaryWriteRequest(values, editing.RowVersion));
         report($"Zapisano wpis słownika „{definition.Label}” i historię zmian." + (await Gaps(saved) is { } gaps ? " " + gaps.ReplaceLineEndings(" ") : ""));
+        if (own.Length > 0)
+        {
+            // Wpis jest już zapisany: ponowny zapis po odmowie ma dotyczyć jego, a nie zakładać drugi.
+            editing = saved; original = Snapshot();
+            await api.SaveOwnFields(companyId, OwnPlace!, saved.Id, new(own));
+        }
         fields = null; editing = null;
         // Wpis mógł być wskazywany przez inne słowniki — odświeżamy też listy wyboru.
         await Select(definition);

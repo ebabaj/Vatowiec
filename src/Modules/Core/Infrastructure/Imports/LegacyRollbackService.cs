@@ -56,10 +56,23 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
         var touched = (await db.DocumentChanges.AsNoTracking().Where(x => AuditedTypes.Contains(x.RecordType) && !x.CorrelationId.StartsWith(LegacyDocumentService.AuditPrefix))
             .Select(x => new { x.RecordType, x.RecordId }).Distinct().ToListAsync(ct)).Select(x => (x.RecordType, x.RecordId)).ToHashSet();
 
-        // Wartości pól własnych (ADR-089) wpisał użytkownik, a usuwają się razem z rekordem — taki rekord zostaje.
-        var own = await db.OwnFieldValues.AsNoTracking().Where(x => x.KpirEntryId != null || x.RevenueEntryId != null || x.AssetId != null)
-            .Select(x => new { x.KpirEntryId, x.RevenueEntryId, x.AssetId }).ToListAsync(ct);
-        var (ownKpir, ownRevenue, ownAssets) = (own.Select(x => x.KpirEntryId).ToHashSet(), own.Select(x => x.RevenueEntryId).ToHashSet(), own.Select(x => x.AssetId).ToHashSet());
+        // Wartości pól własnych (ADR-089) usuwają się razem z rekordem, więc rekord z wartością wpisaną przez użytkownika zostaje. Wartości, które dopisał sam import
+        // (cel, miejsce — §10.15), wycofaniu nie przeszkadzają.
+        var ownChanges = (await db.DocumentChanges.AsNoTracking().Where(x => x.RecordType.StartsWith(OwnFieldService.AuditPrefix))
+            .Select(x => new { x.RecordType, x.RecordId, IsImport = x.CorrelationId.StartsWith(LegacyDocumentService.AuditPrefix) }).Distinct().ToListAsync(ct))
+            .ToLookup(x => (x.RecordType, x.RecordId), x => x.IsImport);
+        async Task<HashSet<int>> Own(string place)
+        {
+            var column = OwnFieldRecords.Column(place);
+            var values = OwnFieldRecords.Of(db, place).AsNoTracking();
+            // Historia pól pozycji jest przy dokumencie.
+            var records = await (place == OwnFieldPlaces.DocumentLine ? values.Join(db.DocumentLines, x => x.DocumentLineId, x => (int?)x.Id, (_, x) => x.DocumentId) : values.Select(x => EF.Property<int?>(x, column)!.Value))
+                .Distinct().ToListAsync(ct);
+            return [.. records.Where(id => ownChanges[(OwnFieldService.AuditType(place), id)].ToArray() is var changes && (changes.Length == 0 || changes.Contains(false)))];
+        }
+        var (ownKpir, ownRevenue, ownAssets) = (await Own(OwnFieldPlaces.Kpir), await Own(OwnFieldPlaces.Revenue), await Own(OwnFieldPlaces.Asset));
+        var (ownVat, ownInventories, ownProducts) = (await Own(OwnFieldPlaces.VatEntry), await Own(OwnFieldPlaces.Inventory), await Own(OwnFieldPlaces.Product));
+        var ownDocuments = (await Own(OwnFieldPlaces.Document)).Concat(await Own(OwnFieldPlaces.DocumentLine)).ToHashSet();
 
         var importedAssets = assetIds.ToHashSet();
         int[] AssetDocuments(int id) => [.. cards.Where(c => c.Id == id).SelectMany(c => c.Parts.Append(c.DocumentId)).Concat(events.Where(e => e.AssetId == id).Select(e => e.DocumentId))
@@ -90,20 +103,20 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
         LegacyRollbackItem[] items =
         [
             .. vat.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.VatEntry, x.Id, $"Ewidencja VAT {ClosedPeriodAreas.Month(x.Period)} — {Document(x.DocumentId)}", [x.DocumentId],
-                ClosedPeriodAreas.Vat, [x.Period], vatSet.Contains(x.Id), x.IsManual || Touched(LegacyRollbackKinds.VatEntry, x.Id), x.RelatedEntryId)),
+                ClosedPeriodAreas.Vat, [x.Period], vatSet.Contains(x.Id), x.IsManual || Touched(LegacyRollbackKinds.VatEntry, x.Id), x.RelatedEntryId, ownVat.Contains(x.Id))),
             .. kpir.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Kpir, x.Id, $"Księga {ClosedPeriodAreas.Month(x.Period)} — {Document(x.DocumentId)}", [x.DocumentId],
                 ClosedPeriodAreas.Pit, [x.Period], kpirSet.Contains(x.Id), Touched(LegacyRollbackKinds.Kpir, x.Id), HasOwnFields: ownKpir.Contains(x.Id))),
             .. revenue.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Revenue, x.Id, $"Ewidencja przychodów {ClosedPeriodAreas.Month(x.Period)} — {Document(x.DocumentId)}",
                 x.DocumentId is { } d ? [d] : [], ClosedPeriodAreas.Pit, [x.Period], revenueSet.Contains(x.Id), Touched(LegacyRollbackKinds.Revenue, x.Id), HasOwnFields: ownRevenue.Contains(x.Id))),
             .. inventories.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Inventory, x.Id, $"Remanent z {x.Date:dd.MM.yyyy}", [], ClosedPeriodAreas.Pit, [x.Date.Year * 100 + x.Date.Month],
-                true, Touched(LegacyRollbackKinds.Inventory, x.Id))),
+                true, Touched(LegacyRollbackKinds.Inventory, x.Id), HasOwnFields: ownInventories.Contains(x.Id))),
             .. cards.Where(x => importedAssets.Contains(x.Id)).Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Asset, x.Id, $"Środek trwały {x.InventoryNumber}", AssetDocuments(x.Id),
                 ClosedPeriodAreas.Pit, [.. writeOffs.Where(w => w.AssetId == x.Id).Select(w => w.Period).Distinct()], true,
                 Touched(LegacyRollbackKinds.Asset, x.Id) || events.Any(e => e.AssetId == x.Id && Touched("AssetEvent", e.Id)) || writeOffs.Any(w => w.AssetId == x.Id && w.StatementId is not null), HasOwnFields: ownAssets.Contains(x.Id))),
             .. products.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Product, x.Id, $"Towar lub usługa {(x.Code is null ? "" : x.Code + " ")}„{x.Name}”", [], null, [], true,
-                Touched(LegacyRollbackKinds.Product, x.Id) || usedProducts.Contains(x.Id)))
+                Touched(LegacyRollbackKinds.Product, x.Id) || usedProducts.Contains(x.Id), HasOwnFields: ownProducts.Contains(x.Id)))
         ];
-        var plan = LegacyRollback.Plan([.. headers.Select(x => new LegacyRollbackDocument(x.Id, labels[x.Id], Touched(LegacyDocumentService.TargetType, x.Id), used.Contains(x.Id)))], items, relations);
+        var plan = LegacyRollback.Plan([.. headers.Select(x => new LegacyRollbackDocument(x.Id, labels[x.Id], Touched(LegacyDocumentService.TargetType, x.Id), used.Contains(x.Id), ownDocuments.Contains(x.Id)))], items, relations);
 
         var periods = plan.Periods.Select(x => x.Area + x.Period).ToHashSet(StringComparer.Ordinal);
         var closed = (await db.ClosedPeriods.ToListAsync(ct)).Where(x => periods.Contains(x.Area + x.Period)).OrderBy(x => x.Area, StringComparer.Ordinal).ThenBy(x => x.Period).ToArray();

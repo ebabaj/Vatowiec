@@ -87,18 +87,22 @@ public static class DocumentEndpoints
     // ADR-057 krok 5: lista dokumentów na wspólnej tabeli — miesiąc wg wybranej daty (bez daty — na górze),
     // sortowanie i autofiltr po stronie serwera, porcje do doczytywania. Bez okresu — dawna kolejność.
     private static async Task<IResult> Search(Guid companyId, DocumentSearchRequest value, HttpContext http, CompanyDatabaseResolver resolver,
-        IWebHostEnvironment env, IAntiforgery csrf)
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        if (await DocumentTableQuery.Search(access.Context, value, null, http.RequestAborted) is not { } table)
+        var own = await OwnFields(system, value, null, http.RequestAborted);
+        if (await DocumentTableQuery.Search(access.Context, value, null, own, http.RequestAborted) is not { } table)
             return Error(400, "document_search_invalid", "Nieprawidłowe kryteria, okres, sortowanie, filtr lub porcja listy dokumentów.");
         var ordered = value.Period is null && (value.Sort ?? []).Length == 0
             ? table.Rows.OrderByDescending(x => x.Document.IssueDate).ThenByDescending(x => x.Document.Id)
-            : TableSorting.Apply(table.Rows, value.Sort ?? [], DocumentTableQuery.SortKey, DocumentTableQuery.UniqueKey,
+            : TableSorting.Apply(table.Rows, value.Sort ?? [], DocumentTableQuery.Keys(access.Context, own), DocumentTableQuery.UniqueKey,
                 table.Leading);
         return Results.Ok(await DocumentTableQuery.Items(access.Context, ordered.Skip(value.Offset).Take(value.Limit), http.RequestAborted));
     }
+
+    private static Task<OwnField[]> OwnFields(SystemDbContext system, DocumentSearchRequest? value, string? column, CancellationToken ct) =>
+        JpkDefinitionStore.FieldsFor(system, !string.IsNullOrWhiteSpace(value?.Text), null, value?.Sort, value?.Filters, column, ct);
 
     // ADR-092 §3.4: liczby przy zakładkach miesięcy — wszystkie dokumenty i „do uzupełnienia”.
     private static async Task<IResult> Months(Guid companyId, DocumentMonthsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
@@ -137,27 +141,28 @@ public static class DocumentEndpoints
     // ADR-079 §9: liczba dokumentów na pasek stanu — pasujących do wszystkich kryteriów listy i wszystkich w tym okresie albo wszystkich tego kontrahenta
     // (bez wyszukiwania, kierunku, rodzaju i autofiltru).
     private static async Task<IResult> Count(Guid companyId, DocumentSearchRequest value, HttpContext http, CompanyDatabaseResolver resolver,
-        IWebHostEnvironment env, IAntiforgery csrf)
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var criteria = value with { Offset = 0, Limit = 1 };
-        if (await DocumentTableQuery.Search(access.Context, criteria, null, http.RequestAborted) is not { } matching ||
+        if (await DocumentTableQuery.Search(access.Context, criteria, null, await OwnFields(system, criteria, null, http.RequestAborted), http.RequestAborted) is not { } matching ||
             DocumentTableQuery.Search(access.Context, new DocumentSearchRequest(Limit: 1, Period: value.Period, ContractorId: value.ContractorId), null) is not { } all)
             return Error(400, "document_search_invalid", "Nieprawidłowe kryteria, okres, sortowanie, filtr lub porcja listy dokumentów.");
         return Results.Ok(new TableCountResponse(await matching.Rows.CountAsync(http.RequestAborted), await all.Rows.CountAsync(http.RequestAborted)));
     }
 
     private static async Task<IResult> ColumnValues(Guid companyId, DocumentColumnValuesRequest value, HttpContext http, CompanyDatabaseResolver resolver,
-        IWebHostEnvironment env, IAntiforgery csrf)
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        var column = TableCatalog.Documents.Columns.FirstOrDefault(c => c.Id == value.Column);
+        var own = await OwnFields(system, value.Table, value.Column, http.RequestAborted);
+        var column = DocumentTableQuery.Columns(own).FirstOrDefault(c => c.Id == value.Column);
         if (column == null || !TableFilters.HasValueList(column) || value.Search?.Length > 200 ||
-            await DocumentTableQuery.Search(access.Context, value.Table with { Offset = 0, Limit = 1 }, value.Column, http.RequestAborted) is not { } table)
+            await DocumentTableQuery.Search(access.Context, value.Table with { Offset = 0, Limit = 1 }, value.Column, own, http.RequestAborted) is not { } table)
             return Error(400, "document_search_invalid", "Nieprawidłowa kolumna albo kryteria listy wartości.");
-        return Results.Ok(await TableFiltering.Values(table.Rows, value.Column, DocumentTableQuery.SortKey(value.Column), value.Search, http.RequestAborted));
+        return Results.Ok(await TableFiltering.Values(table.Rows, value.Column, DocumentTableQuery.Keys(access.Context, own)(value.Column), value.Search, http.RequestAborted));
     }
 
     private static async Task<IResult> Get(Guid companyId, int documentId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)

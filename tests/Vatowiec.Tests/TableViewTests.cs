@@ -282,7 +282,7 @@ public sealed class TableViewTests
 internal class WorkspaceTestApi : IVatowiecApiClient
 {
     public readonly OwnFieldFake Own = new();
-    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => Own.Read(place, recordId);
+    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null, int? contractorId = null) => Own.Read(place, recordId);
     public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => Own.Save(place, recordId, value);
     public static readonly Guid A = Guid.Parse("cccccccc-0000-4000-8000-000000000001");
     public static readonly Guid B = Guid.Parse("cccccccc-0000-4000-8000-000000000002");

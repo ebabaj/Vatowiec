@@ -66,18 +66,7 @@ public sealed class JpkDefinitionsDesktopTests
     {
         var (model, api, messages) = Screen();
         await model.Load();
-        model.SelectedSection = JpkDefinitionsViewModel.Lists[1];
-        model.StartField();
-        model.NewLabel = "Premia — cyfrowa łączna";
-        Assert.Equal("premia_cyfrowa_laczna", model.NewName);
-        model.NewPlace = JpkDefinitionsViewModel.PlaceChoices.Single(x => x.Code == OwnFieldPlaces.Kpir);
-        model.NewName = "premia";
-        model.NewLabel = "Premia cyfrowa";
-        Assert.Equal(("premia", true), (model.NewName, model.NewFormulaName.EndsWith("wpis.pole.premia", StringComparison.Ordinal)));
-        await model.SaveNewField();
-        Assert.Equal((false, 1, "wpis.pole.premia"), (model.IsFieldForm, model.Rows.Length, model.Current!.Cell("Formula")));
-
-        model.SelectedSection = JpkDefinitionsViewModel.Lists[0];
+        api.Fields.Add(new(1, JpkSchemaFixture.Bonus, true, "1"));
         model.StartUpload();
         Assert.Equal((false, false), (model.CanCreate, model.IsTableShown));
         model.PickSchema(new(JpkSchemaFixture.LedgerName, JpkSchemaFixture.Ledger(), null));
@@ -205,33 +194,6 @@ public sealed class JpkDefinitionsDesktopTests
         Assert.Contains("Ktoś zmienił", Assert.Single(messages));
         Assert.Equal("z innego stanowiska", model.Details.Definition.Notes);
     }
-
-    [Fact]
-    public async Task OwnFields_EditHideAndChoiceOptions()
-    {
-        var (model, api, messages) = Screen();
-        api.Fields.Add(new(1, JpkSchemaFixture.Fuel, true, "1"));
-        await model.Load();
-        model.SelectedSection = JpkDefinitionsViewModel.Lists[1];
-        await model.WriteCell(model.Rows[0], "Options", "benzyna; prąd; gaz");
-        await model.WriteCell(model.Rows[0], "Label", "Rodzaj paliwa");
-        Assert.Equal((3, "Rodzaj paliwa"), (api.Fields[0].Field.Options!.Length, api.Fields[0].Field.Label));
-        await model.ToggleField();
-        Assert.Equal((false, "Pokaż pole"), (api.Fields[0].IsActive, model.ToggleFieldLabel));
-        model.StartField();
-        model.NewKind = JpkDefinitionsViewModel.KindChoices.Single(x => x.Code == OwnFieldKinds.Choice);
-        model.NewLabel = "Stan";
-        messages.Clear();
-        await model.SaveNewField();
-        Assert.Contains("wartości listy", Assert.Single(messages));
-        Assert.True(model.IsFieldForm); // formularz zostaje z wpisanymi danymi
-    }
-
-    [Theory]
-    [InlineData("Nr rejestracyjny (nowy)", "nr_rejestracyjny_nowy")]
-    [InlineData("  Żółć — łączna ", "zolc_laczna")]
-    [InlineData("2027 limit", "limit")]
-    public void FormulaName_FromLabel(string label, string expected) => Assert.Equal(expected, JpkDefinitionsViewModel.NameOf(label));
 }
 
 internal sealed class JpkDefinitionsFakeApi : IVatowiecApiClient
@@ -289,6 +251,7 @@ internal sealed class JpkDefinitionsFakeApi : IVatowiecApiClient
         var x = Change(id, Own[id].Definition, Own[id].Summary.Status, true);
         return Task.FromResult(new JpkDefinitionTrial(true, [], [], 2, "PROBA_JPK.xml", Convert.ToBase64String(Encoding.UTF8.GetBytes("<JPK/>")), "JPK_PKPIR (3), wzór programu", [new("zmieniony", "wiersz 1: K_18")], 1, x.RowVersion!));
     }
+    public Task<OwnFieldItem[]> OwnFieldDefinitions() => Task.FromResult(Fields.ToArray());
     public Task<OwnFieldItem> CreateOwnField(OwnFieldWriteRequest value)
     {
         Fields.Add(new(Fields.Count + 1, value.Field, value.IsActive, "1"));
@@ -352,16 +315,21 @@ public sealed partial class DesktopTests
             Snapshot(window, "jpk-proba");
             InstallationSecurityUiTests.Click(window, "JpkDefinitionsBack");
             await InstallationSecurityUiTests.Until(() => screen.IsFileList && rows.ItemCount == JpkDefinitionDefaults.All.Length + 1);
-            sections.SelectedIndex = 1;
-            await InstallationSecurityUiTests.Until(() => screen.IsOwnFieldList);
-            InstallationSecurityUiTests.Click(window, "JpkDefinitionsAddField");
-            await Shown<StackPanel>(window, "JpkDefinitionsFieldForm");
-            screen.NewLabel = "Premia cyfrowa";
-            Snapshot(window, "jpk-pole-wlasne");
-            InstallationSecurityUiTests.Click(window, "JpkDefinitionsSaveField");
-            await InstallationSecurityUiTests.Until(() => screen.IsOwnFieldList && rows.ItemCount == 1);
             InstallationSecurityUiTests.Click(window, "JpkDefinitionsClose");
             await InstallationSecurityUiTests.Until(() => model.IsGusSettings && model.JpkDefinitions == null);
+            // ADR-089 §12: pola własne to osobna sekcja ustawień.
+            InstallationSecurityUiTests.Click(window, "OpenOwnFields");
+            var fields = await Shown<ListBox>(window, "OwnFieldRows");
+            await InstallationSecurityUiTests.Until(() => InstallationSecurityUiTests.Find<Button>(window, "OwnFieldsAdd").IsEffectivelyEnabled);
+            InstallationSecurityUiTests.Click(window, "OwnFieldsAdd");
+            await Shown<StackPanel>(window, "OwnFieldsForm");
+            model.OwnFields!.NewLabel = "Cel zakupu";
+            Snapshot(window, "wlasne-nowe-pole");
+            InstallationSecurityUiTests.Click(window, "OwnFieldsSave");
+            await InstallationSecurityUiTests.Until(() => model.OwnFields.IsList && fields.ItemCount == 1);
+            Snapshot(window, "wlasne-lista");
+            InstallationSecurityUiTests.Click(window, "OwnFieldsClose");
+            await InstallationSecurityUiTests.Until(() => model.IsGusSettings && model.OwnFields == null);
         });
     }
 
@@ -373,6 +341,7 @@ public sealed partial class DesktopTests
         public Task<JpkDefinitionDetails> BuiltInJpkDefinition(string code) => Definitions.BuiltInJpkDefinition(code);
         public Task<JpkDefinitionDetails> CreateJpkDefinition(JpkDefinitionCreateRequest value) => Definitions.CreateJpkDefinition(value);
         public Task<JpkDefinitionDetails> SaveJpkDefinition(int id, JpkDefinitionWriteRequest value) => Definitions.SaveJpkDefinition(id, value);
+        public Task<OwnFieldItem[]> OwnFieldDefinitions() => Definitions.OwnFieldDefinitions();
         public Task<OwnFieldItem> CreateOwnField(OwnFieldWriteRequest value) => Definitions.CreateOwnField(value);
     }
 }

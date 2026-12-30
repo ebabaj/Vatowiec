@@ -70,8 +70,10 @@ public sealed partial class MainViewModel
         IncomeTaxTableRow t => $"IncomeTax:{t.Key}|{column}",
         AssetRow { Item: AssetListItem a } => $"Asset:{a.Id}|{column}",
         TaxRuleRow t => $"TaxRule:{t.Key}|{column}",
+        OwnFieldRow t => $"OwnField:{t.Item.Id}|{column}",
         JpkDefinitionRow t => $"JpkDefinition:{t.Key}|{column}",
         KpirEntryRow k => $"Kpir:{k.Item.Id}|{column}",
+        KpirInventoryRow k => $"KpirInventory:{k.Item.Id}|{column}",
         RevenueEntryRow r => $"Revenue:{r.Item.Id}|{column}",
         DetailTableRow d => $"{d.Detail.Kind}:{d.Detail.Id}|{column}",
         // Pozycja szkicu dokumentu (ADR-079 §13) — nowa pozycja nie ma jeszcze Id, kluczem jest obiekt wiersza.
@@ -155,14 +157,13 @@ public sealed partial class MainViewModel
             var latest = contractors.FirstOrDefault(c => c.Id == row.Id) ?? row;
             try
             {
-                if (OwnFieldTable.Change(OwnColumns.Field(OwnFieldPlaces.Contractor, definition), latest.OwnValues, text) is not { } change)
+                if (await OwnFieldTable.Write(client, companyId, OwnFieldPlaces.Contractor, row.Id, definition, latest.OwnValues, text) is not { } values)
                 {
                     if (ReferenceEquals(contractorCellStates.GetValueOrDefault(key), saving)) SetCellState(key, null);
                     return;
                 }
-                var saved = await client.SaveOwnFields(companyId, OwnFieldPlaces.Contractor, row.Id, new([change]));
                 if (profile?.CompanyId != companyId) return;
-                ReplaceContractor((contractors.FirstOrDefault(c => c.Id == row.Id) ?? latest) with { OwnValues = [.. saved.Values.Select(x => x.Value)] });
+                ReplaceContractor((contractors.FirstOrDefault(c => c.Id == row.Id) ?? latest) with { OwnValues = values });
                 if (ReferenceEquals(contractorCellStates.GetValueOrDefault(key), saving)) ShowSaved(key);
             }
             catch (Exception failure) when (failure is ArgumentException || IsExpected(failure) && profile?.CompanyId == companyId)

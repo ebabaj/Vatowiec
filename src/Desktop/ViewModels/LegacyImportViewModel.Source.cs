@@ -18,14 +18,14 @@ public sealed partial class LegacyImportViewModel
     public bool HasScope => scope is not null;
     public string ScopeText => scope?.Text ?? "";
     public bool CanShowUses => mapping is { Row.Records.Length: > 0 };
-    public string UsesText => mapping?.Row.Kind == LegacyMappingKinds.Country ? "Pokaż kontrahentów" : "Pokaż dokumenty";
-    public string? UsesTableId => mapping is not { } x ? null : x.Row.Kind == LegacyMappingKinds.Country ? ContractorsTable : DocumentsTable;
+    public string UsesText => mapping?.Row.IsOfContractor == true ? "Pokaż kontrahentów" : "Pokaż dokumenty";
+    public string? UsesTableId => mapping is not { } x ? null : x.Row.IsOfContractor ? ContractorsTable : DocumentsTable;
 
     // Pierwszy rekord jest od razu zaznaczony, a dokument — od razu z pełnym zapisem: zwykle chodzi o jeden.
     public Task ShowUses() => !CanShowUses ? Task.CompletedTask : run(async () =>
     {
         var row = mapping!.Row;
-        var next = row.Kind == LegacyMappingKinds.Country ? ContractorsTab : DocumentsTab;
+        var next = row.IsOfContractor ? ContractorsTab : DocumentsTab;
         scope = new(next, row.Records.ToHashSet(StringComparer.Ordinal),
             $"Tylko {(next == ContractorsTab ? "kontrahenci" : "dokumenty")} z pozycją słownika „{LegacyMappingKinds.Label(row.Kind)}: {row.Source}”.", row);
         tab = next;

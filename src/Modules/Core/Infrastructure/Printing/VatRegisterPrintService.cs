@@ -11,9 +11,9 @@ public sealed class VatRegisterPrintService(CompanyDbContext db, TimeProvider cl
 {
     public const int MaxRows = 50_000;
 
-    public async Task<PrintModel> Register(VatEntrySearchRequest value, CancellationToken ct)
+    public async Task<PrintModel> Register(VatEntrySearchRequest value, OwnField[]? own, CancellationToken ct)
     {
-        var rows = await new VatEntryTableQuery(db).Page(value with { Offset = 0, Limit = MaxRows + 1 }, ct);
+        var rows = await new VatEntryTableQuery(db, own).Page(value with { Offset = 0, Limit = MaxRows + 1 }, ct);
         if (rows.Length > MaxRows)
             throw new VatEntryException(400, "vat_print_too_large",
                 $"Wydruk obejmuje ponad {MaxRows:N0} wierszy ewidencji. Zawęź okres, rejestr albo filtry i drukuj częściami.");

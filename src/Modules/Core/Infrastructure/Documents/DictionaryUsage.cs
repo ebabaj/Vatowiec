@@ -52,7 +52,8 @@ public static class DictionaryUsage
     public static async Task<string[]> Of(CompanyDbContext db, Type entry, int id, CancellationToken ct)
     {
         var found = new List<string>();
-        foreach (var keys in db.Model.GetEntityTypes().SelectMany(x => x.GetForeignKeys()).Where(x => x.PrincipalEntityType.ClrType == entry).GroupBy(x => x.DeclaringEntityType.ClrType))
+        // Pola własne (ADR-089 §12) są częścią wpisu i znikają razem z nim — nie są miejscem użycia.
+        foreach (var keys in db.Model.GetEntityTypes().SelectMany(x => x.GetForeignKeys()).Where(x => x.PrincipalEntityType.ClrType == entry && x.DeclaringEntityType.ClrType != typeof(OwnFieldValue)).GroupBy(x => x.DeclaringEntityType.ClrType))
         {
             var columns = keys.Select(x => x.Properties.Single().Name).Distinct().ToArray();
             var place = Places.GetValueOrDefault(keys.Key, "inne dane firmy");

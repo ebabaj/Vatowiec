@@ -53,6 +53,7 @@ public static class ReportPlaces
         [nameof(ActiveScreen.ExchangeRates)] = Installation + " → Kursy NBP",
         [nameof(ActiveScreen.PrintTemplates)] = Installation + " → Wydruki",
         [nameof(ActiveScreen.TaxRules)] = Installation + " → Reguły podatkowe",
+        [nameof(ActiveScreen.OwnFields)] = Installation + " → Pola własne",
         [nameof(ActiveScreen.JpkDefinitions)] = Installation + " → Pliki JPK",
         [nameof(ActiveScreen.CompanyOperations)] = Installation + " → Tworzenie nowej firmy",
         // Same części: droga do nich zależy od ekranu, z którego je otwarto.

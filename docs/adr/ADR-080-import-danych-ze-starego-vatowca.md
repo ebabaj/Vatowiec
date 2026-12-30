@@ -616,3 +616,22 @@ Polecenie właściciela 2026-12-24: import ma przypisywać oznaczenie `FP` wedł
 
 Import dokumentów czyta `KD.ZAPLATA` (np. „przelew”, „gotówka”), także gdy dokument nie ma terminu ani daty zapłaty. Nazwa spoza słownika „Sposoby płatności” (np. „przedpłata”,
 „pobranie”) zostaje w uwagach dokumentu. Dokumenty przeniesione wcześniej zostają bez zmian. Reguła: ADR-049 §7.3.
+
+### 10.15. Cel i miejsce w polach własnych — wdrożone 2026-12-30
+
+Polecenie właściciela 2026-12-30: „Zapewnij import pól CEL i MIEJSCE ze starego VATowca”. Vatowiec nie ma takich pól, więc trafiają do pól własnych administratora (ADR-089 §12).
+
+| Pole starego programu | Miejsce pola własnego |
+| --- | --- |
+| `KD.CEL`, `KD.MIEJSCE` | dokument |
+| `RVP.MIEJSCE` | pozycja dokumentu |
+| `DK.CEL` | kontrahent |
+
+- Na zakładce „Słowniki” jest wtedy pozycja rodzaju „Pole własne”. Użytkownik wybiera pole typu „tekst” z właściwego miejsca albo „nie przenoś”. Program proponuje tylko pole o tej samej
+  nazwie, gdy jest jedno.
+- Brak decyzji **nie wstrzymuje** dokumentów ani kontrahentów; dokument ma uwagę. Pole wskazane później uzupełnia rekordy przeniesione wcześniej.
+- Tekst przechodzi bez zmian. Wartości, która już jest w Vatowcu, import nie zastępuje — chyba że użytkownik zastępuje cały dokument treścią ze starego programu. Kart i dokumentów tylko
+  powiązanych z istniejącymi import nie zmienia.
+- Miejsce pozycji, której import nie przenosi (bez nazwy albo bez kwoty), jest podane w uwadze dokumentu.
+- Dokument przeniesiony przed tą zmianą nie staje się „zmieniony w starym programie” przez same te pola.
+- „Miejsce” środka trwałego trafia jak dotąd do zwykłego pola karty środka.

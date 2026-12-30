@@ -6287,6 +6287,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasColumnType("varchar(32)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<string>("OwnFieldName")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -6330,11 +6334,13 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         {
                             t.HasCheckConstraint("CK_Mappings_CountryCode", "[CountryCode] IS NULL OR [CountryCode] LIKE '[A-Z][A-Z]'");
 
-                            t.HasCheckConstraint("CK_Mappings_Kind", "[Kind] IN ('DocumentKind', 'AccountingCategory', 'Vat', 'Country')");
+                            t.HasCheckConstraint("CK_Mappings_Kind", "[Kind] IN ('DocumentKind', 'AccountingCategory', 'Vat', 'Country', 'OwnField')");
+
+                            t.HasCheckConstraint("CK_Mappings_OwnField", "[OwnFieldName] IS NULL OR [Kind] = 'OwnField'");
 
                             t.HasCheckConstraint("CK_Mappings_ReceiptInvoice", "[IsReceiptInvoice] = 0 OR [Kind] = 'DocumentKind'");
 
-                            t.HasCheckConstraint("CK_Mappings_Target", "([Kind] = 'DocumentKind' AND [DocumentKindId] IS NOT NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL) OR ([Kind] = 'AccountingCategory' AND [DocumentKindId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL) OR ([Kind] = 'Vat' AND [VatCategoryId] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [CountryCode] IS NULL) OR ([Kind] = 'Country' AND [CountryCode] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL)");
+                            t.HasCheckConstraint("CK_Mappings_Target", "([Kind] = 'DocumentKind' AND [DocumentKindId] IS NOT NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL) OR ([Kind] = 'AccountingCategory' AND [DocumentKindId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL) OR ([Kind] = 'Vat' AND [VatCategoryId] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [CountryCode] IS NULL) OR ([Kind] = 'Country' AND [CountryCode] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL) OR ([Kind] = 'OwnField' AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL)");
                         });
                 });
 
@@ -6963,11 +6969,20 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AddressId")
+                        .HasColumnType("int");
+
                     b.Property<decimal?>("Amount")
                         .HasPrecision(24, 8)
                         .HasColumnType("decimal(24,8)");
 
                     b.Property<int?>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BankAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ContactId")
                         .HasColumnType("int");
 
                     b.Property<int?>("ContractorId")
@@ -6979,6 +6994,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateOnly?>("Date")
                         .HasColumnType("date");
 
+                    b.Property<int?>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DocumentLineId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("InventoryId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("KpirEntryId")
                         .HasColumnType("int");
 
@@ -6986,6 +7010,12 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("ProductGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("int");
 
                     b.Property<int?>("RevenueEntryId")
                         .HasColumnType("int");
@@ -7003,27 +7033,66 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<int?>("VatEntryId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("AddressId", "Name")
+                        .IsUnique()
+                        .HasFilter("[AddressId] IS NOT NULL");
 
                     b.HasIndex("AssetId", "Name")
                         .IsUnique()
                         .HasFilter("[AssetId] IS NOT NULL");
 
+                    b.HasIndex("BankAccountId", "Name")
+                        .IsUnique()
+                        .HasFilter("[BankAccountId] IS NOT NULL");
+
+                    b.HasIndex("ContactId", "Name")
+                        .IsUnique()
+                        .HasFilter("[ContactId] IS NOT NULL");
+
                     b.HasIndex("ContractorId", "Name")
                         .IsUnique()
                         .HasFilter("[ContractorId] IS NOT NULL");
+
+                    b.HasIndex("DocumentId", "Name")
+                        .IsUnique()
+                        .HasFilter("[DocumentId] IS NOT NULL");
+
+                    b.HasIndex("DocumentLineId", "Name")
+                        .IsUnique()
+                        .HasFilter("[DocumentLineId] IS NOT NULL");
+
+                    b.HasIndex("InventoryId", "Name")
+                        .IsUnique()
+                        .HasFilter("[InventoryId] IS NOT NULL");
 
                     b.HasIndex("KpirEntryId", "Name")
                         .IsUnique()
                         .HasFilter("[KpirEntryId] IS NOT NULL");
 
+                    b.HasIndex("ProductGroupId", "Name")
+                        .IsUnique()
+                        .HasFilter("[ProductGroupId] IS NOT NULL");
+
+                    b.HasIndex("ProductId", "Name")
+                        .IsUnique()
+                        .HasFilter("[ProductId] IS NOT NULL");
+
                     b.HasIndex("RevenueEntryId", "Name")
                         .IsUnique()
                         .HasFilter("[RevenueEntryId] IS NOT NULL");
 
+                    b.HasIndex("VatEntryId", "Name")
+                        .IsUnique()
+                        .HasFilter("[VatEntryId] IS NOT NULL");
+
                     b.ToTable("OwnFieldValues", "core", t =>
                         {
-                            t.HasCheckConstraint("CK_OwnFieldValues_Record", "(CASE WHEN [KpirEntryId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [RevenueEntryId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [AssetId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [ContractorId] IS NULL THEN 0 ELSE 1 END) = 1");
+                            t.HasCheckConstraint("CK_OwnFieldValues_Record", "(CASE WHEN [KpirEntryId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [RevenueEntryId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [AssetId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [ContractorId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [AddressId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [ContactId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [BankAccountId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [ProductId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [ProductGroupId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [DocumentId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [DocumentLineId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [VatEntryId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [InventoryId] IS NULL THEN 0 ELSE 1 END) = 1");
 
                             t.HasCheckConstraint("CK_OwnFieldValues_Value", "[Amount] IS NOT NULL OR [Text] IS NOT NULL OR [Date] IS NOT NULL");
                         });
@@ -10343,9 +10412,24 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
             modelBuilder.Entity("Vatowiec.Core.Domain.OwnFieldValue", b =>
                 {
+                    b.HasOne("Vatowiec.Core.Domain.ContractorAddress", null)
+                        .WithMany()
+                        .HasForeignKey("AddressId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("Vatowiec.Core.Domain.Asset", null)
                         .WithMany()
                         .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Vatowiec.Core.Domain.ContractorBankAccount", null)
+                        .WithMany()
+                        .HasForeignKey("BankAccountId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Vatowiec.Core.Domain.ContractorContact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("Vatowiec.Core.Domain.Contractor", null)
@@ -10353,14 +10437,44 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasForeignKey("ContractorId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Vatowiec.Core.Domain.DocumentLine", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentLineId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Vatowiec.Core.Domain.KpirInventory", null)
+                        .WithMany()
+                        .HasForeignKey("InventoryId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("Vatowiec.Core.Domain.KpirEntry", null)
                         .WithMany()
                         .HasForeignKey("KpirEntryId")
                         .OnDelete(DeleteBehavior.Cascade);
 
+                    b.HasOne("Vatowiec.Core.Domain.ProductGroup", null)
+                        .WithMany()
+                        .HasForeignKey("ProductGroupId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Vatowiec.Core.Domain.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("Vatowiec.Core.Domain.RevenueEntry", null)
                         .WithMany()
                         .HasForeignKey("RevenueEntryId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Vatowiec.Core.Domain.VatRegisterEntry", null)
+                        .WithMany()
+                        .HasForeignKey("VatEntryId")
                         .OnDelete(DeleteBehavior.Cascade);
                 });
 

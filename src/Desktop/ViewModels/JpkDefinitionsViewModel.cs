@@ -8,7 +8,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-// Wiersz ekranu „Pliki JPK”: definicja, pole własne, dana ogólna, pole pliku, sprawdzenie, pozycja słowniczka, różnica wzoru, wynik próby albo plik schematu.
+// Wiersz ekranu „Pliki JPK”: definicja, dana ogólna, pole pliku, sprawdzenie, pozycja słowniczka, różnica wzoru, wynik próby albo plik schematu.
 public sealed class JpkDefinitionRow(string key, int index, object item, Func<string, object?> cell) : EditorRow, ITableRowValues
 {
     public string Key => key;
@@ -22,20 +22,20 @@ public sealed record JpkDictionaryRow(string Name, string From, string To);
 // Pole pliku: opis z wzoru (null — pola nie ma już we wzorze) i ustawienie administratora.
 public sealed record JpkFieldRow(JpkSchemaField? Schema, JpkField Setting, string State);
 
-// ADR-089 §4: Ustawienia instalacji → Pliki JPK. Dwie listy (pliki i pola własne), a po otwarciu definicji jedna tabela zależna od części. Zmienia się tylko
+// ADR-089 §4: Ustawienia instalacji → Pliki JPK. Lista plików, a po otwarciu definicji jedna tabela zależna od części. Zmienia się tylko
 // szkic: każda komórka zapisuje cały szkic z wersją, a serwer odsyła uwagi. Formuł klient nie liczy — wynik pokazuje próbny plik z serwera.
 public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTable
 {
-    public const string Files = "Files", OwnFields = "OwnFields";
+    public const string Files = "Files";
     public const string General = "General", Fields = "Fields", Checks = "Checks", Dictionaries = "Dictionaries", Changes = "Changes", Trial = "Trial", Schema = "Schema";
     public const long MaxFileBytes = 14_000_000;
     private const int ShownProblems = 6;
 
-    public static readonly TaxCodeChoice[] Lists = [new(Files, "Pliki"), new(OwnFields, "Pola własne")];
+    public static readonly TaxCodeChoice[] Lists = [new(Files, "Pliki")];
     public static readonly TaxCodeChoice[] Sections =
         [new(General, "Dane ogólne"), new(Fields, "Pola"), new(Checks, "Sprawdzenia"), new(Dictionaries, "Słowniczki"), new(Changes, "Zmiany wzoru"), new(Trial, "Próbny plik"), new(Schema, "Schemat")];
     public static readonly string[] Tables = [.. Lists.Concat(Sections).Select(x => TableOf(x.Code!))];
-    public static string TableOf(string section) => section switch { Files => "JpkDefinitions", OwnFields => "JpkOwnFields", _ => "JpkDefinition" + section };
+    public static string TableOf(string section) => section switch { Files => "JpkDefinitions", _ => "JpkDefinition" + section };
 
     private static readonly TaxCodeChoice[] YesNo = [new("true", "tak"), new("false", "nie")];
     private static readonly TaxCodeChoice[] MissingChoices = [.. JpkMissing.All.Select(x => new TaxCodeChoice(x, JpkMissing.Label(x)))];
@@ -88,12 +88,9 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
     public JpkDefinitionDetails? Details => details;
     public bool IsOpen => details is not null;
     public bool IsUpload { get; private set; }
-    public bool IsFieldForm { get; private set; }
-    public bool IsForm => IsUpload || IsFieldForm;
+    public bool IsForm => IsUpload;
     public bool IsTableShown => !IsForm;
-    public bool IsList => !IsOpen && !IsForm;
-    public bool IsFileList => IsList && section == Files;
-    public bool IsOwnFieldList => IsList && section == OwnFields;
+    public bool IsFileList => !IsOpen && !IsForm;
     public bool IsDraft => details?.Summary.Status == JpkDefinitionStatuses.Draft;
     public bool IsOwn => details?.Summary.Id is not null;
     private JpkDefinitionSummary? Chosen => details?.Summary ?? (IsFileList ? current?.Item as JpkDefinitionSummary : null);
@@ -125,11 +122,8 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
 
     public string Title => details is not { } x ? "" : $"{x.Summary.SystemCode} — {x.Definition.Name}, {x.Summary.Periods}, wersja schematu {x.Definition.SchemaVersion}" +
         (x.BasedOn is { } based ? $" (ustawienia z: {based})" : "");
-    public string StateText => IsUpload ? "Plik XSD pobierz ze strony Ministerstwa Finansów. Program sam niczego z sieci nie pobiera." : IsFieldForm
-        ? "Pole własne przechowuje daną, której program nie zna. Miejsca, nazwy w formułach i rodzaju nie da się później zmienić."
-        : details is not { } x ? section == OwnFields
-            ? "Pola własne pojawiają się w formularzach i tabelach wszystkich firm instalacji. Niepotrzebne pole ukryj — wpisane wartości zostaną."
-            : "Wzory programu obowiązują, dopóki nie zatwierdzisz własnej definicji na te same miesiące."
+    public string StateText => IsUpload ? "Plik XSD pobierz ze strony Ministerstwa Finansów. Program sam niczego z sieci nie pobiera."
+        : details is not { } x ? "Wzory programu obowiązują, dopóki nie zatwierdzisz własnej definicji na te same miesiące. Daną, której program nie zna, dodaj w Ustawieniach instalacji → Pola własne."
         : x.Summary.Status switch
         {
             JpkDefinitionStatuses.Draft => "Szkic — jeszcze nie obowiązuje. " + (x.Problems.Length > 0 ? "Uzupełnij pola i popraw uwagi." : x.IsTested ? "Próbny plik był zgodny ze schematem — można zatwierdzić."
@@ -146,7 +140,6 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
     private string CountName => section switch
     {
         Files => "Definicje plików",
-        OwnFields => "Pola własne",
         General => "Dane ogólne",
         Fields => "Pola pliku",
         Checks => "Sprawdzenia",
@@ -208,9 +201,8 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
     private async Task ReadList()
     {
         list = await api.JpkDefinitions();
-        (details, trial, IsHelpShown, IsUpload, IsFieldForm) = (null, null, false, false, false);
-        if (section != OwnFields) section = Files;
-        Arrange(section == Files ? listKey ?? current?.Key : current?.Key);
+        (details, trial, IsHelpShown, IsUpload, section) = (null, null, false, false, Files);
+        Arrange(listKey ?? current?.Key);
     }
 
     private Task<JpkDefinitionDetails> Read(JpkDefinitionSummary x) => x.Id is { } id ? api.JpkDefinition(id) : api.BuiltInJpkDefinition(x.SystemCode);
@@ -227,7 +219,7 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
     private void Show(JpkDefinitionDetails opened)
     {
         listKey = Key(opened.Summary);
-        (IsUpload, IsFieldForm, current, trial) = (false, false, null, null);
+        (IsUpload, current, trial) = (false, null, null);
         edits = new(run, report);
         section = opened.Changes.Length > 0 ? Fields : General;
         onlyOpen = opened.Summary.Status == JpkDefinitionStatuses.Draft && opened.Changes.Length > 0;
@@ -310,7 +302,7 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
         ChangedAll();
     }
 
-    public void CancelForm() { (IsUpload, IsFieldForm) = (false, false); ChangedAll(); }
+    public void CancelForm() { IsUpload = false; ChangedAll(); }
 
     private static readonly Regex SystemCode = new("\"(JPK_[A-Za-z0-9_]+) \\(\\d+\\)\"", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
@@ -339,67 +331,6 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
         report(details!.Changes.Length > 0 ? $"Utworzono szkic z przeniesionymi ustawieniami. Różnice wzoru: {details.Changes.Length}. Uzupełnij nowe pola i miesiąc, od którego wzór obowiązuje."
             : "Utworzono szkic. Uzupełnij dane ogólne i pola, a potem zrób próbny plik.");
     });
-
-    // --- Pola własne ---
-
-    public static readonly TaxCodeChoice[] PlaceChoices = [.. OwnFieldPlaces.All.Select(x => new TaxCodeChoice(x, OwnFieldPlaces.Label(x)))];
-    public static readonly TaxCodeChoice[] KindChoices = [.. OwnFieldKinds.All.Select(x => new TaxCodeChoice(x, OwnFieldKinds.Label(x)))];
-    private TaxCodeChoice newPlace = PlaceChoices[0], newKind = KindChoices[0];
-    private string newLabel = "", newName = "";
-    private bool ownName; // nazwę w formułach zmienił użytkownik — przestaje wynikać z nazwy na ekranach
-    public TaxCodeChoice NewPlace { get => newPlace; set { if (value is null || value == newPlace) return; newPlace = value; ChangedAll(); } }
-    public TaxCodeChoice NewKind { get => newKind; set { if (value is null || value == newKind) return; newKind = value; ChangedAll(); } }
-    public string NewLabel { get => newLabel; set { if (value is null || value == newLabel) return; newLabel = value; if (!ownName) newName = NameOf(value); ChangedAll(); } }
-    public string NewName { get => newName; set { if (value is null || value == newName) return; (newName, ownName) = (value, true); ChangedAll(); } }
-    public string NewOptions { get; set; } = "";
-    public bool IsNewChoice => newKind.Code == OwnFieldKinds.Choice;
-    public string NewFormulaName => newName.Length == 0 ? "" : "W formułach: " + JpkDataCatalog.OwnName(new(newPlace.Code!, newName, newLabel, newKind.Code!));
-
-    public static string NameOf(string label)
-    {
-        var plain = label.Trim().ToLowerInvariant().Replace('ł', 'l').Normalize(NormalizationForm.FormD);
-        var name = new string([.. plain.Where(x => CharUnicodeInfo.GetUnicodeCategory(x) != UnicodeCategory.NonSpacingMark).Select(x => char.IsAsciiLetterOrDigit(x) ? x : '_')]).Trim('_');
-        while (name.Contains("__")) name = name.Replace("__", "_");
-        name = name.TrimStart('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '_');
-        return name.Length > 64 ? name[..64] : name;
-    }
-
-    private static string[]? OptionsOf(string? text) => text?.Split([';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 } x ? x : null;
-
-    public void StartField()
-    {
-        (newPlace, newKind, newLabel, newName, ownName, NewOptions, IsFieldForm) = (PlaceChoices[0], KindChoices[0], "", "", false, "", true);
-        ChangedAll();
-    }
-
-    public Task SaveNewField() => run(async () =>
-    {
-        var field = new OwnField(newPlace.Code!, newName.Trim(), newLabel.Trim(), newKind.Code!, IsNewChoice ? OptionsOf(NewOptions) : null);
-        if (field.Problem() is { } problem) throw new ArgumentException(problem);
-        var saved = await api.CreateOwnField(new(field, true, null));
-        await ReadList();
-        Arrange($"{OwnFields}:{saved.Id}");
-        report($"Dodano pole „{saved.Field.Label}”. W formułach: {JpkDataCatalog.OwnName(saved.Field)}.");
-    });
-
-    private OwnFieldItem? ChosenField => IsOwnFieldList ? current?.Item as OwnFieldItem : null;
-    public bool CanToggleField => ChosenField is not null;
-    public string ToggleFieldLabel => ChosenField?.IsActive == false ? "Pokaż pole" : "Ukryj pole";
-    public Task ToggleField() => ChosenField is not { } x ? Task.CompletedTask : run(async () =>
-    {
-        await SaveField(x, x.Field, !x.IsActive);
-        report(x.IsActive ? $"Pole „{x.Field.Label}” ukryte. Wpisane wartości zostały w firmach, a pole pokaże ptaszek „Pokaż ukryte”." : $"Pole „{x.Field.Label}” znowu widoczne.");
-    });
-
-    private async Task SaveField(OwnFieldItem x, OwnField field, bool active)
-    {
-        try { await api.SaveOwnField(x.Id, new(field, active, x.RowVersion)); }
-        finally
-        {
-            list = await api.JpkDefinitions();
-            Arrange(current?.Key);
-        }
-    }
 
     // --- Próbny plik ---
 
@@ -482,24 +413,18 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
     // Po wczytaniu nowego wzoru lista pokazuje tylko to, co wymaga uwagi.
     public bool OnlyOpen { get => onlyOpen; set { if (value == onlyOpen) return; onlyOpen = value; Arrange(current?.Key); } }
 
-    // ADR-092 §11.25: pola własne widoczne w formularzach; ukryte — na życzenie.
-    private bool showHiddenFields;
-    public bool ShowHiddenFields { get => showHiddenFields; set { if (value == showHiddenFields) return; showHiddenFields = value; Arrange(current?.Key); } }
-    private IEnumerable<JpkDefinitionRow> Shown(TableFilter[]? filters, string? valuesOf = null) =>
-        IsOwnFieldList && ActiveRows.Hides(showHiddenFields, filters, valuesOf) ? all.Where(x => x.Item is not OwnFieldItem { IsActive: false }) : all;
-
     private void Arrange(string? key)
     {
-        all = [.. details is { } x ? Items(x) : section == OwnFields ? FieldItems() : ListItems()];
-        rows = LocalTable.Apply(Shown(filters?.Invoke(TableId)), Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
-        current = all.FirstOrDefault(r => r.Key == key) ?? (IsList ? all.FirstOrDefault() : null);
+        all = [.. details is { } x ? Items(x) : ListItems()];
+        rows = LocalTable.Apply(all, Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
+        current = all.FirstOrDefault(r => r.Key == key) ?? (IsFileList ? all.FirstOrDefault() : null);
         ChangedAll();
     }
 
     public Task Arrange() { Arrange(current?.Key); return Task.CompletedTask; }
 
     public TableColumnValuesResponse ColumnValues(string column, string? search, TableFilter[] others) =>
-        LocalTable.Values(Shown(others, column), Table, column, others, search, (row, id) => row.Cell(id));
+        LocalTable.Values(all, Table, column, others, search, (row, id) => row.Cell(id));
 
     private static string State(JpkDefinitionSummary x) => x.Status == JpkDefinitionStatuses.BuiltIn
         ? x.IsReplaced ? "wzór programu, zastąpiony własnym" : "wzór programu, obowiązuje"
@@ -515,17 +440,6 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
         "SchemaVersion" => x.SchemaVersion,
         "UpdatedAt" => x.UpdatedAtUtc,
         "UpdatedBy" => x.UpdatedBy,
-        _ => null
-    }));
-
-    private IEnumerable<JpkDefinitionRow> FieldItems() => list.OwnFields.Select((x, i) => new JpkDefinitionRow($"{OwnFields}:{x.Id}", i, x, column => column switch
-    {
-        "Label" => x.Field.Label,
-        "Place" => OwnFieldPlaces.Label(x.Field.Place),
-        "Kind" => OwnFieldKinds.Label(x.Field.Kind),
-        "Options" => x.Field.Options is { } options ? string.Join("; ", options) : null,
-        "Formula" => JpkDataCatalog.OwnName(x.Field),
-        "IsActive" => x.IsActive,
         _ => null
     }));
 
@@ -629,7 +543,7 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
 
     // --- Edycja ---
 
-    public string[] EditableColumns => IsOwnFieldList ? ["Label", "Options", "IsActive"] : !IsDraft ? [] : section switch
+    public string[] EditableColumns => !IsDraft ? [] : section switch
     {
         General => ["Value"],
         Fields => ["Source", "Value", "Condition", "Missing", "Text", "Cut"],
@@ -659,15 +573,7 @@ public sealed class JpkDefinitionsViewModel : INotifyPropertyChanged, ICountedTa
         var value = DocumentText.Text(text);
         if (ChoicesOf(row.Item, column) is { } choices)
             value = choices.FirstOrDefault(x => x.Code == (value ?? "") || string.Equals(x.Label, value, StringComparison.CurrentCultureIgnoreCase))?.Code ?? throw new ArgumentException("Wybierz pozycję z listy.");
-        if (row.Item is OwnFieldItem field)
-            await SaveField(field, column switch
-            {
-                "Label" => field.Field with { Label = value ?? "" },
-                "Options" when field.Field.Kind != OwnFieldKinds.Choice => throw new ArgumentException("Listę wartości ma tylko pole „wybór z listy”."),
-                "Options" => field.Field with { Options = OptionsOf(value) },
-                _ => field.Field
-            }, column == "IsActive" ? value == "true" : field.IsActive);
-        else await Save(Change(details!.Definition, row, column, value));
+        await Save(Change(details!.Definition, row, column, value));
     });
 
     private static int Month(string? text) => CompanyTaxSettingsViewModel.ParseMonth(text) ?? throw new ArgumentException("Miesiąc: wpisz np. 01.2027.");

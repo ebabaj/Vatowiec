@@ -106,8 +106,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<KpirDocumentEntries> KpirState(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<KpirProposal> KpirPropose(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<KpirDocumentEntries> KpirSave(Guid companyId, int documentId, KpirSaveRequest value) => throw new NotSupportedException();
-    // ADR-089 §5: pola własne przy rekordach firmy (bez recordId — wartości wszystkich rekordów miejsca).
-    Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => throw new NotSupportedException();
+    // ADR-089 §5: pola własne przy rekordach firmy (bez recordId — wartości wszystkich rekordów miejsca; contractorId — pozycje karty kontrahenta).
+    Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null, int? contractorId = null) => throw new NotSupportedException();
     Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => throw new NotSupportedException();
     Task<KpirInventorySummary[]> KpirInventories(Guid companyId, int fromYear, int toYear) => throw new NotSupportedException();
     Task<KpirInventoryResponse> KpirInventory(Guid companyId, int id) => throw new NotSupportedException();
@@ -151,6 +151,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<JpkDefinitionDetails> ApproveJpkDefinition(int id, JpkDefinitionVersionRequest value) => throw new NotSupportedException();
     Task DeleteJpkDefinition(int id, string rowVersion) => throw new NotSupportedException();
     Task<JpkDefinitionTrial> TryJpkDefinition(int id, JpkDefinitionTrialRequest value) => throw new NotSupportedException();
+    Task<OwnFieldItem[]> OwnFieldDefinitions() => throw new NotSupportedException();
     Task<OwnFieldItem> CreateOwnField(OwnFieldWriteRequest value) => throw new NotSupportedException();
     Task<OwnFieldItem> SaveOwnField(int id, OwnFieldWriteRequest value) => throw new NotSupportedException();
     Task<TaxRuleSetSummary[]> TaxRuleSets() => throw new NotSupportedException();
@@ -871,8 +872,10 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<JpkDefinitionDetails> ApproveJpkDefinition(int id, JpkDefinitionVersionRequest value) => Post<JpkDefinitionDetails>($"{JpkDefinitionsPath}/{id}/approve", value);
     public Task DeleteJpkDefinition(int id, string rowVersion) => Remove<IncomeTaxDeleted>($"{JpkDefinitionsPath}/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
     public Task<JpkDefinitionTrial> TryJpkDefinition(int id, JpkDefinitionTrialRequest value) => Post<JpkDefinitionTrial>($"{JpkDefinitionsPath}/{id}/trial", value);
-    public Task<OwnFieldItem> CreateOwnField(OwnFieldWriteRequest value) => Post<OwnFieldItem>(JpkDefinitionsPath + "/own-fields", value);
-    public Task<OwnFieldItem> SaveOwnField(int id, OwnFieldWriteRequest value) => Write<OwnFieldItem>($"{JpkDefinitionsPath}/own-fields/{id}", value, true);
+    private const string OwnFieldDefinitionsPath = "api/v1/installation/own-fields"; // ADR-089 §12
+    public Task<OwnFieldItem[]> OwnFieldDefinitions() => Get<OwnFieldItem[]>(OwnFieldDefinitionsPath);
+    public Task<OwnFieldItem> CreateOwnField(OwnFieldWriteRequest value) => Post<OwnFieldItem>(OwnFieldDefinitionsPath, value);
+    public Task<OwnFieldItem> SaveOwnField(int id, OwnFieldWriteRequest value) => Write<OwnFieldItem>($"{OwnFieldDefinitionsPath}/{id}", value, true);
     private const string TaxRulesPath = "api/v1/installation/tax-rules";
     public Task<TaxRuleSetSummary[]> TaxRuleSets() => Get<TaxRuleSetSummary[]>(TaxRulesPath);
     public Task<TaxRuleSetDetails> TaxRuleSet(int id) => Get<TaxRuleSetDetails>($"{TaxRulesPath}/{id}");
@@ -1129,8 +1132,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Post<KpirProposal>($"api/v1/companies/{companyId}/documents/{documentId}/kpir/proposal", new { });
     public Task<KpirDocumentEntries> KpirSave(Guid companyId, int documentId, KpirSaveRequest value) =>
         Post<KpirDocumentEntries>($"api/v1/companies/{companyId}/documents/{documentId}/kpir", value);
-    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) =>
-        Get<OwnFieldsResponse>($"api/v1/companies/{companyId}/own-fields/{place}" + (recordId is { } id ? $"?recordId={id}" : ""));
+    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null, int? contractorId = null) =>
+        Get<OwnFieldsResponse>($"api/v1/companies/{companyId}/own-fields/{place}" + (recordId is { } id ? $"?recordId={id}" : contractorId is { } owner ? $"?contractorId={owner}" : ""));
     public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) =>
         Write<OwnFieldsResponse>($"api/v1/companies/{companyId}/own-fields/{place}/{recordId}", value, true);
     public Task<KpirInventorySummary[]> KpirInventories(Guid companyId, int fromYear, int toYear) =>

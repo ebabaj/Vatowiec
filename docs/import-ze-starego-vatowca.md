@@ -45,6 +45,11 @@ Na liście są tylko pozycje użyte w danych.
    oznaczenie FP: jest w ewidencji VAT, ale nie wchodzi do sum, bo tę sprzedaż ujmuje raport z kasy fiskalnej. Gdy rodzaj nazywa się „FP” albo jego opis mówi o fakturach do
    paragonów, program sam proponuje to oznaczenie. Zaznacz je przed przeniesieniem dokumentów — już przeniesionych nie zmienia.
 
+6. **Cel i miejsce** — stary program miał pola „Cel” i „Miejsce”, których Vatowiec nie ma. Administrator dodaje dla nich [pola własne](pola-wlasne.md) typu „tekst”:
+   **Ustawienia instalacji → Pola własne**, w miejscu „dokument”, „pozycja dokumentu” albo „kontrahent”. Potem w wierszu rodzaju „Pole własne” wybierz takie pole
+   albo „nie przenoś”. Dokumenty nie czekają na tę decyzję. Gdy wskażesz pole po ich przeniesieniu, program od razu uzupełni także te przeniesione wcześniej,
+   ale nie zastąpi tego, co już wpisano w Vatowcu.
+
 Zatwierdzony odpowiednik możesz zmienić w ten sam sposób.
 
 **Nie wiesz, o który dokument chodzi?** Pod tabelą są numery wewnętrzne i daty pierwszych dokumentów zaznaczonej pozycji. Przycisk **Pokaż dokumenty** otwiera listę

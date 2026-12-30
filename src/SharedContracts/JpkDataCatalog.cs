@@ -114,7 +114,9 @@ public static class JpkDataCatalog
         OwnFieldPlaces.File => "pole.",
         OwnFieldPlaces.Asset => "srodek.pole.",
         OwnFieldPlaces.Contractor => "kontrahent.pole.",
-        _ => "wpis.pole."
+        OwnFieldPlaces.Kpir or OwnFieldPlaces.Revenue => "wpis.pole.",
+        // Miejsca spoza plików JPK (ADR-089 §12): własny początek nazwy, żeby pole nie zostało wzięte za pole wpisu.
+        _ => field.Place + ".pole."
     } + field.Name;
 
     public static bool IsIn(OwnField field, string? source) => field.Place switch

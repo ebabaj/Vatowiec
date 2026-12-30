@@ -228,6 +228,8 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
             IsCreated = x.Choice!.Action == LegacyContractorActions.Create,
             ImportBatchId = batch.Id
         }));
+        await LegacyOwnFields.Fill(db, package, await LegacyOwnFields.Decisions(db, ct), SourceTable, created.ToDictionary(x => x.Source.Key, x => x.Row.Id, StringComparer.Ordinal), new HashSet<int>(),
+            actor with { CorrelationId = correlation }, now, ct);
         await db.SaveChangesAsync(ct);
         var result = Response(await Plan(package, Scope(batch, allYears), ct));
         await transaction.CommitAsync(ct);

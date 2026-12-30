@@ -171,12 +171,14 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
             .Where(x => x.ImportId != null && previous.Contains(x.ImportId.Value) || x.Period == period && documents.Contains(x.DocumentId))
             .Select(x => new { x.Id, x.DocumentId, x.Period, x.Register, x.EventKind, x.ImportId, x.ManualChangedAtUtc, x.RowVersion }).ToListAsync(ct);
         var ids = found.Select(x => x.Id).ToList();
+        // ADR-089 §12: wiersz z polem własnym uzupełnił użytkownik, więc import nie zastępuje go bez jego decyzji (jak wiersza poprawionego w VATowcu).
+        var own = (await db.OwnFieldValues.AsNoTracking().Where(x => x.VatEntryId != null && ids.Contains(x.VatEntryId.Value)).Select(x => x.VatEntryId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
         var amounts = (await db.VatRegisterAmounts.AsNoTracking().Where(x => ids.Contains(x.EntryId)).Select(x => new { x.EntryId, x.Field, x.Amount }).ToListAsync(ct))
             .ToLookup(x => x.EntryId, x => new VatRegisterAmountItem(x.Field, x.Amount));
         var referrers = (await db.VatRegisterEntries.AsNoTracking().Where(x => x.RelatedEntryId != null && ids.Contains(x.RelatedEntryId.Value))
             .Select(x => new { x.Id, Related = x.RelatedEntryId!.Value }).ToListAsync(ct)).ToLookup(x => x.Related, x => x.Id);
         plan.Existing = [.. found.Select(x => new VatImportExistingEntry(x.Id, x.DocumentId, x.Period, x.Register, x.EventKind,
-            x.ImportId is not { } import || !previous.Contains(import) || x.ManualChangedAtUtc is not null || x.Period != period,
+            x.ImportId is not { } import || !previous.Contains(import) || x.ManualChangedAtUtc is not null || x.Period != period || own.Contains(x.Id),
             Convert.ToBase64String(x.RowVersion), [.. amounts[x.Id]], [.. referrers[x.Id]]))];
         var fileEntries = plan.Rows.Where(x => x.Document.ExistingId is not null)
             .Select(x => new VatImportFileEntry(x.Document.ExistingId!.Value, period, x.Row.Register, JpkVatMapping.EventKind(x.Row), x.Row.Amounts)).ToList();

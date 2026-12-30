@@ -3,7 +3,7 @@
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.JpkDefinitionsView" x:DataType="vm:MainViewModel">
-  <!-- ADR-089 §4, ADR-079 §10: Ustawienia instalacji → Pliki JPK — listy plików i pól własnych, a po otwarciu definicji pasek jej części i jedna
+  <!-- ADR-089 §4, ADR-079 §10: Ustawienia instalacji → Pliki JPK — lista plików, a po otwarciu definicji pasek jej części i jedna
        tabela zależna od części. Operacje w kolumnie po prawej. -->
   <UserControl.Styles>
     <Style Selector="StackPanel.jpkField"><Setter Property="Margin" Value="0,0,12,6"/></Style>
@@ -15,13 +15,12 @@
     <desktop:WorkScreen.Toolbar>
       <StackPanel Spacing="4">
         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding IsOpen}" AutomationProperties.AutomationId="JpkDefinitionsTitle"/>
-        <TabStrip ItemsSource="{Binding VisibleSections}" SelectedItem="{Binding SelectedSection, Mode=TwoWay}" IsVisible="{Binding IsTableShown}" AutomationProperties.AutomationId="JpkDefinitionsSections">
+        <TabStrip ItemsSource="{Binding VisibleSections}" SelectedItem="{Binding SelectedSection, Mode=TwoWay}" IsVisible="{Binding IsOpen}" AutomationProperties.AutomationId="JpkDefinitionsSections">
           <TabStrip.Styles>
             <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>
           </TabStrip.Styles>
         </TabStrip>
         <CheckBox Content="Pokaż tylko pola nowe, zmienione i do uzupełnienia" IsChecked="{Binding OnlyOpen, Mode=TwoWay}" IsVisible="{Binding IsFieldSection}" AutomationProperties.AutomationId="JpkDefinitionsOnlyOpen"/>
-        <CheckBox Content="Pokaż ukryte" IsChecked="{Binding ShowHiddenFields, Mode=TwoWay}" IsVisible="{Binding IsOwnFieldList}" AutomationProperties.AutomationId="ShowHiddenOwnFields"/>
         <StackPanel IsVisible="{Binding IsTrial}" Spacing="2">
           <WrapPanel>
             <StackPanel Classes="jpkField"><TextBlock Text="Firma"/>
@@ -52,21 +51,6 @@
             <TextBox Text="{Binding SchemaSource, Mode=TwoWay}" Width="620" MaxLength="1000" AutomationProperties.AutomationId="JpkDefinitionsSource"/></StackPanel>
           <StackPanel Classes="jpkField" ToolTip.Tip="Przy nowej wersji tego samego pliku program przeniesie ustawienia i pokaże tylko różnice."><TextBlock Text="Z czego zacząć"/>
             <ComboBox ItemsSource="{Binding StartChoices}" SelectedItem="{Binding StartFrom, Mode=TwoWay}" Width="620" AutomationProperties.AutomationId="JpkDefinitionsStartFrom"/></StackPanel>
-        </StackPanel>
-        <StackPanel IsVisible="{Binding IsFieldForm}" Spacing="4" AutomationProperties.AutomationId="JpkDefinitionsFieldForm">
-          <TextBlock Text="Nowe pole własne" FontWeight="SemiBold"/>
-          <WrapPanel>
-            <StackPanel Classes="jpkField"><TextBlock Text="Nazwa na ekranach"/><TextBox Text="{Binding NewLabel, Mode=TwoWay}" Width="280" MaxLength="100" AutomationProperties.AutomationId="OwnFieldLabel"/></StackPanel>
-            <StackPanel Classes="jpkField"><TextBlock Text="Miejsce"/>
-              <ComboBox ItemsSource="{x:Static vm:JpkDefinitionsViewModel.PlaceChoices}" SelectedItem="{Binding NewPlace, Mode=TwoWay}" Width="220" AutomationProperties.AutomationId="OwnFieldPlace"/></StackPanel>
-            <StackPanel Classes="jpkField"><TextBlock Text="Rodzaj"/>
-              <ComboBox ItemsSource="{x:Static vm:JpkDefinitionsViewModel.KindChoices}" SelectedItem="{Binding NewKind, Mode=TwoWay}" Width="160" AutomationProperties.AutomationId="OwnFieldKind"/></StackPanel>
-            <StackPanel Classes="jpkField" ToolTip.Tip="Małe litery bez polskich znaków, cyfry i podkreślenia."><TextBlock Text="Nazwa w formułach"/>
-              <TextBox Text="{Binding NewName, Mode=TwoWay}" Width="220" MaxLength="64" AutomationProperties.AutomationId="OwnFieldName"/></StackPanel>
-          </WrapPanel>
-          <StackPanel Classes="jpkField" IsVisible="{Binding IsNewChoice}"><TextBlock Text="Wartości listy (po średniku)"/>
-            <TextBox Text="{Binding NewOptions, Mode=TwoWay}" Width="620" AutomationProperties.AutomationId="OwnFieldOptions"/></StackPanel>
-          <TextBlock Text="{Binding NewFormulaName}" Foreground="{DynamicResource AppMutedTextBrush}"/>
         </StackPanel>
       </StackPanel>
     </desktop:WorkScreen.Toolbar>

@@ -15,11 +15,11 @@ public sealed class OwnFieldTable(IVatowiecApiClient api, Guid companyId, string
     public OwnValue[]? Of(int? recordId) => recordId is { } id ? values.GetValueOrDefault(id) : null;
     public TableDefinition With(TableDefinition table) => OwnColumns.With(table, fields);
 
-    // Wartości wszystkich rekordów miejsca (tabela) albo jednego (formularz). Serwer bez pól własnych — brak pól.
-    public async Task Read(int? recordId = null)
+    // Wartości wszystkich rekordów miejsca (tabela), jednego (formularz) albo pozycji karty jednego kontrahenta. Serwer bez pól własnych — brak pól.
+    public async Task Read(int? recordId = null, int? contractorId = null)
     {
         OwnFieldsResponse read;
-        try { read = await api.OwnFields(companyId, place, recordId); }
+        try { read = await api.OwnFields(companyId, place, recordId, contractorId); }
         catch (NotSupportedException) { return; }
         if (recordId is { } id) values.Remove(id); else values.Clear();
         Accept(read);
@@ -56,6 +56,13 @@ public sealed class OwnFieldTable(IVatowiecApiClient api, Guid companyId, string
         if (problem is not null) throw new ArgumentException(problem);
         return value.IsEmpty ? seen is null ? null : new(field.Name, seen, null) : value.Same(seen) ? null : new(field.Name, seen, value);
     }
+
+    // ADR-089 §12: komórka tabeli, której wiersze mają wartości pól własnych z serwera. Zwraca wszystkie wartości rekordu po zapisie; null — bez zmian.
+    public static async Task<OwnValue[]?> Write(IVatowiecApiClient api, Guid companyId, string place, int recordId, TableColumn column, OwnValue[]? values, string? text) =>
+        Change(OwnColumns.Field(place, column), values, text) is not { } change ? null
+            : [.. (await api.SaveOwnFields(companyId, place, recordId, new([change]))).Values.Select(x => x.Value)];
+
+    public static TableColumn[] ColumnsOf(TableViewResponse view) => [.. view.Columns.Where(x => OwnColumns.Is(x.Id))];
 
     public OwnValueInput[] Inputs(int? recordId, Action changed) => OwnValueInput.Create(fields, Of(recordId), changed);
 }

@@ -72,7 +72,7 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
             b.ToTable("TableViews", "security", t => t.HasCheckConstraint("CK_TableViews_PageSize", "[PageSize] IS NULL OR [PageSize] IN (25,50,100,200)"));
             b.HasKey(x => x.Id);
             b.Property(x => x.TableId).HasMaxLength(64).UseCollation("Latin1_General_100_BIN2");
-            b.Property(x => x.ColumnsJson).HasMaxLength(4096);
+            b.Property(x => x.ColumnsJson).HasMaxLength(TableView.LayoutLength);
             b.Property(x => x.RowVersion).IsRowVersion();
             b.HasIndex(x => new { x.InstallationId, x.OwnerId, x.TableId }).IsUnique();
         });
@@ -82,7 +82,7 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
             b.HasKey(x => x.Id);
             b.Property(x => x.TableId).HasMaxLength(64);
             b.Property(x => x.ActorName).HasMaxLength(256);
-            b.Property(x => x.BeforeJson).HasMaxLength(4096); b.Property(x => x.AfterJson).HasMaxLength(4096);
+            b.Property(x => x.BeforeJson).HasMaxLength(TableView.LayoutLength); b.Property(x => x.AfterJson).HasMaxLength(TableView.LayoutLength);
         });
         modelBuilder.Entity<PasswordPolicy>(b =>
         {

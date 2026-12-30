@@ -24,7 +24,8 @@ public static class DocumentStore
             lines.Select(x => new DocumentLineData(x.LineNumber, x.ProductId, x.Name, x.Unit, x.Quantity, x.UnitPriceNet, x.UnitPriceGross,
                 x.VatCategoryId, x.VatRateId, x.AccountingCategoryId, x.NetAmount, x.VatAmount, x.GrossAmount, x.LineUid, x.LineSaleDate,
                 x.ProductIndex, x.Gtin, x.Pkwiu, x.Cn, x.Pkob, x.Discount, x.OssVatRate, x.Annex15, x.ExciseAmount, x.GtuCodeId,
-                x.ProcedureCodeId, x.IsBeforeCorrection)).ToArray(),
+                x.ProcedureCodeId, x.IsBeforeCorrection)
+            { SourceId = x.Id }).ToArray(),
             await db.DocumentVatSummaries.AsNoTracking().Where(x => x.DocumentId == id).OrderBy(x => x.Id)
                 .Select(x => new DocumentVatSummaryData(x.VatCategoryId, x.VatRateId, x.NetAmount, x.VatAmount, x.VatAmountPLN)).ToArrayAsync(ct),
             await db.DocumentParties.AsNoTracking().Where(x => x.DocumentId == id).OrderBy(x => x.Id)
@@ -43,11 +44,16 @@ public static class DocumentStore
                 .Select(x => new DocumentExchangeRateData(x.ExchangeRateKindId, x.Rate, x.DocumentLineId is { } l ? lineIndex[l] : null,
                     x.DocumentPaymentId is { } p ? paymentIndex[p] : null, x.RateDate, x.RateTable)
                 { IsAutomatic = x.IsAutomatic }).ToArray());
+        int[] lineIds = [.. lines.Select(x => x.Id)];
+        var own = await db.OwnFieldValues.AsNoTracking().Where(x => x.DocumentId == id || x.DocumentLineId != null && lineIds.Contains(x.DocumentLineId.Value))
+            .Select(x => new { x.DocumentLineId, Value = new OwnValue(x.Name, x.Amount, x.Text, x.Date) }).ToArrayAsync(ct);
         return new DocumentResponse(d.Id, companyId, data, d.NumberNormalized, d.CreatedAtUtc, d.UpdatedAtUtc, Convert.ToBase64String(d.RowVersion))
         {
             PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct),
             BankAccountViews = await BankAccountViews(db, data.BankAccounts ?? [], ct),
-            LineIds = [.. lines.Select(x => x.Id)],
+            LineIds = lineIds,
+            OwnValues = [.. own.Where(x => x.DocumentLineId is null).Select(x => x.Value)],
+            LineOwnValues = [.. own.Where(x => x.DocumentLineId is not null).Select(x => new OwnRecordValue(x.DocumentLineId!.Value, x.Value))],
             Advances = data.Relations is { Length: > 0 } ? await AdvanceLinks.Views(db, id, ct) : [],
             Products = await ProductCatalog.Views(db, lines.Select(x => x.ProductId), ct)
         };
@@ -112,6 +118,17 @@ public static class DocumentStore
     /// <summary>Pusty tekst zapisujemy jako NULL, pozostały — bez skrajnych spacji (jak formularz dokumentu).</summary>
     public static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    // ADR-089 §12: zastąpienie treści zapisanego dokumentu — pola własne pozycji przechodzą na nowe wiersze. change — wpis historii (rodzaj, Id, przed, po).
+    // Zapis istniejącego dokumentu zawsze tędy; samo DeleteChildren tylko przy usuwaniu dokumentu.
+    public static async Task<OwnLineValues> Replace(CompanyDbContext db, int id, DocumentData data, Func<string, int, string?, string?, DocumentChange> change, CancellationToken ct)
+    {
+        var own = await OwnLineValues.Keep(db, [id], ct);
+        await DeleteChildren(db, id, ct);
+        await AddChildren(db, [(id, data)], ct, own);
+        own.Audit(db, change);
+        return own;
+    }
+
     // Tabele zależne zastępowane w całości (ADR-049 pkt 4); używane też przez import z FakturaXL (ADR-053).
     public static Task DeleteChildren(CompanyDbContext db, int id, CancellationToken ct) => DeleteChildren(db, [id], ct);
 
@@ -132,9 +149,9 @@ public static class DocumentStore
     public static Task AddChildren(CompanyDbContext db, int id, DocumentData data, CancellationToken ct) => AddChildren(db, [(id, data)], ct);
 
     // Wiele dokumentów (import historii) dwoma zapisami zamiast dwóch zapisów na każdy dokument.
-    public static async Task AddChildren(CompanyDbContext db, IReadOnlyCollection<(int Id, DocumentData Data)> documents, CancellationToken ct)
+    public static async Task AddChildren(CompanyDbContext db, IReadOnlyCollection<(int Id, DocumentData Data)> documents, CancellationToken ct, OwnLineValues? own = null)
     {
-        var rest = documents.Select(x => Add(db, x.Id, x.Data)).ToArray();
+        var rest = documents.Select(x => Add(db, x.Id, x.Data, own)).ToArray();
         await db.SaveChangesAsync(ct);
         // Opisy i kursy wskazują pozycje i wiersze płatności tego samego dokumentu (złożone FK).
         foreach (var add in rest) add();
@@ -143,7 +160,7 @@ public static class DocumentStore
         if (advances.Length > 0) await AdvanceLinks.Own(db, advances, ct);
     }
 
-    private static Action Add(CompanyDbContext db, int id, DocumentData data)
+    private static Action Add(CompanyDbContext db, int id, DocumentData data, OwnLineValues? own)
     {
         var lines = (data.Lines ?? []).Select(x => new DocumentLine
         {
@@ -213,6 +230,7 @@ public static class DocumentStore
         { DocumentId = id, SettlementKind = x.SettlementKind, Amount = x.Amount, Reason = Blank(x.Reason) }));
         return () =>
         {
+            own?.Attach(db, id, data.Lines ?? [], lines);
             db.DocumentDescriptions.AddRange((data.Descriptions ?? []).Select(x => new DocumentDescription
             {
                 DocumentId = id,

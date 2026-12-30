@@ -32,6 +32,7 @@ public sealed record VatEntryTableRowView(VatEntryTableItem Item) : ITableRowVal
         "ManualChanged" => Item.ManualChanged,
         "ImportLineNumber" => Item.ImportLineNumber,
         "Notes" => Item.Notes,
+        _ when OwnColumns.Is(column) => OwnColumns.Cell(Item.OwnValues, column),
         "KsefNumber" => Item.KsefNumber,
         "KsefAssignedAt" => Item.KsefAssignedAt,
         "KsefMarker" => Item.KsefMarker,
@@ -469,7 +470,10 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     private async Task ReadTotals() { totals = await api.VatEntryTotals(companyId, totalsRequest = Request()); Changed(nameof(TotalsText)); }
 
     // ---- Edycja w komórkach ----
-    public string[] EditableColumns => !CanEdit ? [] : ["Period", "Notes", .. VatEntryTable.Fields(IsSale)];
+    // ADR-089 §12: kolumny pól własnych z widoku tabeli.
+    public Func<string, TableColumn[]>? Own { get; init; }
+    private TableColumn[] OwnTable => Own?.Invoke(IsSale ? VatEntryTable.SaleTableId : VatEntryTable.PurchaseTableId) ?? [];
+    public string[] EditableColumns => !CanEdit ? [] : ["Period", "Notes", .. VatEntryTable.Fields(IsSale), .. OwnTable.Select(x => x.Id)];
 
     private readonly CellEdits edits = new(run, report);
     public IReadOnlyDictionary<string, TableCellState> CellStates => edits.States;
@@ -480,6 +484,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         var e = row.Item;
         var before = TableFilters.Canonical(row.Cell(column)) ?? "";
         if ((text ?? "").Trim() == before) return;
+        if (OwnColumns.Is(column)) { await WriteOwn(row, column, text); return; }
         var period = e.Period;
         var amounts = e.Amounts.ToList();
         var notes = e.Notes;
@@ -530,6 +535,16 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             : column == "Notes" ? "Zapisano uwagę wiersza."
             : manual ? "Zapisano kwotę wiersza. Wiersz jest oznaczony jako zmieniony ręcznie — dokument jest „do sprawdzenia”." : "Zapisano kwotę wiersza.");
     });
+
+    // Pole własne zapisuje się osobno — wiersz ewidencji i jego wersja się nie zmieniają.
+    private async Task WriteOwn(VatEntryTableRowView row, string column, string? text)
+    {
+        if (OwnTable.FirstOrDefault(x => x.Id == column) is not { } own || await OwnFieldTable.Write(api, companyId, OwnFieldPlaces.VatEntry, row.Item.Id, own, row.Item.OwnValues, text) is not { } values) return;
+        var (index, replaced) = (Rows.IndexOf(row), new VatEntryTableRowView(row.Item with { OwnValues = values }));
+        if (index >= 0) TableRows.Replace(Rows, index, replaced);
+        if (current == row) Current = replaced;
+        report("Zapisano pole własne wiersza ewidencji.");
+    }
 
     private static decimal Tax(bool sale, IEnumerable<VatRegisterAmountItem> amounts)
     {

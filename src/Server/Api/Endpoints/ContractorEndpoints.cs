@@ -65,7 +65,7 @@ public static class ContractorEndpoints
                 RegisteredAddress = x.Address == null ? null : Registered(x.Address)
             }));
             if (!visibleColumns.Any(OwnColumns.Is)) return Results.Ok(shown);
-            var values = (await OwnFieldService.Read(db.Context, OwnFieldPlaces.Contractor, [.. shown.Select(x => x.Id)], context.RequestAborted)).ToLookup(x => x.RecordId, x => x.Value);
+            var values = await OwnFieldService.Rows(db.Context, OwnFieldPlaces.Contractor, visibleColumns, shown.Select(x => x.Id), context.RequestAborted);
             return Results.Ok(shown.Select(x => x with { OwnValues = [.. values[x.Id]] }));
         }
         var rows = db.Context.Contractors.AsNoTracking();
@@ -113,11 +113,6 @@ public static class ContractorEndpoints
         return (TableFiltering.Apply(rows, filters, ContractorTableQuery.Keys(db.Context, columns)), null, columns);
     }
 
-    // ADR-089: pola własne kontrahenta — czytane z bazy systemowej tylko, gdy żądanie dotyczy ich kolumn.
-    private static async Task<OwnField[]> Own(SystemDbContext system, string[]? visible, TableSort[]? sort, TableFilter[]? filters, string? column, CancellationToken ct) =>
-        (visible ?? []).Concat((sort ?? []).Select(x => x?.Column)).Concat((filters ?? []).Select(x => x?.Column)).Append(column).Any(OwnColumns.Is)
-            ? await JpkDefinitionStore.ActiveFields(system, ct) : [];
-
     // Lista wartości kolumny do autofiltru: z liczbą wierszy przy pozostałych filtrach (jak w arkuszu).
     private static async Task<IResult> ColumnValues(Guid companyId, ContractorColumnValuesRequest value, HttpContext http,
         CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf, SystemDbContext system)
@@ -129,7 +124,7 @@ public static class ContractorEndpoints
             return Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny.");
         var (rows, invalid, columns) = TableRows(db, table.Query, table.Active, table.ParentId, table.ExcludeId, table.VisibleColumns, null,
             table.Filters?.Where(f => f?.Column != value.Column).ToArray(), table.IncludeOutside,
-            await Own(system, table.VisibleColumns, null, table.Filters, value.Column, http.RequestAborted));
+            await JpkDefinitionStore.FieldsFor(system, false, table.VisibleColumns, null, table.Filters, value.Column, http.RequestAborted));
         if (invalid != null) return invalid;
         var column = columns.FirstOrDefault(c => c.Id == value.Column);
         if (column == null || !TableFilters.HasValueList(column)) return Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny.");
@@ -142,7 +137,7 @@ public static class ContractorEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         return await List(companyId, http, resolver, environment, value.Query, value.Country, value.Active,
             value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort, filters: value.Filters, includeOutside: value.IncludeOutside,
-            own: await Own(system, value.VisibleColumns, value.Sort, value.Filters, null, http.RequestAborted));
+            own: await JpkDefinitionStore.FieldsFor(system, false, value.VisibleColumns, value.Sort, value.Filters, null, http.RequestAborted));
     }
     // ADR-079 §10: liczba wierszy kartoteki na pasku stanu — pasujących do wyszukiwania, statusu i autofiltru oraz wszystkich
     // w kartotece (z kontrahentami spoza kartoteki, gdy lista je pokazuje).
@@ -152,7 +147,7 @@ public static class ContractorEndpoints
         await using var db = await Resolve(companyId, http, resolver, environment);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (value.VisibleColumns is not { } columns || value.Query?.Length > 128) return Error(400, "invalid_filter", "Nieprawidłowe filtry lub strona wyników.");
-        var own = await Own(system, columns, value.Sort, value.Filters, null, http.RequestAborted);
+        var own = await JpkDefinitionStore.FieldsFor(system, false, columns, value.Sort, value.Filters, null, http.RequestAborted);
         var (matching, invalid, _) = TableRows(db, value.Query, value.Active, value.ParentId, value.ExcludeId, columns, value.Sort, value.Filters, value.IncludeOutside, own);
         if (invalid != null) return invalid;
         var (all, _, _) = TableRows(db, null, null, value.ParentId, value.ExcludeId, columns, null, null, value.IncludeOutside, own);

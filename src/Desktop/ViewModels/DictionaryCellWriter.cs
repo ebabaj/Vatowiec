@@ -48,6 +48,37 @@ public sealed class DictionaryCellWriter(IVatowiecApiClient api, Guid companyId,
         if (rows.Count > 1) report($"Zapisano wpisy: {results.Count(x => x)}." + (results.Count(x => !x) is > 0 and var failed ? $" Nie zapisano: {failed} — wyjaśnienie jest w komórkach." : ""));
     }
 
+    // ADR-089 §12: pole własne towaru albo grupy — osobny zapis, bez zmiany wersji wpisu; ta sama kolejka co reszta zapisów wpisu.
+    public async Task WriteOwn(string dictionary, string place, TableColumn column, DictionaryTableRow edited, IReadOnlyList<DictionaryTableRow> rows, string? text)
+    {
+        string? Seen(DictionaryTableRow row) => TableFilters.Canonical(row.Cell(column.Id));
+        var filled = rows.Where(x => x != edited && Seen(x) is not null && Seen(x) != text).ToArray();
+        if (filled.Length > 0 && !await confirm($"Inną wartość w polu „{column.Label}” ma już {filled.Length} z zaznaczonych wpisów. Zastąpić? „Anuluj” zostawi je bez zmian i uzupełni tylko puste."))
+            rows = [.. rows.Except(filled)];
+        await Task.WhenAll(rows.Select(x => SendOwn(dictionary, place, column, x.Row, text)));
+    }
+
+    private Task SendOwn(string dictionary, string place, TableColumn column, DocumentDictionaryRow seen, string? text)
+    {
+        var key = Key(dictionary, seen.Id, column.Id);
+        var saving = new TableCellState("Saving", text, "Zapisywanie…");
+        Set(key, saving);
+        return queue.Enqueue($"{dictionary}|{seen.Id}", async () =>
+        {
+            void Finish(TableCellState? state) { if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Set(key, state); }
+            try
+            {
+                var row = written.GetValueOrDefault(Record(dictionary, seen.Id)) ?? seen;
+                if (await OwnFieldTable.Write(api, companyId, place, row.Id, column, row.OwnValues, text) is not { } values) { Finish(null); return; }
+                Accept(dictionary, row with { OwnValues = values });
+                if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Show(key);
+            }
+            catch (ArgumentException wrong) { Finish(new("Validation", text, wrong.Message)); }
+            catch (ApiException failure) { Finish(new(failure.Code == OwnFieldTable.ConflictCode ? "Conflict" : "Error", text, failure.Message)); }
+            catch (Exception failure) when (CellWriteQueue.IsUnknownOutcome(failure)) { Finish(new("Unknown", text, CellWriteQueue.UnknownMessage)); }
+        });
+    }
+
     private async Task<bool> Send(string dictionary, string column, DocumentDictionaryRow seen, string? value, string? shown)
     {
         var key = Key(dictionary, seen.Id, column);

@@ -210,8 +210,26 @@ public sealed class KpirInventoryTests
         Assert.Empty(api.Deleted);
     }
 
+    // ADR-089 §12: pole własne spisu na liście — osobny zapis, spis i jego wersja bez zmian.
+    [Fact]
+    public async Task InventoryOwnField_IsSavedFromCell()
+    {
+        var (api, messages) = (new FakeApi(), new List<string>());
+        api.Own.Fields = [new(OwnFieldPlaces.Inventory, "miejsce", "Miejsce spisu", OwnFieldKinds.Text)];
+        var model = new KpirViewModel(api, Company, true, action => action(), messages.Add, today: new DateOnly(2026, 12, 14));
+        await model.Load();
+        model.View = KpirViewModel.Views.Single(x => x.Code == "Inventories");
+        Assert.Equal(["Own:miejsce"], model.InventoryColumns);
+        await model.WriteInventoryCell(model.InventoryRows[0], "Own:miejsce", "Magazyn");
+        Assert.Equal((OwnFieldPlaces.Inventory, 1, "Magazyn"), (api.Own.Saves.Single().Place, api.Own.Saves.Single().Id, model.InventoryRows[0].Cell("Own:miejsce")));
+        Assert.Empty(api.Saved);
+    }
+
     private sealed class FakeApi : IVatowiecApiClient
     {
+        public readonly OwnFieldFake Own = new();
+        public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null, int? contractorId = null) => Own.Read(place, recordId);
+        public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => Own.Save(place, recordId, value);
         public readonly List<(int From, int To)> Years = [];
         public readonly List<(int? Id, KpirInventoryWriteRequest Value)> Saved = [];
         public readonly List<(int Id, string RowVersion)> Deleted = [];

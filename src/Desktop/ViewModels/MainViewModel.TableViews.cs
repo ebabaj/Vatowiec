@@ -25,6 +25,8 @@ public sealed partial class MainViewModel
     public string StatusBarText => session == null ? "" : $"Użytkownik: {CurrentUser} | Firma: {CurrentCompany} | {SessionExpiry}";
     private TableViewResponse View(string tableId) => tableViews.GetValueOrDefault(tableId) ??
         TableCatalog.Factory(tableId, selectedCompany?.Permissions ?? []);
+    // ADR-089 §12: kolumny pól własnych w widoku tabeli.
+    private TableColumn[] OwnColumnsOf(string tableId) => OwnFieldTable.ColumnsOf(View(tableId));
     public TableViewResponse ContractorTable => View("Contractors");
     public TableViewResponse CurrencyTable => View("Currencies");
     public TableViewResponse RateTable => View("CurrencyRates");

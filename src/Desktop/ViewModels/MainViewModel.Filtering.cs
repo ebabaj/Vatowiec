@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
     public TableFilter[] VatImportFilters => FiltersOf("VatImports");
 
     // Lista użytkowników instalacji i reguły podatkowe działają także bez otwartej firmy (ADR-057 krok 6b).
-    private bool TableOpen(string tableId) => tableId == "Users" ? IsUsersSettings : IsTaxRuleTable(tableId) ? IsTaxRulesScreen : IsJpkDefinitionTable(tableId) ? IsJpkDefinitionsScreen : profile != null;
+    private bool TableOpen(string tableId) => tableId == "Users" ? IsUsersSettings : IsTaxRuleTable(tableId) ? IsTaxRulesScreen : IsJpkDefinitionTable(tableId) ? IsJpkDefinitionsScreen : tableId == OwnFieldsViewModel.TableId ? IsOwnFieldsScreen : profile != null;
 
     public TableFilter[] FiltersOf(string tableId)
     {
@@ -59,6 +59,7 @@ public sealed partial class MainViewModel
         _ when tableId == DocumentAdvancesTableId => DocumentAdvanceColumns,
         VatSuppliersTableId => VatSupplierColumns,
         _ when IsVatEntryTable(tableId) || IsIncomeTaxTable(tableId) || IsLumpSumTable(tableId) || IsAssetTable(tableId) || IsJpkLedgerTable(tableId) || IsLegacyImportTable(tableId) || IsTaxRuleTable(tableId) || IsJpkDefinitionTable(tableId) => Visible(View(tableId)),
+        OwnFieldsViewModel.TableId => OwnFieldsTableColumns,
         _ when tableId == DictionaryTableId => DictionaryColumns,
         _ when tableId == DetailTableId && card is { IsDetailTab: true } => DetailColumns,
         _ when tableId == CardHistoryTableId && card is { IsHistoryTab: true } => CardHistoryColumns,
@@ -100,6 +101,7 @@ public sealed partial class MainViewModel
         _ when IsJpkLedgerTable(tableId) => jpkLedger?.Arrange() ?? Task.CompletedTask,
         _ when IsLegacyImportTable(tableId) => legacyImport?.Arrange() ?? Task.CompletedTask,
         _ when IsTaxRuleTable(tableId) => taxRules?.Arrange() ?? Task.CompletedTask,
+        OwnFieldsViewModel.TableId => ownFields?.Arrange() ?? Task.CompletedTask,
         _ when IsJpkDefinitionTable(tableId) => jpkDefinitions?.Arrange() ?? Task.CompletedTask,
         _ when IsVatEntryTable(tableId) => vatRegisters?.Show() ?? Task.CompletedTask,
         _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
@@ -158,6 +160,8 @@ public sealed partial class MainViewModel
             return taxRules.ColumnValues(columnId, search, FiltersOf(tableId).Where(f => f.Column != columnId).ToArray());
         if (IsJpkDefinitionsScreen && jpkDefinitions != null && tableId == jpkDefinitions.TableId)
             return jpkDefinitions.ColumnValues(columnId, search, FiltersOf(tableId).Where(f => f.Column != columnId).ToArray());
+        if (IsOwnFieldsScreen && ownFields != null && tableId == OwnFieldsViewModel.TableId)
+            return ownFields.ColumnValues(columnId, search, FiltersOf(tableId).Where(f => f.Column != columnId).ToArray());
         if (api == null || profile == null) throw new ApiException(401, "Sesja wygasła.");
         var companyId = profile.CompanyId;
         var others = FiltersOf(tableId).Where(f => f.Column != columnId).ToArray();

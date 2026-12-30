@@ -173,9 +173,9 @@ public static partial class DocumentTableQuery
     // Kryteria listy i autofiltru: wiersze oraz klucze porządku przed sortowaniem użytkownika.
     // skipFilter — kolumna, dla której liczymy listę wartości (bez jej własnego filtra). null — złe kryteria.
     public static (IQueryable<DocumentTableRow> Rows, LambdaExpression[] Leading)? Search(CompanyDbContext db,
-        DocumentSearchRequest value, string? skipFilter)
+        DocumentSearchRequest value, string? skipFilter, OwnField[]? own = null)
     {
-        var columns = TableCatalog.Documents.Columns;
+        var columns = Columns(own);
         if (value.Offset is < 0 or > 1_000_000 || value.Limit is < 1 or > 201 || value.Text?.Length > 256 ||
             value.Direction is not null && !DocumentValidation.Directions.Contains(value.Direction) ||
             !TablePeriods.Valid(value.Period) || !TableSorts.Valid(value.Sort, columns.Select(c => c.Id)) || !TableFilters.Valid(value.Filters, columns))
@@ -190,15 +190,25 @@ public static partial class DocumentTableQuery
         if (!string.IsNullOrWhiteSpace(value.Text))
         {
             var text = value.Text.Trim();
+            // ADR-089 §12: także tekstowe pola własne dokumentu i jego pozycji.
+            var lines = OwnFieldRecords.Matching(db, OwnFieldPlaces.DocumentLine, OwnFieldRecords.TextNames(own, OwnFieldPlaces.DocumentLine), text);
+            var extra = OwnFieldRecords.Matching(db, OwnFieldPlaces.Document, OwnFieldRecords.TextNames(own, OwnFieldPlaces.Document), text)
+                .Union(db.DocumentLines.Where(l => lines.Contains(l.Id)).Select(l => l.DocumentId));
             query = query.Where(x => x.Document.Number!.Contains(text) || x.Document.InternalNumber!.Contains(text) ||
-                x.Document.KsefNumber!.Contains(text) || x.Document.Description!.Contains(text));
+                x.Document.KsefNumber!.Contains(text) || x.Document.Description!.Contains(text) || extra.Contains(x.Document.Id));
         }
-        query = TableFiltering.Apply(query, value.Filters?.Where(f => f.Column != skipFilter).ToArray(), SortKey);
+        query = TableFiltering.Apply(query, value.Filters?.Where(f => f.Column != skipFilter).ToArray(), Keys(db, own));
         if (value.Period is not { } period) return (query, []);
         var (rows, undated, date) = InPeriod(query, period);
         // Bez sortowania użytkownika: po dacie podziału rosnąco (jak w rejestrze); bez daty — zawsze na górze.
         return (rows, (value.Sort ?? []).Length == 0 ? [undated, date] : [undated]);
     }
+
+    public static TableColumn[] Columns(OwnField[]? own) => OwnColumns.With(TableCatalog.Documents, own).Columns;
+
+    // Klucze kolumn listy razem z polami własnymi dokumentu.
+    public static Func<string, LambdaExpression> Keys(CompanyDbContext db, OwnField[]? own) =>
+        OwnFieldRecords.Keys<DocumentTableRow>(db, OwnFieldPlaces.Document, x => x.Document.Id, Columns(own), SortKey);
 
     public static LambdaExpression SortKey(string id) => id switch
     {

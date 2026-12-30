@@ -41,22 +41,27 @@ public static class VatEntryEndpoints
     private static IResult InvalidSearch() =>
         Error(400, "vat_entry_search_invalid", "Nieprawidłowa strona, rejestr, miesiące, sortowanie, filtr lub porcja ewidencji VAT.");
 
+    private static Task<OwnField[]> OwnFields(SystemDbContext system, VatEntrySearchRequest? value, string? column, CancellationToken ct) =>
+        JpkDefinitionStore.FieldsFor(system, false, null, value?.Sort, value?.Filters, column, ct);
+
     private static async Task<IResult> Search(Guid companyId, VatEntrySearchRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
-        IWebHostEnvironment env, IAntiforgery csrf)
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        if (!VatEntryTableQuery.Valid(value)) return InvalidSearch();
-        return Results.Ok(await new VatEntryTableQuery(access.Context).Page(value!, http.RequestAborted));
+        var own = await OwnFields(system, value, null, http.RequestAborted);
+        if (!VatEntryTableQuery.Valid(value, own)) return InvalidSearch();
+        return Results.Ok(await new VatEntryTableQuery(access.Context, own).Page(value!, http.RequestAborted));
     }
 
     private static async Task<IResult> Totals(Guid companyId, VatEntrySearchRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
-        IWebHostEnvironment env, IAntiforgery csrf)
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        if (!VatEntryTableQuery.Valid(value)) return InvalidSearch();
-        return Results.Ok(await new VatEntryTableQuery(access.Context).Totals(value!, http.RequestAborted));
+        var own = await OwnFields(system, value, null, http.RequestAborted);
+        if (!VatEntryTableQuery.Valid(value, own)) return InvalidSearch();
+        return Results.Ok(await new VatEntryTableQuery(access.Context, own).Totals(value!, http.RequestAborted));
     }
 
     // ADR-083 §3.3: wydruk ewidencji z kryteriami ekranu (strona, rejestr, miesiące, filtry, sortowanie) — HTML według
@@ -66,10 +71,11 @@ public static class VatEntryEndpoints
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        if (!VatEntryTableQuery.Valid(value)) return InvalidSearch();
+        var own = await OwnFields(system, value, null, http.RequestAborted);
+        if (!VatEntryTableQuery.Valid(value, own)) return InvalidSearch();
         access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(2));
         return await Run(async () => Results.Content(await PrintTemplateStore.Render(system, PrintKindCodes.VatRegister,
-            await new VatRegisterPrintService(access.Context, clock).Register(value!, http.RequestAborted), http.RequestAborted), "text/html; charset=utf-8"));
+            await new VatRegisterPrintService(access.Context, clock).Register(value!, own, http.RequestAborted), http.RequestAborted), "text/html; charset=utf-8"));
     }
 
     // ADR-083 §3.4: cała ewidencja VAT (sprzedaż, zakup, podsumowanie pól deklaracji) — HTML według szablonu „Ewidencja VAT”.
@@ -83,17 +89,18 @@ public static class VatEntryEndpoints
     }
 
     private static async Task<IResult> ColumnValues(Guid companyId, VatEntryColumnValuesRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
-        IWebHostEnvironment env, IAntiforgery csrf)
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        if (value is null || !VatEntryTableQuery.Valid(value.Table) || value.Search?.Length > 200 ||
-            VatEntryTableQuery.Table(value.Table.Register).Columns.FirstOrDefault(c => c.Id == value.Column) is not { Searchable: true } column ||
+        var own = await OwnFields(system, value?.Table, value?.Column, http.RequestAborted);
+        if (value is null || !VatEntryTableQuery.Valid(value.Table, own) || value.Search?.Length > 200 ||
+            VatEntryTableQuery.Table(value.Table.Register, own).Columns.FirstOrDefault(c => c.Id == value.Column) is not { Searchable: true } column ||
             !TableFilters.HasValueList(column))
             return InvalidSearch();
-        var query = new VatEntryTableQuery(access.Context);
+        var query = new VatEntryTableQuery(access.Context, own);
         return Results.Ok(await TableFiltering.Values(query.Search(value.Table, value.Column), value.Column,
-            query.SortKey(value.Column, value.Table.Register), value.Search, http.RequestAborted));
+            query.Keys(value.Table.Register)(value.Column), value.Search, http.RequestAborted));
     }
 
     private static async Task<IResult> Pending(Guid companyId, VatPendingRequest? value, HttpContext http, CompanyDatabaseResolver resolver,

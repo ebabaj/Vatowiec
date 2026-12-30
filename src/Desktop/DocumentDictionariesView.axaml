@@ -69,6 +69,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <desktop:OwnFieldsPanel Inputs="{Binding OwnInputs}" AutomationProperties.AutomationId="DictionaryOwnFields"/>
           </StackPanel>
         </ScrollViewer>
       </Border>

@@ -4,14 +4,18 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
+// Pole własne do wyboru; Name = null — „nie przenoś”.
+public sealed record LegacyOwnPick(string? Name, string Text) { public override string ToString() => Text; }
+
 // Pozycja listy wyboru. Id = null — świadomy brak odpowiednika (np. „bez ujęcia w księdze”) albo nowy rodzaj dokumentu.
 public sealed record LegacyPick(int? Id, string Text) { public override string ToString() => Text; }
 
 // ADR-080 §4.3: odpowiednik zaznaczonej pozycji słownika — panel pod tabelą. Zaczyna od zatwierdzonego odpowiednika albo propozycji programu.
 public sealed class LegacyMappingEditor : INotifyPropertyChanged
 {
-    public const string NewKindText = "Nowy rodzaj…", NoEntryText = "— bez ujęcia w księdze —", NoRateText = "— bez stawki —", NoRegisterText = "— poza ewidencją VAT —";
+    public const string NewKindText = "Nowy rodzaj…", NoEntryText = "— bez ujęcia w księdze —", NoRateText = "— bez stawki —", NoRegisterText = "— poza ewidencją VAT —", NoOwnFieldText = "— nie przenoś —";
     private LegacyPick? kind, category, vatCategory, vatRate, vatRegister;
+    private LegacyOwnPick? ownField;
     private string newSymbol = "", country = "";
     private bool isReceiptInvoice;
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -25,6 +29,7 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
         VatCategories = All(view.VatCategories);
         VatRates = [new(null, NoRateText), .. All(view.VatRates)];
         VatRegisters = [new(null, NoRegisterText), .. All(view.VatRegisters)];
+        OwnFields = [new(null, NoOwnFieldText), .. view.OwnFields.Where(x => x.Key == row.Key).Select(x => new LegacyOwnPick(x.Name, x.Text))];
         if ((row.Target ?? row.Proposal) is not { } start) return;
         kind = start.NewSymbol is null ? Kinds.FirstOrDefault(x => x.Id is not null && x.Id == start.DocumentKindId) : Kinds[0];
         newSymbol = start.NewSymbol ?? "";
@@ -32,6 +37,7 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
         vatCategory = VatCategories.FirstOrDefault(x => x.Id == start.VatCategoryId);
         vatRate = VatRates.FirstOrDefault(x => x.Id == start.VatRateId);
         vatRegister = VatRegisters.FirstOrDefault(x => x.Id == start.VatRegisterId);
+        ownField = IsOwnField ? OwnFields.FirstOrDefault(x => x.Name == start.OwnField) : null;
         country = start.CountryCode ?? "";
         isReceiptInvoice = start.IsReceiptInvoice;
     }
@@ -42,15 +48,19 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
     public LegacyPick[] VatCategories { get; }
     public LegacyPick[] VatRates { get; }
     public LegacyPick[] VatRegisters { get; }
+    public LegacyOwnPick[] OwnFields { get; }
     public bool IsKind => Row.Kind == LegacyMappingKinds.DocumentKind;
     public bool IsCategory => Row.Kind == LegacyMappingKinds.Category;
     public bool IsVat => Row.Kind == LegacyMappingKinds.Vat;
     public bool IsCountry => Row.Kind == LegacyMappingKinds.Country;
+    public bool IsOwnField => Row.Kind == LegacyMappingKinds.OwnField;
+    // Pola typu „tekst” dla tego miejsca nie ma: dodaje je administrator instalacji.
+    public bool HasNoOwnFields => IsOwnField && OwnFields.Length == 1;
     public bool IsNewKind => IsKind && kind is { Id: null };
     public string Title => $"{LegacyMappingKinds.Label(Row.Kind)} {Row.Source}{(Row.Description.Length > 0 ? ": " + Row.Description : "")}";
     // Po numerze wewnętrznym i dacie dokument znajduje się w starym programie.
-    public string UsesText => Row.Examples.Length == 0 ? "" : (IsCountry ? "Kontrahenci: " : "Dokumenty w starym programie: ")
-        + string.Join("; ", Row.Examples.Select(x => IsCountry ? $"nr {x.Key} {x.Text}".TrimEnd()
+    public string UsesText => Row.Examples.Length == 0 ? "" : (Row.IsOfContractor ? "Kontrahenci: " : "Dokumenty w starym programie: ")
+        + string.Join("; ", Row.Examples.Select(x => Row.IsOfContractor ? $"nr {x.Key} {x.Text}".TrimEnd()
             : $"nr wewnętrzny {x.Key}{(x.Date is { } d ? $" z {d:dd.MM.yyyy}" : "")} ({(x.Text.Length > 0 ? x.Text : "bez numeru dokumentu")})"))
         + (Row.Records.Length > Row.Examples.Length ? $" i jeszcze {Row.Records.Length - Row.Examples.Length}." : ".");
     public string? Remark => Row.Remark;
@@ -62,6 +72,7 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
     public LegacyPick? VatCategory { get => vatCategory; set => Set(ref vatCategory, value); }
     public LegacyPick? VatRate { get => vatRate; set => Set(ref vatRate, value); }
     public LegacyPick? VatRegister { get => vatRegister; set => Set(ref vatRegister, value); }
+    public LegacyOwnPick? OwnField { get => ownField; set => Set(ref ownField, value); }
     public string Country { get => country; set => Set(ref country, value ?? ""); }
 
     // null — użytkownik jeszcze nie wybrał odpowiednika.
@@ -70,6 +81,7 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
         LegacyMappingKinds.DocumentKind => kind is null || (IsNewKind && newSymbol.Trim().Length == 0) ? null : new(IsNewKind ? null : kind.Id, IsNewKind ? newSymbol.Trim() : null, IsReceiptInvoice: isReceiptInvoice && Row.CanBeReceiptInvoice),
         LegacyMappingKinds.Category => category is null ? null : new(AccountingCategoryId: category.Id),
         LegacyMappingKinds.Vat => vatCategory is null || vatRate is null || vatRegister is null ? null : new(VatCategoryId: vatCategory.Id, VatRateId: vatRate.Id, VatRegisterId: vatRegister.Id),
+        LegacyMappingKinds.OwnField => ownField is null ? null : new(OwnField: ownField.Name),
         _ => country.Trim().Length == 2 ? new(CountryCode: country.Trim().ToUpperInvariant()) : null
     };
     public bool CanApprove => Target is { } target && target != Row.Target;

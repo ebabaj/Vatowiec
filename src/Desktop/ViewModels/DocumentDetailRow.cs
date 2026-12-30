@@ -11,6 +11,8 @@ public sealed class DocumentDetailRow(bool summary, int documentId, int place) :
     private Func<string, string?>? seen;
     private bool inKsef;
     private string[] gaps = [];
+    // ADR-089 §12: wartości pól własnych pozycji.
+    public OwnValue[]? OwnValues { get; private set; }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool IsSummary { get; } = summary;
@@ -21,15 +23,17 @@ public sealed class DocumentDetailRow(bool summary, int documentId, int place) :
     public bool IsNew => cell is null;
     public bool IsBeforeCorrection { get; private set; }
 
-    public void Show(Func<string, object?>? values, Func<string, string?>? canonical, int? id, bool beforeCorrection, bool ksef, string[] missing)
+    public void Show(Func<string, object?>? values, Func<string, string?>? canonical, int? id, bool beforeCorrection, bool ksef, string[] missing, OwnValue[]? own = null)
     {
-        cell = values; seen = canonical; Id = id; IsBeforeCorrection = beforeCorrection; inKsef = ksef; gaps = missing;
+        OwnValues = own; cell = values; seen = canonical; Id = id; IsBeforeCorrection = beforeCorrection; inKsef = ksef; gaps = missing;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 
-    public object? Cell(string column) => cell?.Invoke(column);
+    public void ShowOwn(OwnValue[] values) { OwnValues = values; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty)); }
+
+    public object? Cell(string column) => OwnColumns.Is(column) ? OwnColumns.Cell(OwnValues, column) : cell?.Invoke(column);
     // Pola Tak/Nie nowego wiersza znaczą „Nie” — wybranie „Nie” nie dopisuje pozycji.
-    public string? Seen(string column) => seen is null ? column is "Annex15" or "IsBeforeCorrection" ? "false" : null : seen(column);
+    public string? Seen(string column) => OwnColumns.Is(column) ? TableFilters.Canonical(Cell(column)) : seen is null ? column is "Annex15" or "IsBeforeCorrection" ? "false" : null : seen(column);
 
     // Data pozycji pokazana z nagłówka — pozycja jej nie ma, więc edycja zaczyna się od pustego pola.
     public bool IsDefault(string column) => !IsNew && column == "LineSaleDate" && Seen(column) is null;
@@ -38,8 +42,8 @@ public sealed class DocumentDetailRow(bool summary, int documentId, int place) :
     private bool IsCategory(string column) => !IsSummary && DocumentFields.Lines.Contains(column);
     public string Field(string column) => IsCategory(column) ? column : (IsSummary ? DocumentRowFields.SummaryPrefix : DocumentRowFields.LinePrefix) + column;
 
-    // Powiązanie z towarem to klasyfikacja w VATowcu, nie treść faktury.
-    public string? Lock(string column) => inKsef && !IsCategory(column) && (IsSummary || column != ProductSearch.Column) ? DocumentCellWriter.KsefLockMessage
+    // Powiązanie z towarem to klasyfikacja w VATowcu, nie treść faktury. Pola własne też nią nie są.
+    public string? Lock(string column) => OwnColumns.Is(column) ? IsNew ? "Najpierw wpisz nazwę albo kwotę nowej pozycji." : null : inKsef && !IsCategory(column) && (IsSummary || column != ProductSearch.Column) ? DocumentCellWriter.KsefLockMessage
         : !IsNew ? null
         : IsSummary ? column == "VatCategory" ? null : "Najpierw wybierz kategorię VAT nowego wiersza."
         : IsCategory(column) ? "Najpierw wpisz nazwę albo kwotę nowej pozycji." : null;

@@ -16,6 +16,8 @@ namespace Vatowiec.Core.Infrastructure.Imports;
 public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportService imports, TimeProvider clock)
 {
     internal const string SourceTable = "KD", EntryTable = "RV", TargetType = "Document", EntryType = "VatRegisterEntry", AuditPrefix = "legacy-";
+    // Zmiana dokumentu w Vatowcu to także zmiana jego pól własnych i pól jego pozycji.
+    private static readonly string[] OwnTypes = [TargetType, OwnFieldService.AuditType(OwnFieldPlaces.Document), OwnFieldService.AuditType(OwnFieldPlaces.DocumentLine)];
     // Porcja jednego żądania: dokumenty, ewidencja, powiązania i historia zapisują się razem, a klient widzi postęp zamiast czekać na całość.
     public const int PortionSize = 400;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -43,6 +45,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
             ReceiptInvoices = mappings.Where(x => x.IsReceiptInvoice).Select(x => x.SourceKey).ToHashSet(StringComparer.Ordinal),
             ReceiptInvoiceDescription = await db.DocumentDescriptionKinds.AsNoTracking().Where(x => x.Code == JpkV7Fields.InvoiceToReceipt).Select(x => (int?)x.Id).SingleOrDefaultAsync(ct),
             PaymentMethods = await PaymentMethods.Load(db, ct),
+            OwnFields = mappings.Where(x => x.Kind == LegacyMappingKinds.OwnField).Select(x => x.SourceKey).ToHashSet(StringComparer.Ordinal),
             SkippedContractors = (await db.LegacyContractorDecisions.AsNoTracking().Where(x => x.Action == LegacyContractorActions.Skip).Select(x => x.SourceKey).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal)
         };
     }
@@ -71,7 +74,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         var byKey = sources.ToDictionary(x => x.Key, StringComparer.Ordinal);
         // Zmian w Vatowcu szukamy tylko dla dokumentów zmienionych w starym programie.
         var suspects = links.Where(x => x.SourceTable == SourceTable && byKey.TryGetValue(x.SourceKey, out var source) && !source.IsUnchanged(Convert.ToHexString(x.SourceHash))).Select(x => x.TargetId).ToArray();
-        var touched = (await db.DocumentChanges.AsNoTracking().Where(x => x.RecordType == TargetType && suspects.Contains(x.RecordId) && !x.CorrelationId.StartsWith(AuditPrefix))
+        var touched = (await db.DocumentChanges.AsNoTracking().Where(x => OwnTypes.Contains(x.RecordType) && suspects.Contains(x.RecordId) && !x.CorrelationId.StartsWith(AuditPrefix))
             .Select(x => x.RecordId).Distinct().ToListAsync(ct)).ToHashSet();
         var moved = links.Where(x => x.SourceTable == SourceTable).Select(x => new LegacyMovedDocument(x.SourceKey, x.TargetId, Convert.ToHexString(x.SourceHash), x.IsCreated,
             touched.Contains(x.TargetId) || entries[x.TargetId].Any(e => e.IsManual) || !entries[x.TargetId].Select(e => e.Id).ToHashSet().SetEquals(entryLinks[x.SourceKey]),
@@ -203,6 +206,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         foreach (var plan in With(LegacyDocumentActions.Link)) targets[plan.Key] = plan.Choice!.DocumentId!.Value;
 
         var replaced = With(LegacyDocumentActions.Replace);
+        var own = await OwnLineValues.Keep(db, [.. replaced.Select(x => targets[x.Key])], ct);
         var before = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var plan in replaced)
         {
@@ -222,8 +226,16 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
             written.Add((targets[plan.Key], data));
             audit.Audit(TargetType, targets[plan.Key], marked, before.GetValueOrDefault(plan.Key), Text(data));
         }
-        await DocumentStore.AddChildren(db, written, ct);
+        await DocumentStore.AddChildren(db, written, ct, own);
+        foreach (var id in own.Lost.Select(x => x.DocumentId).Distinct())
+        {
+            var row = await db.Documents.SingleAsync(x => x.Id == id, ct);
+            row.Attention = own.Attention(id, row.Attention);
+        }
+        own.Audit(db, (record, id, was, next) => new(record, id, marked.Id, marked.Issuer, marked.Name, clock.GetUtcNow(), marked.CorrelationId, was, next));
         await AddEntries(portion, targets, batch.Id, marked, audit, ct);
+        await LegacyOwnFields.Fill(db, package, await LegacyOwnFields.Decisions(db, ct), SourceTable, created.Select(x => x.Plan).Concat(replaced).ToDictionary(x => x.Key, x => targets[x.Key], StringComparer.Ordinal),
+            replaced.Select(x => targets[x.Key]).ToHashSet(), marked, clock.GetUtcNow(), ct);
 
         var keys = portion.Select(x => x.Key).ToArray();
         var links = await db.LegacyRecordLinks.Where(x => x.SourceTable == SourceTable && keys.Contains(x.SourceKey)).ToDictionaryAsync(x => x.SourceKey, StringComparer.Ordinal, ct);

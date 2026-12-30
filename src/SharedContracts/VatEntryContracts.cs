@@ -104,6 +104,7 @@ public sealed record VatEntryTableItem(int Id, int DocumentId, string Register, 
 {
     // Uwaga właściciela 2026-12-13 („daj możliwość wszystko, co się da”): pozostałe pola wiersza i dokumentu — kolumny
     // ukryte domyślnie, do włączenia w menu „Kolumny”.
+    public OwnValue[]? OwnValues { get; init; }
     public string? KsefNumber { get; init; }
     public DateTimeOffset? KsefAssignedAt { get; init; }
     public string? KsefMarker { get; init; }

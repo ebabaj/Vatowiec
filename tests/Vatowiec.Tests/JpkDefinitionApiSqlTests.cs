@@ -19,7 +19,7 @@ namespace Vatowiec.Tests;
 [Trait("Category", "SqlIntegration")]
 public sealed class JpkDefinitionApiSqlTests
 {
-    private const string Route = "/api/v1/installation/jpk-definitions";
+    private const string Route = "/api/v1/installation/jpk-definitions", FieldRoute = "/api/v1/installation/own-fields";
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     private static readonly DateOnly January = new(2026, 1, 1), June = new(2026, 6, 30);
 
@@ -89,7 +89,7 @@ public sealed class JpkDefinitionApiSqlTests
             Task<JpkDefinitionDetails> Save(JpkDefinitionDetails x, JpkDefinition d) => Ok<JpkDefinitionDetails>(admin.PutAsJsonAsync($"{Route}/{x.Summary.Id}", new JpkDefinitionWriteRequest(d, x.RowVersion!), Web));
             Task<HttpResponseMessage> Approve(JpkDefinitionDetails x) => admin.PostAsJsonAsync($"{Route}/{x.Summary.Id}/approve", new JpkDefinitionVersionRequest(x.RowVersion!), Web);
             Task<JpkDefinitionDetails> Fresh(JpkDefinitionDetails x) => Ok<JpkDefinitionDetails>(admin.GetAsync($"{Route}/{x.Summary.Id}"));
-            Task<OwnFieldItem> Add(OwnField x) => Ok<OwnFieldItem>(admin.PostAsJsonAsync(Route + "/own-fields", new OwnFieldWriteRequest(x, true, null), Web));
+            Task<OwnFieldItem> Add(OwnField x) => Ok<OwnFieldItem>(admin.PostAsJsonAsync(FieldRoute, new OwnFieldWriteRequest(x, true, null), Web));
             Task<JpkDefinitionTrial> Try(JpkDefinitionDetails x, JpkLedgerRequest ledger) =>
                 Ok<JpkDefinitionTrial>(admin.PostAsJsonAsync($"{Route}/{x.Summary.Id}/trial", new JpkDefinitionTrialRequest(provision.CompanyId, ledger, null, x.RowVersion!), Web));
 
@@ -107,7 +107,7 @@ public sealed class JpkDefinitionApiSqlTests
 
             // Nowa wersja księgi: ustawienia przechodzą, a uwaga dotyczy tylko nowego pola i miesiąca.
             var bonus = await Add(JpkSchemaFixture.Bonus);
-            await Refused(admin.PostAsJsonAsync(Route + "/own-fields", new OwnFieldWriteRequest(JpkSchemaFixture.Bonus, true, null), Web), HttpStatusCode.Conflict, "own_field_exists");
+            await Refused(admin.PostAsJsonAsync(FieldRoute, new OwnFieldWriteRequest(JpkSchemaFixture.Bonus, true, null), Web), HttpStatusCode.Conflict, "own_field_exists");
             var draft = await Ok<JpkDefinitionDetails>(admin.PostAsJsonAsync(Route, create, Web));
             Assert.Equal(("JPK_PKPIR (4)", 0, JpkDefinitionStatuses.Draft, 2), (draft.Summary.SystemCode, draft.Definition.FromPeriod, draft.Summary.Status, draft.Changes.Length));
             Assert.Contains(draft.Problems, x => x.Path == "PKPIRWiersz/K_18");
@@ -145,7 +145,7 @@ public sealed class JpkDefinitionApiSqlTests
             var approved = await Ok<JpkDefinitionDetails>(Approve(draft));
             Assert.Equal(JpkDefinitionStatuses.Approved, approved.Summary.Status);
             await Refused(admin.PutAsJsonAsync($"{Route}/{approved.Summary.Id}", new JpkDefinitionWriteRequest(content, approved.RowVersion!), Web), HttpStatusCode.Conflict, "jpk_definition_approved");
-            await Refused(admin.PutAsJsonAsync($"{Route}/own-fields/{bonus.Id}", new OwnFieldWriteRequest(bonus.Field, false, bonus.RowVersion), Web), HttpStatusCode.Conflict, "own_field_used");
+            await Refused(admin.PutAsJsonAsync($"{FieldRoute}/{bonus.Id}", new OwnFieldWriteRequest(bonus.Field, false, bonus.RowVersion), Web), HttpStatusCode.Conflict, "own_field_used");
             var preview = await Ok<JpkLedgerPreview>(clerk.PostAsJsonAsync(ledgers + "/preview", request, Web));
             Assert.Equal(("JPK_PKPIR (4)", true), (preview.FormLabel, preview.CanGenerate));
             var ledger = await Generate(clerk, ledgers, request with { Fingerprint = preview.Fingerprint, OperationId = Guid.NewGuid() }, tx, clock);

@@ -8,7 +8,7 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-082 §8: wiersz listy spisów z natury (TableCatalog.KpirInventories).
-public sealed record KpirInventoryRow(KpirInventorySummary Item) : ITableRowValues
+public sealed record KpirInventoryRow(KpirInventorySummary Item, OwnValue[]? Own = null) : ITableRowValues
 {
     public object? Cell(string column) => column switch
     {
@@ -20,6 +20,7 @@ public sealed record KpirInventoryRow(KpirInventorySummary Item) : ITableRowValu
         "Reductions" => Item.Reductions == 0 ? null : Item.Reductions,
         "Total" => Item.Total,
         "Notes" => Item.Notes,
+        _ when OwnColumns.Is(column) => OwnColumns.Cell(Own, column),
         _ => null
     };
 

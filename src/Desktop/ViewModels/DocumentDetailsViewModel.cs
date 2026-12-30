@@ -7,8 +7,10 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Desktop.ViewModels;
 
 // Sortowanie i autofiltr tabeli szczegółów (stan tabeli trzyma okno).
-public sealed record TableArrangement(Func<TableSort[]> Sort, Func<TableFilter[]> Filters)
+// Own — kolumny pól własnych tabeli (ADR-089 §12); podaje je widok tabeli z serwera.
+public sealed record TableArrangement(Func<TableSort[]> Sort, Func<TableFilter[]> Filters, Func<TableColumn[]>? Own = null)
 {
+    public TableDefinition With(TableDefinition table) => Own?.Invoke() is { Length: > 0 } own ? table with { Columns = [.. table.Columns, .. own] } : table;
     public static readonly TableArrangement None = new(() => [], () => []);
 }
 
@@ -78,7 +80,15 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
     public string Status { get => status; private set { status = value; Changed(); Changed(nameof(HasStatus)); } }
     public bool HasStatus => status.Length > 0;
 
-    public string[] LineColumns { get; } = canEdit ? [.. DocumentRowFields.LineColumns, .. DocumentFields.Lines] : [];
+    private string[] lineColumns = [];
+    public string[] LineColumns
+    {
+        get
+        {
+            string[] next = canEdit ? [.. DocumentRowFields.LineColumns, .. DocumentFields.Lines, .. (lineTable.Own?.Invoke() ?? []).Select(x => x.Id)] : [];
+            return next.SequenceEqual(lineColumns) ? lineColumns : lineColumns = next;
+        }
+    }
     public string[] SummaryColumns { get; } = canEdit ? DocumentRowFields.SummaryColumns : [];
 
     public int Tab { get => tab; set { if (tab == value || value < 0) return; tab = value; Changed(); ShowPanels(); } }
@@ -117,6 +127,9 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
         if (document is not { } shown || shown.Id != row.DocumentId || Cells is not { } cells) return Task.CompletedTask;
         string? Seen() => Version(row.DocumentId);
         DocumentListItem? Now() => Current?.Invoke(row.DocumentId);
+        if (OwnColumns.Is(column))
+            return (lineTable.Own?.Invoke() ?? []).FirstOrDefault(x => x.Id == column) is not { } own || row.IsSummary ? Task.CompletedTask
+                : cells.WriteOwn(toMarked && Marked(row) is { Count: > 1 } many && many.Contains(row) ? many : [row], row, own, text);
         return toMarked && Marked(row) is { Count: > 1 } rows && rows.Contains(row)
             ? cells.Fill(rows, row, column, text, choice, shown, Seen, Now)
             : cells.Write(row, column, text, choice, shown, Seen, Now);
@@ -216,6 +229,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
         var data = response.Data;
         var ksef = data.Header.KsefNumber is { Length: > 0 };
         var gaps = document?.Gaps ?? [];
+        var own = response.LineOwnValues.ToLookup(x => x.RecordId, x => x.Value);
         Fill(lines, false, (data.Lines ?? []).Length, response.Id, ksef, (row, i) =>
         {
             var line = data.Lines![i];
@@ -227,7 +241,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
                 DocumentFields.VatCategory => line.VatCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 DocumentFields.AccountingCategory => line.AccountingCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 _ => DocumentRowFields.Get(line, column)
-            }, i < response.LineIds.Length ? response.LineIds[i] : null, line.IsBeforeCorrection, ksef, gaps);
+            }, i < response.LineIds.Length ? response.LineIds[i] : null, line.IsBeforeCorrection, ksef, gaps, i < response.LineIds.Length ? [.. own[response.LineIds[i]]] : null);
         });
         Fill(summaries, true, (data.VatSummaries ?? []).Length, response.Id, ksef, (row, i) =>
         {
@@ -242,7 +256,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
                 _ => null
             }, column => DocumentRowFields.Get(summary, column), null, false, ksef, gaps);
         });
-        Arrange(lines, Lines, TableCatalog.DocumentLines, lineTable, arrange);
+        Arrange(lines, Lines, lineTable.With(TableCatalog.DocumentLines), lineTable, arrange);
         Arrange(summaries, Summaries, TableCatalog.DocumentVatSummaries, summaryTable, arrange);
         advances = [.. response.Advances.Select(x => new DocumentAdvanceRow(x))];
         ArrangeAdvances();
@@ -277,7 +291,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
         foreach (var row in ordered) shown.Add(row);
     }
 
-    public void ArrangeLines() => Arrange(lines, Lines, TableCatalog.DocumentLines, lineTable, true);
+    public void ArrangeLines() => Arrange(lines, Lines, lineTable.With(TableCatalog.DocumentLines), lineTable, true);
     public void ArrangeSummaries() => Arrange(summaries, Summaries, TableCatalog.DocumentVatSummaries, summaryTable, true);
     public void ArrangeAdvances()
     {
@@ -287,7 +301,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
     public TableColumnValuesResponse AdvanceValues(string column, string? search, TableFilter[] others) =>
         LocalTable.Values(advances, TableCatalog.DocumentAdvances, column, others, search, (row, id) => row.Cell(id));
     public TableColumnValuesResponse LineValues(string column, string? search, TableFilter[] others) =>
-        LocalTable.Values(lines.Where(x => !x.IsNew), TableCatalog.DocumentLines, column, others, search, (row, id) => row.Cell(id));
+        LocalTable.Values(lines.Where(x => !x.IsNew), lineTable.With(TableCatalog.DocumentLines), column, others, search, (row, id) => row.Cell(id));
     public TableColumnValuesResponse SummaryValues(string column, string? search, TableFilter[] others) =>
         LocalTable.Values(summaries.Where(x => !x.IsNew), TableCatalog.DocumentVatSummaries, column, others, search, (row, id) => row.Cell(id));
 

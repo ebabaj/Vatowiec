@@ -12,7 +12,7 @@ public static class LegacyRollbackKinds
 
 // Dokument założony przez import. Touched — zmieniony w Vatowcu po przeniesieniu; Used — wskazany w danych Vatowca spoza importu (np. środek trwały założony
 // w Vatowcu, korekta podatku, wskazanie marży, powiązanie z FakturaXL).
-public sealed record LegacyRollbackDocument(int Id, string Label, bool Touched, bool Used);
+public sealed record LegacyRollbackDocument(int Id, string Label, bool Touched, bool Used, bool HasOwnFields = false);
 
 // Wpis ewidencji, księgi, remanent albo środek trwały. Imported — założony przez import (nieimportowany wpis zawsze zostaje); Documents — dokumenty, które wskazuje;
 // Area i Periods — miesiące, których dotyczy usunięcie (ClosedPeriodAreas); RelatedId — wiersz ewidencji VAT, na który wskazuje (np. zapłata po uldze na złe długi).
@@ -40,7 +40,7 @@ public static class LegacyRollback
     {
         var candidates = documents.ToDictionary(x => x.Id);
         var kept = new Dictionary<int, string>();
-        foreach (var x in documents.Where(x => x.Touched || x.Used)) kept[x.Id] = x.Touched ? Touched : Used;
+        foreach (var x in documents.Where(x => x.Touched || x.Used || x.HasOwnFields)) kept[x.Id] = x.Touched ? Touched : x.Used ? Used : OwnFields;
         var stays = new Dictionary<(string, int), string>();
         foreach (var x in items.Where(x => x.Imported && (x.Touched || x.HasOwnFields))) stays[(x.Kind, x.Id)] = x.Kind switch
         {

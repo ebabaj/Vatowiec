@@ -46,7 +46,18 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     public event Action<int, DocumentFreeNumber[]>? NumberOffered;
     public event Action<int[]>? Renumbered;
 
-    public string[] EditableColumns { get; } = canEdit ? [.. DocumentFields.All.Where(x => canSearchContractors || x != Counterparty)] : [];
+    // ADR-089 §12: kolumny pól własnych listy dokumentów (widok tabeli z serwera).
+    public Func<TableColumn[]>? OwnTable { get; init; }
+    private readonly string[] documentColumns = canEdit ? [.. DocumentFields.All.Where(x => canSearchContractors || x != Counterparty)] : [];
+    private string[] editable = [];
+    public string[] EditableColumns
+    {
+        get
+        {
+            string[] next = canEdit && OwnTable?.Invoke() is { Length: > 0 } own ? [.. documentColumns, .. own.Select(x => x.Id)] : documentColumns;
+            return next.SequenceEqual(editable) ? editable : editable = next;
+        }
+    }
     public IReadOnlyDictionary<string, TableCellState> States => states;
     // Rejestry VAT (słownik firmy) — wczytuje ekran dokumentów.
     public DocumentDictionaryRow[] Registers { get; set; } = [];
@@ -222,6 +233,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     public Task Write(DocumentListItem row, string column, string? text, CellChoice? choice, Func<DocumentListItem?> current)
     {
         if (!EditableColumns.Contains(column, StringComparer.Ordinal)) return Task.CompletedTask;
+        if (OwnColumns.Is(column)) return OwnTable!().FirstOrDefault(x => x.Id == column) is { } own ? WriteOwn(row, own, text, current) : Task.CompletedTask;
         if (column == Counterparty && choice == null && text == row.CounterpartyName) return Task.CompletedTask;
         var key = Key(row, column);
         // Miesiąc jest pusty także wtedy, gdy dokument ma ich kilka — pusta wartość niczego nie zmienia.
@@ -241,6 +253,67 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         var type = (row.IsSummary ? TableCatalog.DocumentVatSummaries : TableCatalog.DocumentLines).Columns.FirstOrDefault(x => x.Id == column)?.DataType;
         if (Value(key, row.Lock(column), Kind(column, type), text) is not { } entered) return Task.CompletedTask;
         return Send(key, document, row.Field(column), row.Place, entered.Value, row.Seen(column), choice, version, current, row is { IsNew: true, IsSummary: false });
+    }
+
+    // ADR-089 §12: pole własne dokumentu — osobny zapis w kolejce tego dokumentu; jego treść, wersja i ewidencje się nie zmieniają.
+    private Task WriteOwn(DocumentListItem row, TableColumn column, string? text, Func<DocumentListItem?> current) =>
+        SaveOwn(Key(row, column.Id), row.Id, OwnFieldPlaces.Document, column, text, () => Task.FromResult((row.Id, (current() ?? row).OwnValues)), values =>
+        {
+            if (current() is { } now) RowReplaced?.Invoke(now, now with { OwnValues = values });
+            return Task.CompletedTask;
+        });
+
+    // Pole własne pozycji, także kilku zaznaczonych (Ctrl+Enter); inną wartość zastępuje się tylko za zgodą.
+    public async Task WriteOwn(IReadOnlyList<DocumentDetailRow> rows, DocumentDetailRow edited, TableColumn column, string? text)
+    {
+        if (!canEdit) return;
+        if (edited.Lock(column.Id) is { } locked) { Set(edited.Key(column.Id), new("Error", text, locked)); return; }
+        var open = rows.Where(x => x is { IsNew: false, IsSummary: false } && x.DocumentId == edited.DocumentId).ToArray();
+        var value = OwnValueInput.Read(OwnColumns.Field(OwnFieldPlaces.DocumentLine, column), text, out _);
+        var filled = open.Where(x => x != edited && OwnColumns.Cell(x.OwnValues, column.Id) is not null && !value.Same(x.OwnValues!.First(v => v.Name == value.Name))).ToArray();
+        if (filled.Length > 0 && !(confirm is not null && await confirm($"Inną wartość w tym polu ma już {filled.Length} z zaznaczonych pozycji. Zastąpić? „Anuluj” zostawi je bez zmian i uzupełni tylko puste.")))
+            open = [.. open.Except(filled)];
+        await Task.WhenAll(open.Select(x => SaveOwn(x.Key(column.Id), x.DocumentId, OwnFieldPlaces.DocumentLine, column, text, Line(x), values =>
+        {
+            x.ShowOwn(values);
+            return Task.CompletedTask;
+        })));
+    }
+
+    // Każdy zapis treści dokumentu zakłada pozycje od nowa, więc numer pozycji ustala się dopiero w kolejce; po własnej zmianie
+    // dokumentu — z serwera, i tylko wtedy, gdy nikt inny go potem nie zmienił. Wartość nigdy nie trafia do innej pozycji.
+    private Func<Task<(int, OwnValue[]?)>> Line(DocumentDetailRow row)
+    {
+        var before = written.GetValueOrDefault(row.DocumentId);
+        return async () =>
+        {
+            if (written.GetValueOrDefault(row.DocumentId) == before && row.Id is { } shown) return (shown, row.OwnValues);
+            var fresh = await api.Document(companyId, row.DocumentId);
+            if (fresh.RowVersion != written.GetValueOrDefault(row.DocumentId) || row.Place > fresh.LineIds.Length)
+                throw new ArgumentException("Dokument zmienił się w tym czasie. Otwórz go ponownie i wpisz wartość jeszcze raz.");
+            return (fresh.LineIds[row.Place - 1], row.OwnValues);
+        };
+    }
+
+    private Task SaveOwn(string key, int documentId, string place, TableColumn column, string? text, Func<Task<(int Id, OwnValue[]? Seen)>> record, Func<OwnValue[], Task> accept)
+    {
+        var saving = new TableCellState("Saving", text, "Zapisywanie…");
+        Set(key, saving);
+        return Queue(documentId, async () =>
+        {
+            void Finish(TableCellState? state) { if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Set(key, state); }
+            try
+            {
+                var (id, seen) = await record();
+                if (await OwnFieldTable.Write(api, companyId, place, id, column, seen, text) is not { } values) { Finish(null); return; }
+                await accept(values);
+                if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Show(key);
+            }
+            catch (ArgumentException wrong) { Finish(new("Validation", text, wrong.Message)); }
+            catch (ApiException failure) { Finish(new(failure.Code == OwnFieldTable.ConflictCode ? "Conflict" : "Error", text, failure.Message)); }
+            catch (Exception failure) when (CellWriteQueue.IsUnknownOutcome(failure)) { Finish(new("Unknown", text, CellWriteQueue.UnknownMessage)); }
+            catch (NotSupportedException) { Finish(new("Error", text, "Ta wersja serwera nie zapisuje pól własnych.")); }
+        });
     }
 
     // Ctrl+Enter dla kilku pozycji (§4.7): jedna wartość i jeden zapis. Pozycje, które mają już inną wartość, zmienia się tylko za zgodą.

@@ -243,7 +243,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     // ADR-092 §3.2: szczegóły zaznaczonego dokumentu pod listą.
     private DocumentDetailsViewModel? details;
     public DocumentDetailsViewModel Details => details ??= new(api, companyId, CanEdit, () => choices, run, report, RefreshDocument,
-        new(LineSort ?? (() => []), LineFilters ?? (() => [])), new(SummarySort ?? (() => []), SummaryFilters ?? (() => [])))
+        new(LineSort ?? (() => []), LineFilters ?? (() => []), OwnLines), new(SummarySort ?? (() => []), SummaryFilters ?? (() => [])))
     {
         Writer = () => Cells,
         Confirm = text => Confirm?.Invoke(text) ?? Task.FromResult(false),
@@ -402,6 +402,10 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     // ADR-079 §13: sortowanie i autofiltr tabeli pozycji formularza (stan tabeli trzyma okno, jak dla innych tabel).
     public Func<TableSort[]>? LineSort { get; init; }
     public Func<TableFilter[]>? LineFilters { get; init; }
+    // ADR-089 §12: kolumny pól własnych listy i pozycji (widoki tabel okna) oraz odświeżenie tych widoków przy wczytaniu ekranu.
+    public Func<TableColumn[]>? OwnTable { get; init; }
+    public Func<TableColumn[]>? OwnLines { get; init; }
+    public Func<Task>? ReadViews { get; init; }
     private async Task<ProductDefaults?> LoadProduct(int id)
     {
         try { return await api.DocumentProduct(companyId, id); }
@@ -419,6 +423,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         value.UsePartyLoader(request => api.DocumentPartyViews(companyId, request));
         if (CanSearchContractors) value.UseBankAccountLoader(id => api.Details(companyId, id, "bank-accounts", 0, 100));
         value.UseProducts(Cells.SearchProducts, LoadProduct);
+        value.UseOwn(OwnTable?.Invoke() ?? [], OwnLines?.Invoke() ?? []);
         value.UseLineTable(LineSort ?? (() => []), LineFilters ?? (() => []));
         value.UseRegisters(registers);
         return value;
@@ -466,6 +471,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             cells = new DocumentCellWriter(api, companyId, CanEdit, CanSearchContractors, report, () => choices, text => Confirm?.Invoke(text) ?? Task.FromResult(false))
             {
                 Registers = registers,
+                OwnTable = OwnTable,
                 DateKind = () => Period.Kind?.Code ?? TablePeriods.Issue,
                 Choose = (text, answers) => Choose?.Invoke(text, answers) ?? Task.FromResult<int?>(null),
                 UsesDefaults = (row, newLine) => started.Contains(row.Id) || IsOpenInvoice(row) && (newLine || row is { VatRegisterIds: null, TotalAmount: null }),
@@ -511,16 +517,28 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Task WriteCell(DocumentListItem row, string column, string? text, CellChoice? choice, bool toMarked = false)
     {
         if (!toMarked || !IsMany) return Cells.Write(row, column, text, choice, () => Rows.FirstOrDefault(r => r.Id == row.Id));
+        if (OwnColumns.Is(column)) return FillOwn(row, column, text);
         if (column is not (DocumentFields.VatCategory or DocumentFields.AccountingCategory or DocumentFields.VatRegister or DocumentFields.Description))
-        { report("Dla wielu dokumentów naraz ustawia się kategorię VAT, rejestr VAT, kategorię księgową i opis. Pozostałe pola zmieniaj pojedynczo."); return Task.CompletedTask; }
+        { report("Dla wielu dokumentów naraz ustawia się kategorię VAT, rejestr VAT, kategorię księgową, opis i pola własne. Pozostałe pola zmieniaj pojedynczo."); return Task.CompletedTask; }
         if (string.IsNullOrWhiteSpace(text) || text is not { } value) { report("Kategorię, rejestr i opis czyści się w pojedynczych dokumentach."); return Task.CompletedTask; }
         ShowPanel(null);
         return Assignment.Fill(column, DocumentAssignmentViewModel.Side(row), value);
+    }
+    // ADR-089 §12: pole własne dla wszystkich zaznaczonych; inną wartość zastępuje się tylko za zgodą.
+    private async Task FillOwn(DocumentListItem edited, string column, string? text)
+    {
+        string? Seen(DocumentListItem x) => TableFilters.Canonical(TableCells.Cell(x, column));
+        var rows = marked.OfType<DocumentListItem>().Where(x => Seen(x) != text).ToArray();
+        var filled = rows.Where(x => x.Id != edited.Id && Seen(x) is not null).ToArray();
+        if (filled.Length > 0 && !await (Confirm?.Invoke($"Inną wartość w tym polu ma już {filled.Length} z zaznaczonych dokumentów. Zastąpić? „Anuluj” zostawi je bez zmian i uzupełni tylko puste.") ?? Task.FromResult(false)))
+            rows = [.. rows.Except(filled)];
+        await Task.WhenAll(rows.Select(x => Cells.Write(x, column, text, null, () => Rows.FirstOrDefault(r => r.Id == x.Id))));
     }
     public void StopCellWrites() => cells?.Stop();
 
     public Task Load() => run(async () =>
     {
+        if (ReadViews is { } read) await read();
         choices = new DocumentChoices(await api.DocumentLookups(companyId)); kindFilters = null;
         // ADR-079 §13: ustawienia dokumentów firmy; bez nich (starsze API) — wartości domyślne.
         try { choices.Display = DocumentDisplaySettings.From(await api.DocumentSettings(companyId)); }
@@ -996,27 +1014,36 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (simple) editor.DropBlankLines();
         var data = editor.Data();
         var id = editor.Response?.Id;
+        var (own, ownLines) = (OwnValueInput.Changes(editor.OwnInputs), editor.OwnLineChanges());
         var request = editor.IsNew ? new DocumentWriteRequest(data, OperationId: editor.OperationId, Entry: editor.Entry) : new DocumentWriteRequest(data, editor.Response!.RowVersion)
         {
-            Defaults = editor.Response.Data is { VatSummaries: not { Length: > 0 }, Header: { KsefNumber: null or "", DocumentKindId: var kind } } && Fills(kind)
+            Defaults = editor.Response.Data is { VatSummaries: not { Length: > 0 }, Header: { KsefNumber: null or "", DocumentKindId: var kind } } && Fills(kind),
+            LineSources = [.. editor.Lines.Select(x => x.Id)]
         };
-        if (await DocumentNumberQuestions.Ask(x => api.SaveDocument(companyId, id, request with { Agreement = x?.Token, Renumber = x?.Renumber }), Confirm, Choose) is not { } saved)
+        // Zmienione są tylko pola własne — dokument i jego ewidencje zostają bez zmian.
+        var onlyOwn = !editor.IsNew && !editor.IsContentChanged && (own.Length > 0 || ownLines.Length > 0);
+        if ((onlyOwn ? editor.Response! with { Messages = [] } : await DocumentNumberQuestions.Ask(x => api.SaveDocument(companyId, id, request with { Agreement = x?.Token, Renumber = x?.Renumber }), Confirm, Choose)) is not { } saved)
         {
             report("Nie zapisano dokumentu — zmiany zostały w formularzu.");
             return false;
         }
         // §11.24: wolny numer zamiast nadanego przed chwilą.
-        foreach (var free in saved.FreeNumbers ?? [])
+        foreach (var free in onlyOwn ? [] : saved.FreeNumbers ?? [])
             if (offered.Add(saved.Id) && await (Confirm?.Invoke(DocumentNumberQuestions.Offer(free)) ?? Task.FromResult(false)))
             {
                 await api.PatchDocument(companyId, saved.Id, DocumentNumberQuestions.Take(free));
                 saved = (await api.Document(companyId, saved.Id)) with { Messages = saved.Messages };
             }
+        var ownProblem = await SaveOwn(saved, own, ownLines);
+        if (own.Length > 0 || ownLines.Length > 0) saved = (await api.Document(companyId, saved.Id)) with { Messages = saved.Messages };
+        var before = editor;
         editor = Edit(new DocumentEditor(choices!, saved));
+        if (ownProblem is not null) editor.KeepOwn(before);
         editor.IsSimple = simple;
         viewed = saved.Id;
         pdf = null;
-        report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : ".") + string.Concat((saved.Messages ?? []).Select(x => " " + x)));
+        report((onlyOwn ? ownProblem is null ? "Zapisano pola własne dokumentu." : "" : "Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : "."))
+            + string.Concat((saved.Messages ?? []).Select(x => " " + x)) + (ownProblem is null ? "" : " Nie zapisano pól własnych: " + ownProblem));
         // Tyle wierszy, ile było wczytanych — dokument z dalszej porcji zostaje na liście i da się go zaznaczyć po zamknięciu formularza.
         await ReadAgain(Rows.Count);
         // Nowy dokument zapisany z listy dokumentów ma sąsiadów według jej aktualnej treści.
@@ -1025,6 +1052,23 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         ChangedAll();
         await LoadPanels(editor, saved.Id);
         return true;
+    }
+
+    // Pola własne po zapisie dokumentu; opis problemu zamiast wyjątku, bo sam dokument jest już zapisany.
+    private async Task<string?> SaveOwn(DocumentResponse saved, OwnValueChange[] own, (int Index, OwnValueChange[] Changes)[] lines)
+    {
+        try
+        {
+            if (own.Length > 0) await api.SaveOwnFields(companyId, OwnFieldPlaces.Document, saved.Id, new(own));
+            foreach (var (index, changes) in lines)
+            {
+                if (index >= saved.LineIds.Length) return "dokument ma inne pozycje niż formularz.";
+                await api.SaveOwnFields(companyId, OwnFieldPlaces.DocumentLine, saved.LineIds[index], new(changes));
+            }
+            return null;
+        }
+        catch (ApiException error) when (error.StatusCode != 401) { return error.Message; }
+        catch (Exception error) when (CellWriteQueue.IsUnknownOutcome(error)) { return "brak odpowiedzi serwera."; }
     }
 
     public Task Delete() => run(async () =>

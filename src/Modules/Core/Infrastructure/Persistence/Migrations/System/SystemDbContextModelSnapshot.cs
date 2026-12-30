@@ -1407,7 +1407,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                         {
                             t.HasCheckConstraint("CK_OwnFields_Kind", "[Kind] IN ('Amount', 'Text', 'Date', 'Choice')");
 
-                            t.HasCheckConstraint("CK_OwnFields_Place", "[Place] IN ('File', 'Kpir', 'Revenue', 'Asset', 'Contractor')");
+                            t.HasCheckConstraint("CK_OwnFields_Place", "[Place] IN ('Document', 'DocumentLine', 'Contractor', 'Address', 'Contact', 'BankAccount', 'Product', 'ProductGroup', 'Asset', 'Kpir', 'Revenue', 'VatEntry', 'Inventory', 'File')");
                         });
                 });
 
@@ -2814,7 +2814,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
                     b.Property<string>("ColumnsJson")
-                        .HasMaxLength(4096)
+                        .HasMaxLength(65536)
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("InstallationId")
@@ -2866,14 +2866,14 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<string>("AfterJson")
-                        .HasMaxLength(4096)
+                        .HasMaxLength(65536)
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTimeOffset>("AtUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("BeforeJson")
-                        .HasMaxLength(4096)
+                        .HasMaxLength(65536)
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("InstallationId")

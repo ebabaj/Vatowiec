@@ -1087,6 +1087,11 @@ danych i źródeł w `JpkDataCatalog` są kontraktem** z definicjami instalacji:
 (System, niezmienna historia, zatwierdzonej się nie zmienia, zatwierdzenie wymaga próby tej samej treści), wartości pól własnych w firmie — wyłącznie `OwnFieldService`.
 Kolumny pól własnych (`Own:<nazwa>`) dokłada do definicji tabeli wyłącznie `OwnColumns.With` (serwer i klient), formularz i komórkę w kliencie obsługuje `OwnFieldTable`
 (panel `OwnFieldsPanel`); zapis pola własnego jest osobny i nie zmienia wersji rekordu.
+**Pola własne wszędzie (właściciel 2026-12-30, ADR-089 §12, instrukcja [docs/pola-wlasne.md](docs/pola-wlasne.md)):** definiuje je administrator w osobnej sekcji Ustawienia instalacji → „Pola własne”
+(`OwnFieldsViewModel`), dla każdej kartoteki, dokumentu, pozycji i ewidencji. Miejsca zna wyłącznie `OwnFieldPlaces`; nowa kartoteka albo tabela biznesowa ma dostać swoje miejsce tam, w `OwnFieldRecords` i `OwnColumns`,
+a nie własny mechanizm. Tabela liczona na serwerze sortuje, filtruje i szuka w nich w SQL i czyta wartości tylko swojej porcji. Pozycje dokumentu powstają przy zapisie od nowa: ich wartości przenosi wyłącznie
+`OwnLineValues` — każda ścieżka zastępująca pozycje musi go wywołać (`DocumentStore.Replace`), a wartości bez jednoznacznej pary nie wolno przypisać do innej pozycji. CEL i MIEJSCE ze starego programu przenosi `LegacyOwnFields`
+do pól wskazanych przez użytkownika (ADR-080 §10.15).
 Formuły — `JpkFormula`; brak danej nigdy nie staje się zerem. W zakresie ADR-089 agent sam robi commity (tytuł `ADR-089: …`, po buildzie, testach i `dotnet format`) **i push**.
 
 **Zgłaszanie błędów (właściciel 2026-12-20: „Akceptuję ADR-090 oraz realizację kroków 1–3”):** [ADR-090](docs/adr/ADR-090-zglaszanie-bledow.md) **przyjęty**,

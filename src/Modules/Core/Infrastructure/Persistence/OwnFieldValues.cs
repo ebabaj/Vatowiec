@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
@@ -69,30 +70,22 @@ public sealed class OwnFieldValues(CompanyDbContext db, IReadOnlyList<OwnField> 
 // wpisów z zamkniętego miesiąca podatku dochodowego się nie zmienia.
 public sealed class OwnFieldService(CompanyDbContext db, IReadOnlyList<OwnField> fields, TimeProvider clock)
 {
-    private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
+    public const string AuditPrefix = "OwnFields:";
+    public static string AuditType(string place) => AuditPrefix + place;
 
-    private static IQueryable<OwnFieldValue> Of(CompanyDbContext db, string place) => place switch
-    {
-        OwnFieldPlaces.Kpir => db.OwnFieldValues.Where(x => x.KpirEntryId != null),
-        OwnFieldPlaces.Revenue => db.OwnFieldValues.Where(x => x.RevenueEntryId != null),
-        OwnFieldPlaces.Asset => db.OwnFieldValues.Where(x => x.AssetId != null),
-        OwnFieldPlaces.Contractor => db.OwnFieldValues.Where(x => x.ContractorId != null),
-        _ => throw Error(400, "validation_failed", "Nie ma takiego miejsca pól własnych.")
-    };
+    private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
 
     public static async Task<List<OwnRecordValue>> Read(CompanyDbContext db, string place, int[]? ids, CancellationToken ct)
     {
-        var query = Of(db, place).AsNoTracking();
-        if (ids is not null)
-            query = place switch
-            {
-                OwnFieldPlaces.Kpir => query.Where(x => ids.Contains(x.KpirEntryId!.Value)),
-                OwnFieldPlaces.Revenue => query.Where(x => ids.Contains(x.RevenueEntryId!.Value)),
-                OwnFieldPlaces.Asset => query.Where(x => ids.Contains(x.AssetId!.Value)),
-                _ => query.Where(x => ids.Contains(x.ContractorId!.Value))
-            };
-        return [.. (await query.ToListAsync(ct)).Select(x => new OwnRecordValue((x.KpirEntryId ?? x.RevenueEntryId ?? x.AssetId ?? x.ContractorId)!.Value, Value(x)))];
+        if (ids is { Length: 0 }) return [];
+        var column = OwnFieldRecords.Column(place);
+        return [.. (await OwnFieldRecords.Of(db, place, ids).AsNoTracking().Select(x => new { Record = EF.Property<int?>(x, column)!.Value, x.Name, x.Amount, x.Text, x.Date }).ToListAsync(ct))
+            .Select(x => new OwnRecordValue(x.Record, new(x.Name, x.Amount, x.Text, x.Date)))];
     }
+
+    // Wartości porcji wierszy tabeli według rekordu — tylko gdy tabela pokazuje choć jedną kolumnę pola własnego.
+    public static async Task<ILookup<int, OwnValue>> Rows(CompanyDbContext db, string place, IEnumerable<string> visible, IEnumerable<int> ids, CancellationToken ct) =>
+        (visible.Any(OwnColumns.Is) ? await Read(db, place, [.. ids.Distinct()], ct) : []).ToLookup(x => x.RecordId, x => x.Value);
 
     private static OwnValue Value(OwnFieldValue x) => new(x.Name, x.Amount, x.Text, x.Date);
 
@@ -106,31 +99,25 @@ public sealed class OwnFieldService(CompanyDbContext db, IReadOnlyList<OwnField>
     public async Task<OwnFieldsResponse> Save(string place, int recordId, OwnValuesRequest? request, VatEntryActor actor, CancellationToken ct)
     {
         if (request?.Changes is not { Length: > 0 and <= 200 } changes) throw Error(400, "validation_failed", "Brak zmian pól własnych.");
-        _ = Of(db, place);
+        var column = OwnFieldRecords.Column(place);
         foreach (var x in changes)
         {
             if (fields.FirstOrDefault(f => f.Place == place && f.Name == x.Name) is not { } field) throw Error(409, "own_field_missing", "Administrator ukrył albo zmienił to pole własne. Odśwież ekran.");
             if (x.Value is { } value && field.Problem(value) is { } problem) throw Error(400, "validation_failed", problem);
         }
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, place == OwnFieldPlaces.Contractor ? "OwnFields" : "Kpir", ct);
-        var period = place switch
+        await CompanyWriteLock.Acquire(db, LockOf(place), ct);
+        if (await Closed(place, recordId, ct) is { } closed) throw Error(409, ClosedPeriodGuard.Code, closed);
+        // Pozycja dokumentu dostaje nowy numer przy każdym zapisie dokumentu, więc historia jej pól jest przy dokumencie.
+        var line = place != OwnFieldPlaces.DocumentLine ? null
+            : await db.DocumentLines.AsNoTracking().Where(x => x.Id == recordId)
+                .Select(x => new { x.DocumentId, Ordinal = db.DocumentLines.Count(l => l.DocumentId == x.DocumentId && l.Id <= x.Id) }).SingleAsync(ct);
+        var rows = await OwnFieldRecords.Of(db, place, [recordId]).ToListAsync(ct);
+        string Snapshot()
         {
-            OwnFieldPlaces.Kpir => await db.KpirEntries.Where(x => x.Id == recordId).Select(x => (int?)x.Period).SingleOrDefaultAsync(ct),
-            OwnFieldPlaces.Revenue => await db.RevenueEntries.Where(x => x.Id == recordId).Select(x => (int?)x.Period).SingleOrDefaultAsync(ct),
-            OwnFieldPlaces.Asset => await db.Assets.AnyAsync(x => x.Id == recordId, ct) ? 0 : null,
-            _ => await db.Contractors.AnyAsync(x => x.Id == recordId, ct) ? 0 : null
-        };
-        if (period is null) throw Error(404, "own_field_record_missing", "Nie ma już tego wpisu. Odśwież ekran.");
-        if (period > 0 && await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, [period.Value], ct) is { } closed) throw Error(409, ClosedPeriodGuard.Code, closed);
-        var rows = await (place switch
-        {
-            OwnFieldPlaces.Kpir => db.OwnFieldValues.Where(x => x.KpirEntryId == recordId),
-            OwnFieldPlaces.Revenue => db.OwnFieldValues.Where(x => x.RevenueEntryId == recordId),
-            OwnFieldPlaces.Asset => db.OwnFieldValues.Where(x => x.AssetId == recordId),
-            _ => db.OwnFieldValues.Where(x => x.ContractorId == recordId)
-        }).ToListAsync(ct);
-        string Snapshot() => System.Text.Json.JsonSerializer.Serialize(rows.OrderBy(x => x.Name, StringComparer.Ordinal).Select(Value));
+            var values = rows.OrderBy(x => x.Name, StringComparer.Ordinal).Select(Value).ToArray();
+            return values.Length == 0 ? "[]" : line is null ? JsonSerializer.Serialize(values) : JsonSerializer.Serialize(new { Line = line.Ordinal, Values = values });
+        }
         var before = Snapshot();
         foreach (var x in changes)
         {
@@ -145,24 +132,52 @@ public sealed class OwnFieldService(CompanyDbContext db, IReadOnlyList<OwnField>
             if (row is null)
             {
                 row = new OwnFieldValue { Name = x.Name };
-                switch (place)
-                {
-                    case OwnFieldPlaces.Kpir: row.KpirEntryId = recordId; break;
-                    case OwnFieldPlaces.Revenue: row.RevenueEntryId = recordId; break;
-                    case OwnFieldPlaces.Asset: row.AssetId = recordId; break;
-                    default: row.ContractorId = recordId; break;
-                }
-                db.OwnFieldValues.Add(row);
+                db.OwnFieldValues.Add(row).Property(column).CurrentValue = recordId;
                 rows.Add(row);
             }
             (row.Amount, row.Text, row.Date) = (value.Amount, value.Text, value.Date);
         }
         if (Snapshot() is var after && after != before)
         {
-            db.DocumentChanges.Add(new DocumentChange("OwnFields:" + place, recordId, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before == "[]" ? null : before, after));
+            db.DocumentChanges.Add(new DocumentChange(AuditType(place), line?.DocumentId ?? recordId, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before == "[]" ? null : before, after));
             await db.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);
         return await List(place, [recordId], ct);
+    }
+
+    // Ta sama blokada co przy zapisie samego rekordu, żeby zapis dokumentu albo wpisu nie rozminął się z wartością jego pola.
+    private static string LockOf(string place) => place switch
+    {
+        OwnFieldPlaces.Document or OwnFieldPlaces.DocumentLine => "DocumentCreate",
+        OwnFieldPlaces.VatEntry => VatEntryService.LockResource,
+        OwnFieldPlaces.Product or OwnFieldPlaces.ProductGroup => "DocumentDictionaries",
+        _ when OwnFieldPlaces.IsContractor(place) => "OwnFields",
+        _ => KpirEntryService.LockResource
+    };
+
+    // Rekord musi istnieć, a wpis ewidencji należeć do otwartego miesiąca. Dokumentów i kartotek zamknięcie miesiąca nie blokuje.
+    private async Task<string?> Closed(string place, int id, CancellationToken ct)
+    {
+        async Task<int?> Exists<T>(IQueryable<T> rows) => await rows.AnyAsync(ct) ? 0 : null;
+        var period = place switch
+        {
+            OwnFieldPlaces.Kpir => await db.KpirEntries.Where(x => x.Id == id).Select(x => (int?)x.Period).SingleOrDefaultAsync(ct),
+            OwnFieldPlaces.Revenue => await db.RevenueEntries.Where(x => x.Id == id).Select(x => (int?)x.Period).SingleOrDefaultAsync(ct),
+            OwnFieldPlaces.VatEntry => await db.VatRegisterEntries.Where(x => x.Id == id).Select(x => (int?)x.Period).SingleOrDefaultAsync(ct),
+            OwnFieldPlaces.Inventory => await db.KpirInventories.Where(x => x.Id == id).Select(x => (DateOnly?)x.Date).SingleOrDefaultAsync(ct) is { } date ? date.Year * 100 + date.Month : null,
+            OwnFieldPlaces.Asset => await Exists(db.Assets.Where(x => x.Id == id)),
+            OwnFieldPlaces.Contractor => await Exists(db.Contractors.Where(x => x.Id == id)),
+            OwnFieldPlaces.Address => await Exists(db.ContractorAddresses.Where(x => x.Id == id)),
+            OwnFieldPlaces.Contact => await Exists(db.ContractorContacts.Where(x => x.Id == id)),
+            OwnFieldPlaces.BankAccount => await Exists(db.ContractorBankAccounts.Where(x => x.Id == id)),
+            OwnFieldPlaces.Product => await Exists(db.Products.Where(x => x.Id == id)),
+            OwnFieldPlaces.ProductGroup => await Exists(db.ProductGroups.Where(x => x.Id == id)),
+            OwnFieldPlaces.Document => await Exists(db.Documents.Where(x => x.Id == id)),
+            OwnFieldPlaces.DocumentLine => await Exists(db.DocumentLines.Where(x => x.Id == id)),
+            _ => null
+        };
+        if (period is null) throw Error(404, "own_field_record_missing", "Nie ma już tego wpisu. Odśwież ekran.");
+        return period == 0 ? null : await ClosedPeriodGuard.Problem(db, place == OwnFieldPlaces.VatEntry ? ClosedPeriodAreas.Vat : ClosedPeriodAreas.Pit, [period.Value], ct);
     }
 }

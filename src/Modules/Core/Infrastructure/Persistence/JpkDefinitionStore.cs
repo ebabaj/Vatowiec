@@ -33,6 +33,11 @@ public sealed class JpkDefinitionStore(SystemDbContext system, TimeProvider cloc
         return new(entries.Select(x => new JpkBookEntry(Ready(x), x.Id)), await ActiveFields(system, ct));
     }
 
+    // Pola własne potrzebne zapytaniu tabeli: z bazy systemowej tylko, gdy żądanie dotyczy ich kolumn (widocznych, sortowania, filtrów) albo szuka w tekście.
+    public static async Task<OwnField[]> FieldsFor(SystemDbContext system, bool text, IEnumerable<string>? visible, TableSort[]? sort, TableFilter[]? filters, string? column, CancellationToken ct) =>
+        text || (visible ?? []).Concat((sort ?? []).Select(x => x?.Column)).Concat((filters ?? []).Select(x => x?.Column)).Append(column).Any(OwnColumns.Is)
+            ? await ActiveFields(system, ct) : [];
+
     public static async Task<OwnField[]> ActiveFields(SystemDbContext system, CancellationToken ct) =>
         [.. (await system.OwnFields.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Id).ToListAsync(ct)).Select(Field)];
 
@@ -372,6 +377,10 @@ public sealed class JpkDefinitionStore(SystemDbContext system, TimeProvider cloc
         Audit(JpkDefinitionChange.OwnField, entry.Id, "Create", actor, null, Write(Field(entry)));
         return entry;
     }
+
+    // ADR-089 §12: wszystkie pola własne w kolejności miejsc (dokumenty, kartoteki, ewidencje, plik JPK), razem z ukrytymi.
+    public async Task<OwnFieldItem[]> Fields(CancellationToken ct) =>
+        [.. (await system.OwnFields.AsNoTracking().ToListAsync(ct)).OrderBy(x => Array.IndexOf(OwnFieldPlaces.All, x.Place)).ThenBy(x => x.Label, StringComparer.CurrentCulture).Select(Item)];
 
     public async Task<OwnFieldItem> CreateField(OwnFieldWriteRequest? request, VatEntryActor actor, CancellationToken ct)
     {

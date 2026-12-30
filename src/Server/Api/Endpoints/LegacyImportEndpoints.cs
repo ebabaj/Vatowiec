@@ -36,9 +36,9 @@ public static class LegacyImportEndpoints
 
         // Krok 2: odpowiedniki słowników i kontrahenci.
         root.MapGet("/{batchId:int}/mappings", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
-            Read(companyId, http, s, (x, ct) => x.Mappings.View(batchId, ct)));
+            Read(companyId, http, s, async (x, ct) => await (await x.Mappings(ct)).View(batchId, ct)));
         root.MapPut("/{batchId:int}/mappings", (Guid companyId, int batchId, LegacyMappingWrite[]? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
-            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Mappings.Save(batchId, value, actor, ct))));
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await (await x.Mappings(ct)).Save(batchId, value, actor, ct))));
         // all=true — wszyscy kontrahenci starego programu, bez zawężenia do roku początkowego (import samej kartoteki, §10.12).
         root.MapGet("/{batchId:int}/contractors", (Guid companyId, int batchId, bool? all, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Read(companyId, http, s, (x, ct) => x.Contractors.View(batchId, ct, all == true)));
@@ -113,7 +113,7 @@ public static class LegacyImportEndpoints
     {
         public AuthorizedCompanyDatabase Access => access;
         public LegacyImportService Imports { get; } = new(access.Context, new CompanyFileStorage(access.Context, s.System, access.Context.CurrentCompanyId!.Value, s.Clock), s.Clock);
-        public LegacyMappingService Mappings => new(access.Context, Imports, s.Clock);
+        public async Task<LegacyMappingService> Mappings(CancellationToken ct) => new(access.Context, Imports, await JpkDefinitionStore.ActiveFields(s.System, ct), s.Clock);
         public LegacyContractorService Contractors => new(access.Context, Imports, s.Numbers, s.Clock, (access.Permissions & CompanyPermission.ManageContractorPesel) != 0);
         public LegacyDocumentService Documents => new(access.Context, Imports, s.Clock);
         public LegacyProductService Products => new(access.Context, Imports, s.Clock);

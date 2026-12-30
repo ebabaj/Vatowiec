@@ -293,8 +293,13 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             document.Number = h.Number; document.SaleDate = h.SaleDate; document.TotalAmount = h.TotalAmount; document.KsefAssignedAt = h.KsefAssignedAt ?? document.KsefAssignedAt;
             document.ReceivedDate = h.ReceivedDate; document.Notes = h.Notes;
             await db.SaveChangesAsync(ct);
-            if (item.Action != "New") await DocumentStore.DeleteChildren(db, document.Id, ct);
-            await DocumentStore.AddChildren(db, document.Id, data, ct);
+            if (item.Action == "New") await DocumentStore.AddChildren(db, document.Id, data, ct);
+            else
+            {
+                var own = await DocumentStore.Replace(db, document.Id, data, (record, id, was, next) => new(record, id, actor, issuer, actorName, now, correlation, was, next), ct);
+                document.Attention = own.Attention(document.Id, document.Attention);
+                await db.SaveChangesAsync(ct);
+            }
             var after = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, document.Id, ct))!.Data, Json);
             if (before != after) db.DocumentChanges.Add(new DocumentChange("Document", document.Id, actor, issuer, actorName, now, correlation, before, after));
             if (item.Link is { } link)

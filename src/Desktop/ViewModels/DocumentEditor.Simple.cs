@@ -27,7 +27,7 @@ public sealed partial class DocumentEditor
     // Pozycja już zapisana zostaje zawsze, także pusta: usuwa ją tylko użytkownik.
     private static bool IsBlank(LineRow row)
     {
-        if (row.Id is not null) return false;
+        if (row.Id is not null || row.OwnValues.Length > 0) return false;
         try { return row.Data(0) with { LineNumber = null } == Blank; }
         catch (ArgumentException) { return false; }
     }
@@ -60,6 +60,7 @@ public sealed partial class DocumentEditor
             if (Relations.Count > 0) list.Add("powiązania");
             if (ExchangeRates.Any(x => !x.IsAutomatic)) list.Add("kursy");
             if (Notes.Length > 0) list.Add("uwagi");
+            if (Lines.Any(x => x.OwnValues.Length > 0)) list.Add("pola własne pozycji");
             list.AddRange(HiddenHeader());
             return list.Count == 0 ? "" : $"Dokument ma też: {string.Join(", ", list)}. Zobaczysz je po wybraniu „Wszystkie pola”.";
         }

@@ -2,6 +2,8 @@ namespace Vatowiec.Core.Domain;
 
 public sealed class TableView
 {
+    // Najdłuższy zapis układu: kolumn jest tyle, ile pól własnych doda administrator (ADR-089 §12).
+    public const int LayoutLength = 65536;
     public long Id { get; set; }
     public Guid InstallationId { get; set; }
     // Empty means installation default; all other values are immutable Identity UserIds.

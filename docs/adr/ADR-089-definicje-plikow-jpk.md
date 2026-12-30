@@ -181,3 +181,42 @@ JPK_PKPIR(4) i całkiem nowym plikiem powtarza przy każdym przebiegu `JpkDefini
 8. Kopia definicji jest zapisana przy każdej wytworzonej deklaracji (`tax.DeclarationDefinitions`).
 9. Nowy wpis ewidencji i nowy kontrahent dostają pola własne po pierwszym zapisie, bo wartości są przypisane do numeru rekordu. Nowa karta środka ma je od razu.
 10. Pole dodane przez administratora jest widoczne w tabeli także wtedy, gdy użytkownik ma już zapisany układ kolumn. Po ukryciu nie wraca.
+
+## 12. Pola własne we wszystkich kartotekach i dokumentach — wdrożone 2026-12-30
+
+Polecenie właściciela 2026-12-30: „Rozbuduj istniejący mechanizm pól własnych z ADR-089, aby administrator mógł definiować dowolną liczbę dodatkowych pól we wszystkich
+kartotekach i dokumentach VATowca […] Nie twórz równoległego mechanizmu pól własnych”. Instrukcja: [pola własne](../pola-wlasne.md).
+
+**To ten sam mechanizm**, rozszerzony o nowe miejsca: definicje w `tax.OwnFields` (System), wartości w `core.OwnFieldValues` (firma), zapis wyłącznie przez `OwnFieldService`,
+kolumny przez `OwnColumns`.
+
+| Miejsce (`OwnFieldPlaces`) | Tabela i formularz |
+| --- | --- |
+| `Document`, `DocumentLine` | lista dokumentów, pozycje pod listą, formularz |
+| `Contractor`, `Address`, `Contact`, `BankAccount` | tabela kontrahentów i karta (prawa kartoteki kontrahentów) |
+| `Product`, `ProductGroup` | kartoteka towarów i usług |
+| `Asset` | środki trwałe i wyposażenie |
+| `Kpir`, `Revenue`, `VatEntry`, `Inventory` | księga, ewidencja przychodów, rejestry VAT, spisy z natury |
+| `File` | plik JPK (jak dotąd) |
+
+1. **Osobna sekcja ustawień.** Ustawienia instalacji → „Pola własne”, trasa `/api/v1/installation/own-fields`. Ekran „Pliki JPK” ma już tylko definicje plików. Nazwę
+   używaną w formułach program pokazuje tylko przy miejscach, z których korzysta plik JPK (`OwnFieldPlaces.IsInJpk`); nowe miejsca do plików JPK nie wchodzą, więc
+   kontrakt `JpkDataCatalog` się nie zmienia.
+2. **Rodzaje pól** zostają cztery: tekst, kwota, data, wybór z listy. Liczba pól nie jest ograniczona.
+3. **Tabele liczone na serwerze** (kontrahenci, dokumenty, towary i grupy, rejestry VAT) sortują, filtrują i szukają w polach własnych w SQL, a wartości filtrów są
+   parametrami. Wartości pól czyta się tylko dla pokazywanej porcji. Pozostałe tabele liczą to w programie, jak wcześniej. Arkusz XLSX bierze kolumny z tabeli.
+4. **Zapis jest osobny** i nie zmienia treści ani wersji rekordu, wyliczeń VAT, księgi ani plików. Konflikt dotyczy tylko tego samego pola. Pole własne można więc uzupełnić
+   także w dokumencie z KSeF. „Cofnij” na liście dokumentów nie obejmuje pól własnych; poprzednia wartość jest w historii zmian.
+5. **Pozycje dokumentu.** Zapis dokumentu zakłada pozycje od nowa, więc wartości przenosi wyłącznie `OwnLineValues`. Formularz i tabela wskazują pozycję źródłową (`LineSources`);
+   ponowny import dopasowuje tylko jednoznacznie — po UUID pozycji, a bez niego po tym samym numerze i tej samej nazwie. Wartość bez pary nigdy nie trafia do innej pozycji:
+   przy imporcie jest wypisana w „Wymaga uwagi”, a zawsze zostaje w historii. Cofnięcie usunięcia pozycji nie przywraca jej pól własnych.
+6. Nowy dokument i nowy wpis kartoteki zapisują pola własne zaraz po rekordzie. Gdy to się nie uda, rekord jest zapisany, a wpisane wartości zostają w formularzu.
+   Kopia dokumentu nie przejmuje pól własnych.
+7. Wiersz ewidencji VAT z polem własnym import JPK_V7 traktuje jak wiersz poprawiony w VATowcu (ADR-069 §14.5), a „Wycofaj import” zostawia rekord z wartością wpisaną przez użytkownika.
+8. **Istniejące definicje i wartości zostają bez zmian.** Migracje `OwnFieldPlacesAdr089` (System) i `OwnFieldsEverywhereAdr089` (firma) tylko dodają kolumny, klucze obce z indeksami
+   i rozszerzają ograniczenia. Każda wartość należy do dokładnie jednego rekordu i usuwa się razem z nim. Przy wydaniu trzeba zwiększyć `VatowiecSchema`.
+9. Po zmianie definicji kolumny odświeża okno, w którym ją zrobiono. Pozostałe okna i stanowiska — przy ponownym otwarciu firmy albo ekranu.
+10. **Cel i miejsce ze starego VATowca** import przenosi do pól wskazanych przez użytkownika: ADR-080 §10.15.
+
+**Poza zakresem:** skrzynka faktur z KSeF, deklaracje, zaliczki i składki, bo ich wiersze są kopią cudzego pliku albo wynikiem obliczeń; słowniki konfiguracyjne (rodzaje dokumentów,
+stawki, kategorie, rejestry), waluty i użytkownicy, bo to ustawienia, a nie kartoteki; pozycje spisu z natury i wiersze podsumowania VAT, bo nie mają stałego numeru między zapisami.

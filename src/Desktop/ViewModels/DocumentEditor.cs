@@ -141,7 +141,7 @@ public sealed class DocumentChoices
     }
 }
 
-public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValues, IDefaultedValues
+public sealed partial class LineRow(DocumentChoices choices) : EditorRow, ITableRowValues, IDefaultedValues
 {
     private string lineNumber = "", name = "", unit = "", quantity = "", priceNet = "", priceGross = "", net = "", vat = "", gross = "";
     private string uid = "", index = "", gtin = "", pkwiu = "", cn = "", pkob = "", discount = "", oss = "", excise = "";
@@ -221,6 +221,7 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
         "IsBeforeCorrection" => IsBeforeCorrection,
         "LineUid" => Blank(LineUid),
         "ProductId" => Label(Product),
+        _ when OwnColumns.Is(column) => OwnColumns.Cell(OwnValues, column),
         _ => null
     };
     private static string? Blank(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
@@ -715,11 +716,11 @@ public sealed partial class DocumentEditor : EditorRow
     }
     public void ArrangeLines()
     {
-        lineTableRows = LocalTable.Apply(Lines, TableCatalog.DocumentLines, lineSort(), lineFilters(), (row, column) => row.Cell(column));
+        lineTableRows = LocalTable.Apply(Lines, LineTable, lineSort(), lineFilters(), (row, column) => row.Cell(column));
         Notify(nameof(LineTableRows)); Notify(nameof(LineRowsStatus));
     }
     public TableColumnValuesResponse LineColumnValues(string columnId, string? search, TableFilter[] others) =>
-        LocalTable.Values(Lines, TableCatalog.DocumentLines, columnId, others, search, (row, column) => row.Cell(column));
+        LocalTable.Values(Lines, LineTable, columnId, others, search, (row, column) => row.Cell(column));
 
     // Edytory komórek: słowniki (stawka, kategorie, GTU, procedura) — wyłącznie pozycja z listy.
     private Func<object, TableColumn, CellEditorSpec?>? lineCellEditor;
@@ -767,6 +768,7 @@ public sealed partial class DocumentEditor : EditorRow
     public void SetLineCell(LineRow row, string column, string? text, CellChoice? choice = null)
     {
         if (!Lines.Contains(row)) return;
+        if (ownLineColumns.FirstOrDefault(x => x.Id == column) is { } own) { row.SetOwn(OwnValueInput.Read(OwnColumns.Field(OwnFieldPlaces.DocumentLine, own), text, out _)); return; }
         decimal? Number() => text is null ? null : decimal.Parse(text, NumberStyles.Number, CultureInfo.InvariantCulture);
         if (LineChoiceList(column) is { } list)
         {
@@ -985,7 +987,7 @@ public sealed partial class DocumentEditor : EditorRow
 
     public bool IsDirty
     {
-        get { try { return Snapshot() != original; } catch (ArgumentException) { return true; } }
+        get => IsContentChanged || IsOwnChanged;
     }
 
     private string Snapshot() => JsonSerializer.Serialize(Data(), Json);

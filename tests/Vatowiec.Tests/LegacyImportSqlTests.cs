@@ -117,6 +117,130 @@ public sealed class LegacyImportSqlTests
         await Rollback(client, asReader, route, Company);
     });
 
+    // §10.15 i ADR-089 §12: cel i miejsce trafiają do pól własnych wskazanych przez użytkownika — także w dokumentach przeniesionych wcześniej. Dalej ta sama
+    // firma sprawdza pola własne dokumentu, jego pozycji i towaru: szukanie, filtr, sortowanie, zapis treści dokumentu, cofnięcie i wycofanie importu.
+    [ProvisioningSqlFact]
+    public Task PurposeAndPlace_GoToOwnFields_AndFollowTheirRecords() => InCompany(async x =>
+    {
+        var client = x.Client;
+        var company = x.Route[..x.Route.LastIndexOf('/')];
+        await Execute(x.DatabaseName, "UPDATE core.Contractors SET TaxId = '1234563218' WHERE Id = 0");
+        var data = LegacyFixture.Company().Set("RVK", 0, "OPIS", "Sprzedaż opodatkowana").Set("KD", 0, "CEL", "Remont biura").Set("KD", 1, "CEL", "Serwis").Set("KD", 1, "MIEJSCE", "Hala 2").Set("DK", 1, "CEL", "Targi")
+            .Add("KTLG", ("KOD_TU", "P1"), ("NAZWA", "Usługa A"), ("JM", "szt")).Add("KTLG", ("KOD_TU", "P2"), ("NAZWA", "Usługa B"), ("JM", "szt"))
+            .Add("RVP", ("NR_DOK", "S00001"), ("LP", "1"), ("KOD_TU", "P1"), ("IL", "1"), ("CENA", "400.00"), ("NETTO", "400.00"), ("KAT_RV", "N"), ("SV", "23"), ("MIEJSCE", "Biuro"))
+            .Add("RVP", ("NR_DOK", "S00001"), ("LP", "2"), ("KOD_TU", "P2"), ("IL", "1"), ("CENA", "600.00"), ("NETTO", "600.00"), ("KAT_RV", "N"), ("SV", "23"), ("MIEJSCE", "Magazyn"));
+        async Task<OwnFieldItem> Define(string place, string name, string label, string kind) =>
+            await Ok<OwnFieldItem>(client.PostAsJsonAsync("/api/v1/installation/own-fields", new OwnFieldWriteRequest(new(place, name, label, kind), true, null)));
+        await Define(OwnFieldPlaces.Document, "cel", "Cel", OwnFieldKinds.Text);
+        await Define(OwnFieldPlaces.Document, "budzet", "Budżet", OwnFieldKinds.Amount);
+        await Define(OwnFieldPlaces.DocumentLine, "miejsce", "Miejsce", OwnFieldKinds.Text);
+        await Define(OwnFieldPlaces.Contractor, "cel_wyjazdu", "Cel wyjazdu", OwnFieldKinds.Text);
+        await Define(OwnFieldPlaces.Product, "regal", "Regał", OwnFieldKinds.Text);
+        await Define(OwnFieldPlaces.VatEntry, "sprawa", "Sprawa", OwnFieldKinds.Text);
+
+        var request = new LegacyPackageRequest("FIKCYJNA", Convert.ToBase64String(data.Zip()));
+        await Fails(client.PostAsJsonAsync(x.Route, request), HttpStatusCode.Conflict, "file_store_pending");
+        Assert.True(await x.Worker());
+        var root = $"{x.Route}/{(await Ok<LegacyBatch>(client.PostAsJsonAsync(x.Route, request), HttpStatusCode.Created)).Id}";
+        var view = await Ok<LegacyMappingView>(client.GetAsync(root + "/mappings"));
+        Assert.All(view.Rows.Where(r => r.Kind != LegacyMappingKinds.OwnField), r => Assert.True(r.Proposal is not null, $"{r.Kind} {r.Key}: {r.Remark}"));
+        var own = view.Rows.Where(r => r.Kind == LegacyMappingKinds.OwnField).ToDictionary(r => r.Key);
+        Assert.Equal(["DK.CEL", "KD.CEL", "KD.MIEJSCE", "RVP.MIEJSCE"], own.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal((new LegacyTarget(OwnField: "cel"), new LegacyTarget(OwnField: "miejsce")), (own["KD.CEL"].Proposal, own["RVP.MIEJSCE"].Proposal)); // ta sama nazwa — propozycja
+        Assert.Null(own["KD.MIEJSCE"].Proposal); Assert.Null(own["DK.CEL"].Proposal);
+        LegacyMappingWrite Write(string key, string? field) => new(LegacyMappingKinds.OwnField, key, new(OwnField: field), own[key].RowVersion);
+        await Fails(client.PutAsJsonAsync(root + "/mappings", new[] { Write("KD.CEL", "budzet") }), HttpStatusCode.BadRequest, "validation_failed"); // pole kwoty
+        await Fails(client.PutAsJsonAsync(root + "/mappings", new[] { Write("KD.CEL", "miejsce") }), HttpStatusCode.BadRequest, "validation_failed"); // pole pozycji
+        await Ok<LegacyMappingView>(client.PutAsJsonAsync(root + "/mappings", view.Rows.Where(r => r.Kind != LegacyMappingKinds.OwnField).Select(r => new LegacyMappingWrite(r.Kind, r.Key, r.Proposal!, r.RowVersion))
+            .Concat([Write("RVP.MIEJSCE", "miejsce"), Write("KD.MIEJSCE", null)]).ToArray()));
+
+        var contractors = await Ok<LegacyContractorView>(client.GetAsync(root + "/contractors"));
+        Assert.Equal(2, (await Ok<LegacyContractorMoved>(client.PostAsJsonAsync(root + "/contractors", new LegacyContractorMove(contractors.PlanToken)))).Created);
+        // Brak decyzji o celu nie wstrzymuje dokumentów — jest uwaga.
+        var plan = await Ok<LegacyDocumentView>(client.GetAsync(root + "/documents"));
+        Assert.All(plan.Rows, r => Assert.Equal(LegacyDocumentStates.Ready, r.State));
+        Assert.Contains("nie ma jeszcze", plan.Rows.Single(r => r.Key == "S00001").Remark, StringComparison.Ordinal);
+        var moved = await Ok<LegacyDocumentMoved>(client.PostAsJsonAsync(root + "/documents", new LegacyDocumentMove(plan.PlanToken)));
+        Assert.Equal(2, moved.Created);
+        var (sale, purchase) = (moved.View.Rows.Single(r => r.Key == "S00001").DocumentId!.Value, moved.View.Rows.Single(r => r.Key == "Z00001").DocumentId!.Value);
+
+        async Task<DocumentResponse> Read(int id) => await Ok<DocumentResponse>(client.GetAsync($"{company}/documents/{id}"));
+        static string? Text(OwnRecordValue[]? values, int line) => values?.SingleOrDefault(v => v.RecordId == line)?.Value.Text;
+        var document = await Read(sale);
+        Assert.Equal(["Biuro", "Magazyn"], document.LineIds.Select(id => Text(document.LineOwnValues, id)));
+        Assert.True(document.OwnValues is null or { Length: 0 });
+
+        // Pole wskazane później uzupełnia przeniesione rekordy, ale nie zastępuje tego, co wpisał użytkownik.
+        await Ok<OwnFieldsResponse>(client.PutAsJsonAsync($"{company}/own-fields/{OwnFieldPlaces.Document}/{purchase}", new OwnValuesRequest([new("cel", null, new("cel", Text: "Mój wpis"))])));
+        own = (await Ok<LegacyMappingView>(client.GetAsync(root + "/mappings"))).Rows.Where(r => r.Kind == LegacyMappingKinds.OwnField).ToDictionary(r => r.Key);
+        Assert.Equal(2, (await Ok<LegacyMappingView>(client.PutAsJsonAsync(root + "/mappings", new[] { Write("KD.CEL", "cel"), Write("DK.CEL", "cel_wyjazdu") }))).Filled);
+        Assert.Equal(("Remont biura", "Mój wpis"), ((await Read(sale)).OwnValues!.Single().Text, (await Read(purchase)).OwnValues!.Single().Text));
+        await using (var db = x.Company())
+        {
+            var contractor = await db.Contractors.Where(c => c.Code == "ŁÓDŹ").Select(c => c.Id).SingleAsync();
+            Assert.Equal("Targi", (await db.OwnFieldValues.SingleAsync(v => v.ContractorId == contractor)).Text);
+            Assert.Equal(2, await db.DocumentChanges.CountAsync(c => c.RecordType == "OwnFields:Document" && c.CorrelationId.StartsWith("legacy-") && c.RecordId == sale || c.RecordType == "OwnFields:Contractor" && c.RecordId == contractor));
+        }
+
+        // Lista dokumentów: szukanie, filtr, sortowanie, wartości filtru i kolumna w odpowiedzi.
+        await Ok<OwnFieldsResponse>(client.PutAsJsonAsync($"{company}/own-fields/{OwnFieldPlaces.Document}/{sale}", new OwnValuesRequest([new("budzet", null, new("budzet", Amount: 1500.5m))])));
+        async Task<int[]> Find(DocumentSearchRequest value) => [.. (await Ok<DocumentListItem[]>(client.PostAsJsonAsync(company + "/documents/search", value))).Select(r => r.Id)];
+        Assert.Equal([sale], await Find(new("remont")));
+        Assert.Equal([sale], await Find(new("magazyn"))); // także pole pozycji
+        Assert.Equal([purchase], await Find(new(Filters: [new("Own:cel", ["Mój wpis"])])));
+        Assert.Equal([sale], await Find(new(Filters: [new("Own:budzet", From: "1000", To: "2000")])));
+        Assert.Equal([purchase], await Find(new(Filters: [new("Own:budzet", Empty: true)])));
+        Assert.Equal([purchase, sale], await Find(new(Sort: [new("Own:cel", false)])));
+        Assert.Equal([sale, purchase], await Find(new(Sort: [new("Own:cel", true)])));
+        var values = await Ok<TableColumnValuesResponse>(client.PostAsJsonAsync(company + "/documents/column-values", new DocumentColumnValuesRequest(new(), "Own:cel")));
+        Assert.Equal(["Mój wpis", "Remont biura"], values.Values.Select(v => v.Value));
+
+        // Zapis komórki pozycji zakłada pozycje od nowa — pola własne zostają przy swoich pozycjach; cofnięcie też.
+        document = await Read(sale);
+        var patched = await Ok<DocumentFieldsResponse>(client.PatchAsJsonAsync($"{company}/documents/{sale}/fields",
+            new DocumentFieldsRequest(Guid.NewGuid(), [new("Line.Name", "Usługa po zmianie", document.Data.Lines![0].Name, 1)], RowVersion: document.RowVersion)));
+        var after = await Read(sale);
+        Assert.Equal(("Usługa po zmianie", "Biuro", "Magazyn"), (after.Data.Lines![0].Name, Text(after.LineOwnValues, after.LineIds[0]), Text(after.LineOwnValues, after.LineIds[1])));
+        await Ok<DocumentFieldsResponse>(client.PatchAsJsonAsync($"{company}/documents/{sale}/fields", new DocumentFieldsRequest(Guid.NewGuid(), patched.Undo!.Changes, RestoreChangeId: patched.Undo.RestoreChangeId, RowVersion: after.RowVersion)));
+        after = await Read(sale);
+        Assert.Equal(("Usługa A", "Biuro", "Magazyn"), (after.Data.Lines![0].Name, Text(after.LineOwnValues, after.LineIds[0]), Text(after.LineOwnValues, after.LineIds[1])));
+
+        // Formularz: kolejność pozycji odwrócona i nowa pozycja z tą samą nazwą — decyduje wskazana pozycja źródłowa, nie nazwa ani numer.
+        var lines = after.Data.Lines!;
+        await Ok<DocumentResponse>(client.PutAsJsonAsync($"{company}/documents/{sale}", new DocumentWriteRequest(after.Data with { Lines = [lines[1] with { LineNumber = 1 }, lines[1] with { LineNumber = 2 }, lines[0] with { LineNumber = 3 }] }, after.RowVersion)
+        { LineSources = [after.LineIds[1], null, after.LineIds[0]] }));
+        after = await Read(sale);
+        Assert.Equal(["Magazyn", null, "Biuro"], after.LineIds.Select(id => Text(after.LineOwnValues, id)));
+        // Usunięta pozycja: wartość znika razem z nią, a w historii dokumentu zostaje.
+        await Ok<DocumentResponse>(client.PutAsJsonAsync($"{company}/documents/{sale}", new DocumentWriteRequest(after.Data with { Lines = after.Data.Lines![..1] }, after.RowVersion) { LineSources = [after.LineIds[0]] }));
+        after = await Read(sale);
+        Assert.Equal("Magazyn", Assert.Single(after.LineOwnValues!).Value.Text);
+        await using (var db = x.Company())
+            Assert.Contains(await db.DocumentChanges.Where(c => c.RecordType == "OwnFields:DocumentLine" && c.RecordId == sale && c.AfterJson == null).Select(c => c.BeforeJson).ToListAsync(), json => json!.Contains("Biuro", StringComparison.Ordinal));
+
+        // Towar: pole własne w tabeli kartoteki.
+        var products = await Ok<DocumentDictionaryRow[]>(client.PostAsJsonAsync(company + "/document-dictionaries/Products/search", new DocumentDictionarySearchRequest()));
+        if (products.Length == 0)
+            products = [await Ok<DocumentDictionaryRow>(client.PostAsJsonAsync(company + "/document-dictionaries/Products", new DocumentDictionaryWriteRequest(new() { ["Name"] = "Krzesło fikcyjne", ["ProductType"] = "Goods", ["IsActive"] = "true" }, OperationId: Guid.NewGuid())), HttpStatusCode.Created)];
+        await Ok<OwnFieldsResponse>(client.PutAsJsonAsync($"{company}/own-fields/{OwnFieldPlaces.Product}/{products[0].Id}", new OwnValuesRequest([new("regal", null, new("regal", Text: "A-12"))])));
+        foreach (var search in new DocumentDictionarySearchRequest[] { new("a-12"), new(Filters: [new("Own:regal", ["A-12"])]), new(Sort: [new("Own:regal", true)]) })
+            Assert.Equal("A-12", (await Ok<DocumentDictionaryRow[]>(client.PostAsJsonAsync(company + "/document-dictionaries/Products/search", search)))[0].OwnValues!.Single().Text);
+
+        // Wiersz ewidencji VAT: filtr, sortowanie i suma według pola własnego.
+        int entry;
+        await using (var db = x.Company()) entry = await db.VatRegisterEntries.Where(e => e.DocumentId == sale).Select(e => e.Id).SingleAsync();
+        await Ok<OwnFieldsResponse>(client.PutAsJsonAsync($"{company}/own-fields/{OwnFieldPlaces.VatEntry}/{entry}", new OwnValuesRequest([new("sprawa", null, new("sprawa", Text: "S/12"))])));
+        var entries = new VatEntrySearchRequest(VatRegisterKind.Sale, null, new(TablePeriods.VatPeriod, 202301, 202312));
+        foreach (var search in new[] { entries with { Filters = [new("Own:sprawa", ["S/12"])] }, entries with { Sort = [new("Own:sprawa", true)] } })
+            Assert.Equal((entry, "S/12"), (await Ok<VatEntryTableItem[]>(client.PostAsJsonAsync(company + "/vat-register/entries/search", search))).Select(e => (e.Id, e.OwnValues?.Single().Text)).Single());
+        Assert.Equal(0, (await Ok<VatEntryTotals>(client.PostAsJsonAsync(company + "/vat-register/entries/totals", entries with { Filters = [new("Own:sprawa", ["inna"])] }))).Rows);
+
+        // Wycofanie: dokument z polem własnym wpisanym przez użytkownika zostaje; wartości z samego importu nie przeszkadzają.
+        var rollback = await Ok<LegacyRollbackView>(client.GetAsync(x.Route + "/rollback"));
+        Assert.Equal(0, rollback.Documents);
+        Assert.Contains(rollback.Kept, k => k.Label.Contains("ABC/7", StringComparison.Ordinal));
+    });
+
     // §10.11: wycofanie usuwa to, co założył import i czego nikt w Vatowcu nie zmienił. Dokument zmieniony po przeniesieniu zostaje w całości, kontrahenci
     // zostają, zamknięte miesiące otwierają się tylko za zgodą, a dane da się przenieść jeszcze raz.
     private static async Task Rollback(HttpClient client, HttpClient reader, string root, Func<CompanyDbContext> company)

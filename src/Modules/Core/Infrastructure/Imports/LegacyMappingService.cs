@@ -9,12 +9,12 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-080 §4.3: odpowiedniki słowników starego programu. Program proponuje (LegacyDictionaries), zapisuje się tylko to, co zatwierdził użytkownik.
-public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportService imports, TimeProvider clock)
+public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportService imports, OwnField[] ownFields, TimeProvider clock)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
-    private static LegacyTarget Target(LegacyMapping x) => new(x.DocumentKindId, null, x.AccountingCategoryId, x.VatCategoryId, x.VatRateId, x.VatRegisterId, x.CountryCode, x.IsReceiptInvoice);
+    private static LegacyTarget Target(LegacyMapping x) => new(x.DocumentKindId, null, x.AccountingCategoryId, x.VatCategoryId, x.VatRateId, x.VatRegisterId, x.CountryCode, x.IsReceiptInvoice, x.OwnFieldName);
 
     public async Task<LegacyMappingView> View(int batchId, CancellationToken ct)
     {
@@ -39,7 +39,10 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
             [.. (await db.AccountingCategories.AsNoTracking().OrderBy(x => x.Code).ToListAsync(ct)).Select(x => new LegacyOption(x.Id, Text(x.Code, x.Name)))],
             [.. (await db.VatCategories.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)).Select(x => new LegacyOption(x.Id, Text(x.Code, x.Name)))],
             [.. (await db.VatRates.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)).Select(x => new LegacyOption(x.Id, x.Name ?? x.Code))],
-            [.. (await db.VatRegisters.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)).Select(x => new LegacyOption(x.Id, Text(x.Code, x.Name)))]);
+            [.. (await db.VatRegisters.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)).Select(x => new LegacyOption(x.Id, Text(x.Code, x.Name)))])
+        {
+            OwnFields = [.. LegacyOwnValues.Sources.SelectMany(s => ownFields.Where(f => f.Place == s.Place && f.Kind == OwnFieldKinds.Text).Select(f => new LegacyOwnOption(s.Key, f.Name, f.Label)))]
+        };
     }
 
     private async Task<LegacyTargets> Targets(CancellationToken ct) => new(
@@ -48,16 +51,19 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
         await db.VatCategories.AsNoTracking().OrderBy(x => x.Id).Select(x => new LegacyVatOption(x.Id, x.Code, x.IsActive)).ToArrayAsync(ct),
         await db.VatRates.AsNoTracking().OrderBy(x => x.Id).Select(x => new LegacyVatOption(x.Id, x.Code, x.IsActive)).ToArrayAsync(ct),
         await db.VatRegisters.AsNoTracking().OrderBy(x => x.Id)
-            .Select(x => new LegacyRegisterOption(x.Id, x.Kind, x.DeductionPercent, x.FixedAssets, !x.FixedAssets && !x.ApplyProportion && !x.MarginPurchases, x.IsActive)).ToArrayAsync(ct));
+            .Select(x => new LegacyRegisterOption(x.Id, x.Kind, x.DeductionPercent, x.FixedAssets, !x.FixedAssets && !x.ApplyProportion && !x.MarginPurchases, x.IsActive)).ToArrayAsync(ct))
+    { OwnFields = ownFields };
 
     // Wszystkie pozycje jednym zapisem. Powtórzone żądanie z tą samą treścią nic nie zmienia, więc osobny klucz operacji nie jest potrzebny.
     public async Task<LegacyMappingView> Save(int batchId, LegacyMappingWrite[]? values, VatEntryActor actor, CancellationToken ct)
     {
         if (values is not { Length: > 0 and <= 2000 } || values.Any(x => x?.Target is null) || values.Select(x => (x.Kind, x.Key)).Distinct().Count() != values.Length)
             throw Error(400, "validation_failed", "Wskaż pozycje słowników do zatwierdzenia, każdą raz.");
-        var items = LegacyDictionaries.Used(await imports.Package(batchId, ct)).ToDictionary(x => (x.Kind, x.Key));
+        var package = await imports.Package(batchId, ct);
+        var items = LegacyDictionaries.Used(package).ToDictionary(x => (x.Kind, x.Key));
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await imports.Lock(batchId, ct);
+        if (values.Any(x => x.Kind == LegacyMappingKinds.OwnField)) foreach (var name in new[] { "DocumentCreate", "OwnFields" }) await CompanyWriteLock.Acquire(db, name, ct);
         var targets = await Targets(ct);
         var rows = await db.LegacyMappings.ToDictionaryAsync(x => (x.Kind, x.SourceKey), ct);
         var changed = new List<(LegacyMapping Row, string? Before)>();
@@ -73,16 +79,22 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
             if (row is null) db.LegacyMappings.Add(row = new LegacyMapping { Kind = value.Kind, SourceKey = value.Key });
             (row.DocumentKindId, row.AccountingCategoryId, row.VatCategoryId, row.VatRateId, row.VatRegisterId, row.CountryCode) =
                 (target.DocumentKindId, target.AccountingCategoryId, target.VatCategoryId, target.VatRateId, target.VatRegisterId, target.CountryCode);
-            row.IsReceiptInvoice = target.IsReceiptInvoice;
+            (row.IsReceiptInvoice, row.OwnFieldName) = (target.IsReceiptInvoice, target.OwnField);
             changed.Add((row, before));
         }
         await db.SaveChangesAsync(ct);
         var audit = new TaxItemStore(db, clock);
         foreach (var (row, before) in changed) audit.Audit("LegacyMapping", row.Id, actor, before, JsonSerializer.Serialize(new { row.Kind, row.SourceKey, Target = Target(row) }, Json));
         foreach (var kind in created) audit.Audit("DocumentKind", kind.Id, actor, null, JsonSerializer.Serialize(new { kind.Symbol, kind.Name, kind.Direction, kind.IsActive }, Json));
+        // Dokumenty i kontrahenci przeniesieni, zanim wskazano pole własne, dostają swoje wartości od razu.
+        var filled = 0;
+        var chosen = changed.Where(x => x.Row is { Kind: LegacyMappingKinds.OwnField, OwnFieldName: not null }).ToDictionary(x => x.Row.SourceKey, x => x.Row.OwnFieldName, StringComparer.Ordinal);
+        if (chosen.Count > 0)
+            foreach (var table in new[] { LegacyDocumentService.SourceTable, LegacyContractorService.SourceTable })
+                filled += await LegacyOwnFields.Fill(db, package, chosen, table, await LegacyOwnFields.Created(db, table, ct), new HashSet<int>(), LegacyDocumentService.Marked(actor), clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return await View(batchId, ct);
+        return await View(batchId, ct) with { Filled = filled };
     }
 
     private async Task<LegacyTarget> Validated(LegacyDictionaryItem item, LegacyTarget x, LegacyTargets targets, List<DocumentKind> created, CancellationToken ct)
@@ -115,6 +127,11 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
                 if (x.VatRegisterId is not null && targets.Registers.FirstOrDefault(r => r.Id == x.VatRegisterId)?.Kind != (item.Side == "S" ? VatRegisterKind.Sale : VatRegisterKind.Purchase))
                     throw Invalid(item.Side == "S" ? "wybierz rejestr sprzedaży." : "wybierz rejestr zakupu.");
                 return new(VatCategoryId: x.VatCategoryId, VatRateId: x.VatRateId, VatRegisterId: x.VatRegisterId);
+            case LegacyMappingKinds.OwnField:
+                if (string.IsNullOrEmpty(x.OwnField)) return new();
+                var place = LegacyOwnValues.Source(item.Key)!.Place;
+                return targets.OwnFields.Any(f => f.Place == place && f.Name == x.OwnField && f.Kind == OwnFieldKinds.Text) ? new(OwnField: x.OwnField)
+                    : throw Invalid($"wybierz pole własne typu „tekst” z miejsca „{OwnFieldPlaces.Label(place)}”.");
             default:
                 var country = x.CountryCode?.Trim().ToUpperInvariant();
                 return LegacyDictionaries.IsCountry(country) ? new(CountryCode: country) : throw Invalid("podaj dwuliterowy kod kraju, np. PL.");

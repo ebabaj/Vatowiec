@@ -160,8 +160,8 @@ public sealed class LegacyDocumentTests
         var without = Added(Add("2023.06.01", "S", "N"));
         var data = Add("2023.06.01", "S", "N").Set("KD", 2, "ZAPLATA", "przelew");
         var with = Added(data);
-        var earlier = Convert.ToHexString(with.EarlierHash);
-        Assert.Equal(Convert.ToHexString(without.EarlierHash), earlier);
+        var earlier = Convert.ToHexString(with.EarlierHashes[1]);
+        Assert.Equal(Convert.ToHexString(without.EarlierHashes[1]), earlier);
         Assert.NotEqual(earlier, Convert.ToHexString(with.Hash));
         LegacyDocumentPlan One(string hash) => Plan(data, [Known(5)], [new("X00001", 5, hash, true, false, [202306])]).Single(x => x.Key == "X00001");
         Assert.Equal((LegacyDocumentStates.Moved, LegacyDocumentStates.Moved), (One(earlier).State, One(Convert.ToHexString(with.Hash)).State));

@@ -191,7 +191,7 @@ public sealed class AssetDesktopTests
 internal sealed class AssetFakeApi : IVatowiecApiClient
 {
     public readonly OwnFieldFake Own = new();
-    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => Own.Read(place, recordId);
+    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null, int? contractorId = null) => Own.Read(place, recordId);
     public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => Own.Save(place, recordId, value);
     public sealed record Card(int Id, AssetData Data, AssetEventItem[] Events, AssetWriteOffItem[] WriteOffs, int Version = 1);
 

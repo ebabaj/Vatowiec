@@ -23,7 +23,11 @@ public sealed record LegacyKindOption(int Id, string Symbol, string Direction, b
 public sealed record LegacyCategoryOption(int Id, string Code, string? KpirField, bool ResearchCost, decimal? LumpSumRate, bool IsActive);
 public sealed record LegacyVatOption(int Id, string Code, bool IsActive);
 public sealed record LegacyRegisterOption(int Id, string Kind, decimal? DeductionPercent, bool FixedAssets, bool IsPlain, bool IsActive);
-public sealed record LegacyTargets(LegacyKindOption[] Kinds, LegacyCategoryOption[] Categories, LegacyVatOption[] VatCategories, LegacyVatOption[] VatRates, LegacyRegisterOption[] Registers);
+public sealed record LegacyTargets(LegacyKindOption[] Kinds, LegacyCategoryOption[] Categories, LegacyVatOption[] VatCategories, LegacyVatOption[] VatRates, LegacyRegisterOption[] Registers)
+{
+    // Pola własne włączone przez administratora (ADR-089 §12).
+    public OwnField[] OwnFields { get; init; } = [];
+}
 
 // ADR-080 §4.3: pozycje słowników starego programu, których używają dane, i propozycje odpowiedników. Propozycję zatwierdza użytkownik; tam, gdzie opis
 // nie rozstrzyga (odwrotne obciążenie, WNT, import usług, reklama i reprezentacja), propozycji nie ma.
@@ -70,7 +74,7 @@ public static class LegacyDictionaries
         var vat = LegacyRows.Dated(package["RV"]).Where(InScope).ToArray();
         // Wpis księgi należy do roku swojego miesiąca, więc kategoria bywa potrzebna także dokumentowi z poprzedniego roku.
         return [.. Kinds(package, ledger, vat), .. Categories(package, all, (x, period) => InScope(x) || period / 100 >= startYear), .. Vat(package, vat),
-            .. Countries(package, LegacyScope.Contractors(package, documents))];
+            .. Countries(package, LegacyScope.Contractors(package, documents)), .. Own(package, documents)];
     }
 
     // Kilka pierwszych rekordów pozycji słownika, żeby użytkownik od razu wiedział, czego szukać w starym programie.
@@ -79,10 +83,10 @@ public static class LegacyDictionaries
     {
         static Dictionary<string, DbfRecord> First(IEnumerable<DbfRecord> rows, string key) => rows.GroupBy(x => x[key], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         Dictionary<string, DbfRecord> ledger = First(LegacyRows.Dated(package["KD"]), "NR_DOK"), vat = First(LegacyRows.Dated(package["RV"]), "NR_DOK"), contractors = First(package["DK"].Active, "DST_KLI");
-        LegacyRecordRef Describe(string kind, string key) => kind == LegacyMappingKinds.Country
+        LegacyRecordRef Describe(LegacyDictionaryItem item, string key) => LegacyMappingKinds.IsOfContractor(item.Kind, item.Key)
             ? new(key, null, contractors.TryGetValue(key, out var c) ? LegacyContractors.Name(c) : "")
             : (ledger.GetValueOrDefault(key) ?? vat.GetValueOrDefault(key)) is { } x ? new(key, x.Date("DATA"), x["NDK"]) : new(key, null, "");
-        return item => [.. item.Records.Select(key => Describe(item.Kind, key)).OrderBy(x => x.Date).ThenBy(x => x.Key, StringComparer.Ordinal).Take(ExampleCount)];
+        return item => [.. item.Records.Select(key => Describe(item, key)).OrderBy(x => x.Date).ThenBy(x => x.Key, StringComparer.Ordinal).Take(ExampleCount)];
     }
 
     private static string[] Keys(IEnumerable<string> keys) => [.. keys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
@@ -157,6 +161,20 @@ public static class LegacyDictionaries
                 { Code = x["KK"], Side = Fold(x["KRAJ"]), Records = Keys(g.Select(r => r.Row["DST_KLI"])) };
             });
 
+    // Cel i miejsce transakcji: jedna pozycja na pole starego programu, które ma wartości. Dokument z kilkoma miejscami pozycji liczy się tyle razy, ile ma pozycji.
+    private static IEnumerable<LegacyDictionaryItem> Own(LegacyPackage package, IReadOnlySet<string>? documents)
+    {
+        var contractors = LegacyScope.Contractors(package, documents);
+        foreach (var source in LegacyOwnValues.Sources)
+        {
+            var scope = source.Place == OwnFieldPlaces.Contractor ? contractors : documents;
+            var values = LegacyOwnValues.Read(package, source).Where(x => scope?.Contains(x.Record) != false).ToArray();
+            if (values.Length == 0) continue;
+            var text = string.Join(", ", values.Select(x => x.Text).Distinct(StringComparer.Ordinal).Take(3).Select(x => $"„{x}”"));
+            yield return new(LegacyMappingKinds.OwnField, source.Key, source.Label, $"{source.Description}, np. {text}", values.Length, null, null) { Records = Keys(values.Select(x => x.Record)) };
+        }
+    }
+
     // --- Propozycje ---
 
     // Propozycje całej listy dają się zatwierdzić razem: symbol rodzaju jest jeden, więc skrót używany po dwóch stronach rozstrzyga użytkownik.
@@ -175,6 +193,7 @@ public static class LegacyDictionaries
         LegacyMappingKinds.DocumentKind => Kind(x, targets.Kinds),
         LegacyMappingKinds.Category => Category(x, targets.Categories),
         LegacyMappingKinds.Vat => Vat(x, targets),
+        LegacyMappingKinds.OwnField => Own(x, targets.OwnFields),
         _ => Country(x)
     };
 
@@ -256,6 +275,16 @@ public static class LegacyDictionaries
             : r.Kind == "Purchase" && (excluded ? r.DeductionPercent == 0 && !r.FixedAssets : r.FixedAssets == assets && r.DeductionPercent is null or 100 && (assets || r.IsPlain)))).ToArray();
         return registers.Length == 1 ? (new(VatCategoryId: found.Id, VatRateId: rate.Id, VatRegisterId: registers[0].Id), null)
             : (null, assets && registers.Length == 0 ? "Załóż rejestr VAT dla środków trwałych (Słowniki dokumentów → Rejestry VAT) i wybierz go tutaj." : "Wybierz rejestr VAT.");
+    }
+
+    // Pole własne o tej samej nazwie, tekstowe i jedno — inaczej wybiera użytkownik.
+    private static (LegacyTarget?, string?) Own(LegacyDictionaryItem x, OwnField[] fields)
+    {
+        var source = LegacyOwnValues.Source(x.Key)!;
+        var mine = fields.Where(f => f.Place == source.Place && f.Kind == OwnFieldKinds.Text).ToArray();
+        if (mine.Length == 0) return (null, $"Nie ma pola własnego typu „tekst” w miejscu „{OwnFieldPlaces.Label(source.Place)}”. Dodaje je administrator: Ustawienia instalacji → Pola własne. Możesz też wybrać „nie przenoś”.");
+        var same = mine.Where(f => Fold(f.Label) == source.Field || f.Name.Equals(source.Field, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return same.Length == 1 ? (new(OwnField: same[0].Name), null) : (null, "Wybierz pole własne albo „nie przenoś”.");
     }
 
     private static (LegacyTarget?, string?) Country(LegacyDictionaryItem x) => (x.Code, x.Side) switch

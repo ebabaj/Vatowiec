@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.SimpleDocumentView" x:DataType="vm:DocumentEditor">
   <!-- ADR-092 §11.18: prosty formularz — kwoty, opis i ewidencje na jednej stronie, bez zakładek. Nagłówek i kontrahent są wspólne z pełnym
        formularzem (DocumentsView). -->
@@ -36,6 +37,7 @@
       <StackPanel Classes="field" IsVisible="{Binding IsNew}"><TextBlock Text="Rejestr VAT"/>
         <ComboBox ItemsSource="{Binding EntryRegisters}" SelectedItem="{Binding EntryRegister, Mode=TwoWay}" AutomationProperties.AutomationId="SimpleDocumentRegister"/></StackPanel>
     </WrapPanel>
+    <desktop:OwnFieldsPanel Inputs="{Binding OwnInputs}" AutomationProperties.AutomationId="SimpleDocumentOwnFields"/>
     <TextBlock Classes="cardHint" TextWrapping="Wrap" IsVisible="{Binding IsNew}"
                Text="Program liczy pozostałe kwoty po wpisaniu wartości netto albo brutto. Dokument z wybranym rejestrem VAT trafi po zapisaniu od razu do ewidencji VAT, a z kategorią księgową w każdym wierszu — także do księgi."/>
     <TextBlock Classes="cardHint" TextWrapping="Wrap" IsVisible="{Binding !IsNew}"

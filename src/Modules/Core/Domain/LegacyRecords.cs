@@ -15,6 +15,8 @@ public sealed class LegacyMapping : ITrackedEntity
     public int? VatRateId { get; set; }
     public int? VatRegisterId { get; set; }
     public string? CountryCode { get; set; }
+    // Nazwa pola własnego (ADR-089); puste — „nie przenoś”.
+    public string? OwnFieldName { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];

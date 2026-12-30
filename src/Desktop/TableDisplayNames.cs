@@ -45,7 +45,7 @@ public static class TableDisplayNames
         "LumpSumHistory" => "Ryczałt — zapisane wersje",
         "LumpSumOwn" => "Ryczałt — własne dane",
         "JpkDefinitions" => "Pliki JPK",
-        "JpkOwnFields" => "Pliki JPK — pola własne",
+        "JpkOwnFields" => "Pola własne",
         "JpkDefinitionGeneral" => "Pliki JPK — dane ogólne",
         "JpkDefinitionFields" => "Pliki JPK — pola",
         "JpkDefinitionChecks" => "Pliki JPK — sprawdzenia",

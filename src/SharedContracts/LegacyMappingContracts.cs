@@ -7,15 +7,20 @@ public static class LegacyMappingKinds
     public const string Category = "AccountingCategory";
     public const string Vat = "Vat";
     public const string Country = "Country";
-    public static readonly string[] All = [DocumentKind, Category, Vat, Country];
-    public static string Label(string? x) => x switch { DocumentKind => "Rodzaj dokumentu", Category => "Kategoria księgi", Vat => "Kwoty VAT", Country => "Kraj kontrahenta", _ => x ?? "" };
+    // Pole starego programu (np. cel, miejsce) przenoszone do pola własnego — ADR-089 §12.
+    public const string OwnField = "OwnField";
+    public static readonly string[] All = [DocumentKind, Category, Vat, Country, OwnField];
+    // Rekordy tej pozycji to kontrahenci; w pozostałych — dokumenty.
+    public static bool IsOfContractor(string kind, string key) => kind == Country || (kind == OwnField && key.StartsWith("DK.", StringComparison.Ordinal));
+    public static string Label(string? x) => x switch { DocumentKind => "Rodzaj dokumentu", Category => "Kategoria księgi", Vat => "Kwoty VAT", Country => "Kraj kontrahenta", OwnField => "Pole własne", _ => x ?? "" };
 }
 
 // Odpowiednik. Pola zależą od rodzaju: rodzaj dokumentu (DocumentKindId albo NewSymbol — nowy rodzaj), kategoria (AccountingCategoryId; brak — kwoty nie
 // wchodzą do księgi ani ewidencji przychodów), VAT (kategoria, stawka, rejestr; brak rejestru — poza ewidencją VAT), kraj.
+// OwnField — nazwa pola własnego, do którego trafia pole starego programu; brak — „nie przenoś”.
 // IsReceiptInvoice — tylko przy rodzaju dokumentu sprzedaży: to faktury do paragonów, dokumenty dostają oznaczenie FP (ADR-080 §10.13).
 public sealed record LegacyTarget(int? DocumentKindId = null, string? NewSymbol = null, int? AccountingCategoryId = null,
-    int? VatCategoryId = null, int? VatRateId = null, int? VatRegisterId = null, string? CountryCode = null, bool IsReceiptInvoice = false);
+    int? VatCategoryId = null, int? VatRateId = null, int? VatRegisterId = null, string? CountryCode = null, bool IsReceiptInvoice = false, string? OwnField = null);
 
 // Uses — ile rekordów starego programu używa tej pozycji. Target — zatwierdzony odpowiednik, Proposal — propozycja programu.
 public sealed record LegacyMappingRow(string Kind, string Key, string Source, string Description, int Uses, int? FirstYear, int? LastYear,
@@ -24,6 +29,7 @@ public sealed record LegacyMappingRow(string Kind, string Key, string Source, st
     public bool IsApproved => Target is not null;
     // Fakturę do paragonu wystawia się tylko przy sprzedaży.
     public bool CanBeReceiptInvoice => Kind == LegacyMappingKinds.DocumentKind && Key.EndsWith("|S", StringComparison.Ordinal);
+    public bool IsOfContractor => LegacyMappingKinds.IsOfContractor(Kind, Key);
     // Rekordy starego programu z tą pozycją (numery wewnętrzne dokumentów, dla kraju — numery kontrahentów) i kilka pierwszych z opisem.
     public string[] Records { get; init; } = [];
     public LegacyRecordRef[] Examples { get; init; } = [];
@@ -35,7 +41,15 @@ public sealed record LegacyRecordRef(string Key, DateOnly? Date, string Text);
 public sealed record LegacyOption(int Id, string Text);
 
 public sealed record LegacyMappingView(LegacyMappingRow[] Rows, LegacyOption[] DocumentKinds, LegacyOption[] Categories, LegacyOption[] VatCategories,
-    LegacyOption[] VatRates, LegacyOption[] VatRegisters);
+    LegacyOption[] VatRates, LegacyOption[] VatRegisters)
+{
+    public LegacyOwnOption[] OwnFields { get; init; } = [];
+    // Ile wartości pól własnych dopisał ten zapis w dokumentach i kontrahentach przeniesionych wcześniej.
+    public int Filled { get; init; }
+}
+
+// Pole własne do wyboru przy polu starego programu (Key — klucz pozycji słownika).
+public sealed record LegacyOwnOption(string Key, string Name, string Text);
 
 public sealed record LegacyMappingWrite(string Kind, string Key, LegacyTarget Target, string? RowVersion);
 

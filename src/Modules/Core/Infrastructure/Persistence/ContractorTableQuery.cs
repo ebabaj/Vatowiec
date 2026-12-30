@@ -38,12 +38,10 @@ public static class ContractorTableQuery
         Expression<Func<string>> searchValue = () => search;
         var parameter = Expression.Parameter(typeof(ContractorTableRow), "row");
         Expression body = Expression.Constant(false);
-        foreach (var id in columns)
+        foreach (var id in columns.Where(x => !OwnColumns.Is(x)))
         {
             Expression<Func<ContractorTableRow, string?>> field = id switch
             {
-                // ADR-089: wyszukiwanie obejmuje tekstowe pola własne (kwoty i daty nie mają tekstu).
-                _ when db is not null && OwnColumns.Is(id) => (Expression<Func<ContractorTableRow, string?>>)OwnKey(db, OwnColumns.Name(id), "Text"),
                 "Code" => r => r.Contractor.Code,
                 "Name" => r => r.Contractor.Name,
                 "TaxId" => r => r.Contractor.TaxId,
@@ -85,6 +83,13 @@ public static class ContractorTableQuery
             var contains = Expression.Call(expression, nameof(string.Contains), Type.EmptyTypes, searchValue.Body);
             body = Expression.OrElse(body, Expression.AndAlso(Expression.NotEqual(expression, Expression.Constant(null, typeof(string))), contains));
         }
+        // ADR-089: wyszukiwanie obejmuje tekstowe pola własne (kwoty i daty nie mają tekstu).
+        if (db is not null && columns.Where(OwnColumns.Is).Select(OwnColumns.Name).ToArray() is { Length: > 0 } own)
+        {
+            var matching = OwnFieldRecords.Matching(db, OwnFieldPlaces.Contractor, own, search);
+            Expression<Func<ContractorTableRow, bool>> contains = r => matching.Contains(r.Contractor.Id);
+            body = Expression.OrElse(body, new ReplaceParameter(contains.Parameters[0], parameter).Visit(contains.Body)!);
+        }
         return rows.Where(Expression.Lambda<Func<ContractorTableRow, bool>>(body, parameter));
     }
     // ADR-057 krok 2: klucze sortowania kolumn katalogu (typy zgodne z danymi, nie z tekstem wyświetlanym).
@@ -121,13 +126,7 @@ public static class ContractorTableQuery
     };
     // ADR-089: klucze kolumn razem z polami własnymi — ich typ zna kolumna, a wartość jest w osobnej tabeli.
     public static Func<string, LambdaExpression> Keys(CompanyDbContext db, TableColumn[] columns) =>
-        id => OwnColumns.Is(id) ? OwnKey(db, OwnColumns.Name(id), columns.First(x => x.Id == id).DataType) : SortKey(id);
-    private static LambdaExpression OwnKey(CompanyDbContext db, string name, string type) => type switch
-    {
-        "Decimal" => Key(r => db.OwnFieldValues.Where(v => v.ContractorId == r.Contractor.Id && v.Name == name).Select(v => v.Amount).FirstOrDefault()),
-        "Date" => Key(r => db.OwnFieldValues.Where(v => v.ContractorId == r.Contractor.Id && v.Name == name).Select(v => v.Date).FirstOrDefault()),
-        _ => Key(r => db.OwnFieldValues.Where(v => v.ContractorId == r.Contractor.Id && v.Name == name).Select(v => v.Text).FirstOrDefault())
-    };
+        OwnFieldRecords.Keys<ContractorTableRow>(db, OwnFieldPlaces.Contractor, r => r.Contractor.Id, columns, SortKey);
     public static readonly LambdaExpression UniqueKey = Key(r => r.Contractor.Id);
     private static LambdaExpression Key<TKey>(Expression<Func<ContractorTableRow, TKey>> key) => key;
 

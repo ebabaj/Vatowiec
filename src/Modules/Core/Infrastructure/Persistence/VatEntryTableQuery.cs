@@ -30,7 +30,7 @@ public sealed class VatEntryTableRow
 // ewidencji, sortowanie i autofiltr na serwerze (kwoty pól K — podzapytania po kodzie pola), sumy całego wyniku
 // filtrowania i Lp. JPK robocza (VatJpkOrder). Numer dokumentu i kontrahent — z bieżącego dokumentu (§8), daty —
 // zapisane w wierszu.
-public sealed class VatEntryTableQuery(CompanyDbContext db)
+public sealed class VatEntryTableQuery(CompanyDbContext db, OwnField[]? own = null)
 {
     private const string JpkDate = "JpkDate";
     private readonly DateOnly always = ContractorName.Always;
@@ -74,15 +74,18 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
             DocumentTotal = d.TotalAmount
         };
 
-    public static bool Valid(VatEntrySearchRequest? value)
+    public static bool Valid(VatEntrySearchRequest? value, OwnField[]? own = null)
     {
         if (value is null || value.Register is not (VatRegisterKind.Sale or VatRegisterKind.Purchase) || !TablePeriods.ValidVat(value.Period) ||
             value.Offset is < 0 or > 1_000_000 || value.Limit is < 1 or > 201) return false;
-        var columns = Table(value.Register).Columns;
+        var columns = Table(value.Register, own).Columns;
         return TableSorts.Valid(value.Sort, columns.Select(c => c.Id)) && TableFilters.Valid(value.Filters, columns);
     }
 
-    public static TableDefinition Table(string register) => register == VatRegisterKind.Purchase ? TableCatalog.VatPurchaseEntries : TableCatalog.VatSaleEntries;
+    public static TableDefinition Table(string register, OwnField[]? own = null) => OwnColumns.With(register == VatRegisterKind.Purchase ? TableCatalog.VatPurchaseEntries : TableCatalog.VatSaleEntries, own);
+
+    // Klucze kolumn razem z polami własnymi wpisu (ADR-089 §12).
+    public Func<string, LambdaExpression> Keys(string side) => OwnFieldRecords.Keys<VatEntryTableRow>(db, OwnFieldPlaces.VatEntry, x => x.Entry.Id, Table(side, own).Columns, id => SortKey(id, side));
 
     // Kryteria (bez sortowania). skipFilter — kolumna, dla której liczymy listę wartości.
     public IQueryable<VatEntryTableRow> Search(VatEntrySearchRequest value, string? skipFilter)
@@ -91,7 +94,7 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
         var query = Rows().Where(x => x.Entry.Register == side && x.Entry.Period >= from && x.Entry.Period <= to);
         if (value.VatRegisterId is { } register) query = query.Where(x => x.Entry.VatRegisterId == register);
         if (value.OnlyJpk) query = query.Where(x => x.Entry.ExportToJpk);
-        return TableFiltering.Apply(query, value.Filters?.Where(f => f.Column != skipFilter).ToArray(), id => SortKey(id, side));
+        return TableFiltering.Apply(query, value.Filters?.Where(f => f.Column != skipFilter).ToArray(), Keys(side));
     }
 
     public LambdaExpression SortKey(string id, string side)
@@ -228,7 +231,7 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
             // Lp. JPK na dalszym poziomie sortowania — kolejność miesiąca i daty klucza.
             var expanded = sort.SelectMany(s => s.Column == VatEntryTable.JpkLp
                 ? new[] { new TableSort("Period", s.Descending), new TableSort(JpkDate, s.Descending) } : new[] { s }).ToArray();
-            page = await TableSorting.Apply(filtered, expanded, id => SortKey(id, side), UniqueKey).Skip(value.Offset).Take(value.Limit).Select(x => x.Entry.Id).ToListAsync(ct);
+            page = await TableSorting.Apply(filtered, expanded, Keys(side), UniqueKey).Skip(value.Offset).Take(value.Limit).Select(x => x.Entry.Id).ToListAsync(ct);
         }
         // ADR-109: dane tylko dla pokazywanej porcji. Wiersz wycofany między odczytami — porcja od nowa (krótsza oznaczałaby koniec listy).
         var loaded = await Rows().Where(x => page.Contains(x.Entry.Id)).ToDictionaryAsync(x => x.Entry.Id, ct);
@@ -238,6 +241,7 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
         var amounts = (await db.VatRegisterAmounts.AsNoTracking().Where(a => pageIds.Contains(a.EntryId)).ToListAsync(ct)).ToLookup(a => a.EntryId);
         var markers = (await db.VatRegisterMarkers.AsNoTracking().Where(m => pageIds.Contains(m.EntryId)).ToListAsync(ct)).ToLookup(m => m.EntryId);
         var bases = (await db.VatRegisterEntryBases.AsNoTracking().Where(b => pageIds.Contains(b.EntryId)).ToListAsync(ct)).ToLookup(b => b.EntryId);
+        var values = (await OwnFieldService.Read(db, OwnFieldPlaces.VatEntry, [.. pageIds], ct)).ToLookup(x => x.RecordId, x => x.Value);
         return [.. rows.Select(x =>
         {
             var e = x.Entry;
@@ -249,6 +253,7 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
                 Convert.ToBase64String(e.RowVersion), own,
                 [.. markers[e.Id].Select(m => m.Code).Order(StringComparer.Ordinal)], TaxOf(side, own))
             {
+                OwnValues = [.. values[e.Id]],
                 KsefNumber = x.KsefNumber,
                 KsefAssignedAt = x.KsefAssignedAt,
                 KsefMarker = e.KsefMarker,

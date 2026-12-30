@@ -8,6 +8,9 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **Pola własne wszędzie.** Administrator dodaje dowolne pola do dokumentów i ich pozycji, kontrahentów (także adresów, kontaktów i rachunków), towarów i usług, środków trwałych,
+  księgi, ewidencji przychodów, rejestrów VAT i spisów z natury: Ustawienia instalacji → „Pola własne”. Wpisujesz je w tabeli albo formularzu, sortujesz, filtrujesz, szukasz i zapisujesz
+  do arkusza. Dotychczasowe pola i wartości zostają. Import ze starego VATowca przenosi do nich „Cel” i „Miejsce”. [Instrukcja](docs/pola-wlasne.md).
 - **Forma płatności nie ginie przy imporcie.** Faktura z KSeF albo FakturaXL, która podaje tylko formę płatności, bez terminu i zapłaty, zachowuje ją
   w dokumencie i na liście. Z KSeF program czyta też inną formę z opisem wystawcy, a ze starego VATowca — formę zapłaty. Nazwę spoza słownika
   wpisuje w uwagi dokumentu. Gdy źródło nie podaje formy, pole zostaje puste. Dokumenty zaimportowane wcześniej się nie zmieniają.

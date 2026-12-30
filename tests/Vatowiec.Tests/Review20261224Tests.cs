@@ -207,7 +207,7 @@ public sealed class Review20261224Tests
             var totals = KpirTotals.Of([entry.Entry]);
             return new(from, [entry], totals, totals, null, null, to);
         }
-        public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => new OwnFieldFake().Read(place, recordId);
+        public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null, int? contractorId = null) => new OwnFieldFake().Read(place, recordId);
         public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
         public Task<CompanyResponse[]> Companies() => throw new NotSupportedException();
         public Task<CompanyProfileResponse> Profile(Guid companyId) => throw new NotSupportedException();

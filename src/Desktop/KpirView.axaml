@@ -92,7 +92,9 @@
                  AutomationProperties.AutomationId="KpirInventoryRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:KpirInventoryRow">
-              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryColumns}"/>
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryColumns}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).Kpir.InventoryColumns, FallbackValue={x:Null}}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Kpir.CellStates, FallbackValue={x:Null}}"/>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

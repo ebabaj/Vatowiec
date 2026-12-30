@@ -32,14 +32,17 @@ public static class DocumentDictionaryTableQuery
 
     // Wiersze z kryteriami (tekst, filtry poza skipFilter) i mapa kluczy kolumn. null — złe kryteria.
     public static (IQueryable<T> Rows, Func<string, LambdaExpression> Key)? Search<T>(CompanyDbContext db, DocumentDictionaryDefinition definition,
-        DocumentDictionarySearchRequest value, string? skipFilter) where T : class
+        DocumentDictionarySearchRequest value, string? skipFilter, OwnField[]? own = null) where T : class
     {
-        var table = TableCatalog.Find(TableCatalog.DictionaryId(definition.Name))!;
+        var table = OwnColumns.With(TableCatalog.Find(TableCatalog.DictionaryId(definition.Name))!, own);
+        var place = OwnColumns.PlaceOf(table.Id);
         if (value.Offset is < 0 or > 1_000_000 || value.Limit is < 1 or > 201 || value.Text?.Length > 256 ||
             !TableSorts.Valid(value.Sort, table.Columns.Select(c => c.Id)) || !TableFilters.Valid(value.Filters, table.Columns))
             return null;
         var keys = definition.Columns.ToDictionary(c => c.Name, c => Key<T>(db, c), StringComparer.Ordinal);
-        LambdaExpression Map(string column) => keys.TryGetValue(column, out var key) ? key : throw new ArgumentException("Nieznana kolumna słownika.");
+        LambdaExpression Known(string column) => keys.TryGetValue(column, out var key) ? key : throw new ArgumentException("Nieznana kolumna słownika.");
+        Expression<Func<T, int>> id = x => EF.Property<int>(x, "Id");
+        Func<string, LambdaExpression> Map = place is null ? Known : OwnFieldRecords.Keys(db, place, id, table.Columns, Known);
         IQueryable<T> query = db.Set<T>().AsNoTracking();
         if (value.OnlyActive && typeof(T).GetProperty("IsActive") is not null) query = query.Where(x => EF.Property<bool>(x, "IsActive"));
         if (!string.IsNullOrWhiteSpace(value.Text))
@@ -47,7 +50,13 @@ public static class DocumentDictionaryTableQuery
             var text = value.Text.Trim();
             var hasName = typeof(T).GetProperty("Name") is not null;
             var code = typeof(T).GetProperty("Code") is not null ? "Code" : typeof(T).GetProperty("Symbol") is not null ? "Symbol" : null;
-            if (hasName && code is not null) query = query.Where(x => EF.Property<string>(x, "Name").Contains(text) || EF.Property<string>(x, code).Contains(text));
+            // ADR-089 §12: w kartotece towarów i grup także tekstowe pola własne.
+            if (place is not null && hasName && code is not null)
+            {
+                var matching = OwnFieldRecords.Matching(db, place, OwnFieldRecords.TextNames(own, place), text);
+                query = query.Where(x => EF.Property<string>(x, "Name").Contains(text) || EF.Property<string>(x, code).Contains(text) || matching.Contains(EF.Property<int>(x, "Id")));
+            }
+            else if (hasName && code is not null) query = query.Where(x => EF.Property<string>(x, "Name").Contains(text) || EF.Property<string>(x, code).Contains(text));
             else if (hasName) query = query.Where(x => EF.Property<string>(x, "Name").Contains(text));
         }
         return (TableFiltering.Apply(query, value.Filters?.Where(f => f.Column != skipFilter).ToArray(), Map), Map);

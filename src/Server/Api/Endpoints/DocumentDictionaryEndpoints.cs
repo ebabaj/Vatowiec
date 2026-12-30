@@ -42,15 +42,15 @@ public static class DocumentDictionaryEndpoints
         });
         // ADR-057 krok 6: tabela słownika — sortowanie, autofiltr i porcje po stronie serwera (CSRF jak inne wyszukiwania).
         root.MapPost("/document-dictionaries/{name}/search", (Guid companyId, string name, DocumentDictionarySearchRequest value, HttpContext http,
-            CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf) =>
-            Dispatch(name, new SearchCall(companyId, value, null, null, http, resolver, env, csrf)));
+            CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system) =>
+            Dispatch(name, new SearchCall(companyId, value, null, null, http, resolver, env, csrf, system)));
         root.MapPost("/document-dictionaries/{name}/column-values", (Guid companyId, string name, DocumentDictionaryColumnValuesRequest value,
-            HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf) =>
-            Dispatch(name, new SearchCall(companyId, value?.Table ?? new(), value?.Column ?? "", value?.Search, http, resolver, env, csrf)));
+            HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system) =>
+            Dispatch(name, new SearchCall(companyId, value?.Table ?? new(), value?.Column ?? "", value?.Search, http, resolver, env, csrf, system)));
         // ADR-079 §10: liczba wpisów słownika na pasku stanu — pasujące do kryteriów i wszystkie.
         root.MapPost("/document-dictionaries/{name}/count", (Guid companyId, string name, DocumentDictionarySearchRequest value, HttpContext http,
-            CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf) =>
-            Dispatch(name, new CountCall(companyId, value, http, resolver, env, csrf)));
+            CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system) =>
+            Dispatch(name, new CountCall(companyId, value, http, resolver, env, csrf, system)));
         root.MapPost("/document-dictionaries/{name}", (Guid companyId, string name, DocumentDictionaryWriteRequest value, HttpContext http,
             CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>
             Dispatch(name, new WriteCall(companyId, null, value, http, resolver, env, csrf, system, clock)));
@@ -64,9 +64,9 @@ public static class DocumentDictionaryEndpoints
 
     private sealed record ListCall(Guid CompanyId, HttpContext Http, CompanyDatabaseResolver Resolver, IWebHostEnvironment Env, string? Text, int Offset, int Limit);
     private sealed record SearchCall(Guid CompanyId, DocumentDictionarySearchRequest Value, string? Column, string? Search, HttpContext Http,
-        CompanyDatabaseResolver Resolver, IWebHostEnvironment Env, IAntiforgery Csrf);
+        CompanyDatabaseResolver Resolver, IWebHostEnvironment Env, IAntiforgery Csrf, SystemDbContext System);
     private sealed record CountCall(Guid CompanyId, DocumentDictionarySearchRequest Value, HttpContext Http, CompanyDatabaseResolver Resolver,
-        IWebHostEnvironment Env, IAntiforgery Csrf);
+        IWebHostEnvironment Env, IAntiforgery Csrf, SystemDbContext System);
     private sealed record WriteCall(Guid CompanyId, int? Id, DocumentDictionaryWriteRequest Value, HttpContext Http, CompanyDatabaseResolver Resolver,
         IWebHostEnvironment Env, IAntiforgery Csrf, SystemDbContext System, TimeProvider Clock);
     private sealed record DeleteCall(Guid CompanyId, int Id, string? RowVersion, string? Agreement, HttpContext Http, CompanyDatabaseResolver Resolver,
@@ -105,20 +105,33 @@ public static class DocumentDictionaryEndpoints
         await using var access = await DocumentEndpoints.Resolve(call.CompanyId, call.Http, call.Resolver, call.Env, false);
         if (!await call.Csrf.IsValidRequest(call.Http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var ct = call.Http.RequestAborted;
-        var table = TableCatalog.Find(TableCatalog.DictionaryId(definition.Name))!;
+        var own = await OwnFields(definition, call.System, call.Value, call.Column, ct);
+        var table = OwnColumns.With(TableCatalog.Find(TableCatalog.DictionaryId(definition.Name))!, own);
         if (call.Column is { } columnId)
         {
             var column = table.Columns.FirstOrDefault(c => c.Id == columnId);
             if (column == null || !TableFilters.HasValueList(column) || call.Search?.Length > 200 ||
-                DocumentDictionaryTableQuery.Search<T>(access.Context, definition, call.Value with { Offset = 0, Limit = 1 }, columnId) is not { } values)
+                DocumentDictionaryTableQuery.Search<T>(access.Context, definition, call.Value with { Offset = 0, Limit = 1 }, columnId, own) is not { } values)
                 return Error(400, "dictionary_invalid", "Nieprawidłowa kolumna albo kryteria listy wartości.");
             return Results.Ok(await TableFiltering.Values(values.Rows, columnId, values.Key(columnId), call.Search, ct));
         }
-        if (DocumentDictionaryTableQuery.Search<T>(access.Context, definition, call.Value, null) is not { } found)
+        if (DocumentDictionaryTableQuery.Search<T>(access.Context, definition, call.Value, null, own) is not { } found)
             return Error(400, "dictionary_invalid", "Nieprawidłowe kryteria, sortowanie, filtr lub porcja słownika.");
         var rows = await TableSorting.Apply(found.Rows, call.Value.Sort ?? [], found.Key, DocumentDictionaryTableQuery.UniqueKey<T>())
             .Skip(call.Value.Offset).Take(call.Value.Limit).ToArrayAsync(ct);
-        return Results.Ok(rows.Select(x => Row(definition, x)).ToArray());
+        return Results.Ok(await WithOwn(access.Context, definition, [.. rows.Select(x => Row(definition, x))], ct));
+    }
+
+    // ADR-089 §12: pola własne mają tylko kartoteka towarów i grupy — pozostałe słowniki to konfiguracja, nie dane firmy.
+    private static async Task<OwnField[]> OwnFields(DocumentDictionaryDefinition definition, SystemDbContext system, DocumentDictionarySearchRequest value, string? column, CancellationToken ct) =>
+        OwnColumns.PlaceOf(TableCatalog.DictionaryId(definition.Name)) is null ? []
+            : await JpkDefinitionStore.FieldsFor(system, !string.IsNullOrWhiteSpace(value.Text), null, value.Sort, value.Filters, column, ct);
+
+    private static async Task<DocumentDictionaryRow[]> WithOwn(CompanyDbContext db, DocumentDictionaryDefinition definition, DocumentDictionaryRow[] rows, CancellationToken ct)
+    {
+        if (OwnColumns.PlaceOf(TableCatalog.DictionaryId(definition.Name)) is not { } place || rows.Length == 0) return rows;
+        var values = (await OwnFieldService.Read(db, place, [.. rows.Select(x => x.Id)], ct)).ToLookup(x => x.RecordId, x => x.Value);
+        return [.. rows.Select(x => x with { OwnValues = [.. values[x.Id]] })];
     }
 
     private static async Task<IResult> Count<T>(DocumentDictionaryDefinition definition, CountCall call) where T : class
@@ -126,7 +139,8 @@ public static class DocumentDictionaryEndpoints
         await using var access = await DocumentEndpoints.Resolve(call.CompanyId, call.Http, call.Resolver, call.Env, false);
         if (!await call.Csrf.IsValidRequest(call.Http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var ct = call.Http.RequestAborted;
-        if (DocumentDictionaryTableQuery.Search<T>(access.Context, definition, call.Value with { Offset = 0, Limit = 1 }, null) is not { } found ||
+        var own = await OwnFields(definition, call.System, call.Value, null, ct);
+        if (DocumentDictionaryTableQuery.Search<T>(access.Context, definition, call.Value with { Offset = 0, Limit = 1 }, null, own) is not { } found ||
             DocumentDictionaryTableQuery.Search<T>(access.Context, definition, new DocumentDictionarySearchRequest(Limit: 1), null) is not { } all)
             return Error(400, "dictionary_invalid", "Nieprawidłowe kryteria, sortowanie, filtr lub porcja słownika.");
         return Results.Ok(new TableCountResponse(await found.Rows.CountAsync(ct), await all.Rows.CountAsync(ct)));

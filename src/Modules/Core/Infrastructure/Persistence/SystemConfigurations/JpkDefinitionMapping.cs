@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Infrastructure.Persistence.SystemConfigurations;
 
@@ -62,7 +63,7 @@ public sealed class OwnFieldMapping : IEntityTypeConfiguration<OwnFieldEntry>
     {
         b.ToTable("OwnFields", "tax", t =>
         {
-            t.HasCheckConstraint("CK_OwnFields_Place", "[Place] IN ('File', 'Kpir', 'Revenue', 'Asset', 'Contractor')");
+            t.HasCheckConstraint("CK_OwnFields_Place", "[Place] IN (" + string.Join(", ", OwnFieldPlaces.All.Select(x => $"'{x}'")) + ")");
             t.HasCheckConstraint("CK_OwnFields_Kind", "[Kind] IN ('Amount', 'Text', 'Date', 'Choice')");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();

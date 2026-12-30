@@ -33,13 +33,15 @@ internal sealed class LegacyMappingConfiguration : IEntityTypeConfiguration<Lega
     {
         b.ToTable("Mappings", "legacy", t =>
         {
-            t.HasCheckConstraint("CK_Mappings_Kind", "[Kind] IN ('DocumentKind', 'AccountingCategory', 'Vat', 'Country')");
+            t.HasCheckConstraint("CK_Mappings_Kind", "[Kind] IN ('DocumentKind', 'AccountingCategory', 'Vat', 'Country', 'OwnField')");
             // Każdy rodzaj ma tylko własne pola; pusta kategoria księgi i pusty rejestr VAT to świadome decyzje „poza księgą” i „poza ewidencją”.
             t.HasCheckConstraint("CK_Mappings_Target",
                 "([Kind] = 'DocumentKind' AND [DocumentKindId] IS NOT NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL)" +
                 " OR ([Kind] = 'AccountingCategory' AND [DocumentKindId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL)" +
                 " OR ([Kind] = 'Vat' AND [VatCategoryId] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [CountryCode] IS NULL)" +
-                " OR ([Kind] = 'Country' AND [CountryCode] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL)");
+                " OR ([Kind] = 'Country' AND [CountryCode] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL)" +
+                " OR ([Kind] = 'OwnField' AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL)");
+            t.HasCheckConstraint("CK_Mappings_OwnField", "[OwnFieldName] IS NULL OR [Kind] = 'OwnField'");
             t.HasCheckConstraint("CK_Mappings_ReceiptInvoice", "[IsReceiptInvoice] = 0 OR [Kind] = 'DocumentKind'");
             t.HasCheckConstraint("CK_Mappings_CountryCode", "[CountryCode] IS NULL OR [CountryCode] LIKE '[A-Z][A-Z]'");
         });
@@ -47,6 +49,7 @@ internal sealed class LegacyMappingConfiguration : IEntityTypeConfiguration<Lega
         b.Property(x => x.Kind).HasColumnType("varchar(32)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.SourceKey).HasMaxLength(100).UseCollation(DocumentModel.Bin2);
         b.Property(x => x.CountryCode).HasColumnType("char(2)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.OwnFieldName).HasMaxLength(64);
         DocumentModel.Tracked(b);
         b.HasIndex(x => new { x.Kind, x.SourceKey }).IsUnique();
         b.HasOne<DocumentKind>().WithMany().HasForeignKey(x => x.DocumentKindId).OnDelete(DeleteBehavior.NoAction);

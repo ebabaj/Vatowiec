@@ -17,6 +17,15 @@ public static class OwnColumns
         "RevenueEntries" => OwnFieldPlaces.Revenue,
         "Assets" => OwnFieldPlaces.Asset,
         "Contractors" => OwnFieldPlaces.Contractor,
+        "ContractorAddresses" => OwnFieldPlaces.Address,
+        "ContractorContacts" => OwnFieldPlaces.Contact,
+        "ContractorBankAccounts" => OwnFieldPlaces.BankAccount,
+        "Documents" => OwnFieldPlaces.Document,
+        "DocumentLines" => OwnFieldPlaces.DocumentLine,
+        VatEntryTable.SaleTableId or VatEntryTable.PurchaseTableId => OwnFieldPlaces.VatEntry,
+        "KpirInventories" => OwnFieldPlaces.Inventory,
+        _ when tableId == TableCatalog.DictionaryId("Products") => OwnFieldPlaces.Product,
+        _ when tableId == TableCatalog.DictionaryId("ProductGroups") => OwnFieldPlaces.ProductGroup,
         _ => null
     };
 
@@ -30,7 +39,7 @@ public static class OwnColumns
 
     private static TableColumn Column(OwnField x, int order) => new(Id(x.Name), x.Label, x.Kind switch { OwnFieldKinds.Amount => "Decimal", OwnFieldKinds.Date => "Date", _ => "Text" }, order, true,
         Format: x.Kind switch { OwnFieldKinds.Amount => "#,##0.00######", OwnFieldKinds.Date => "dd.MM.yyyy", _ => null }, Width: x.Kind is OwnFieldKinds.Amount or OwnFieldKinds.Date ? 120 : 180,
-        Hint: "Pole własne dodane przez administratora (Ustawienia instalacji → Pliki JPK).", Choices: x.Kind == OwnFieldKinds.Choice ? x.Options : null);
+        Hint: "Pole własne dodane przez administratora (Ustawienia instalacji → Pola własne).", Choices: x.Kind == OwnFieldKinds.Choice ? x.Options : null);
 
     // Pole odtworzone z kolumny — tabela, która nie czyta osobno listy pól, sprawdza nim wpisaną wartość.
     public static OwnField Field(string place, TableColumn x) => new(place, Name(x.Id), x.Label,

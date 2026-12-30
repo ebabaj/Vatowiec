@@ -33,7 +33,13 @@ public sealed record DocumentLineData(
     int? AccountingCategoryId = null, decimal? NetAmount = null, decimal? VatAmount = null, decimal? GrossAmount = null,
     string? LineUid = null, DateOnly? LineSaleDate = null, string? ProductIndex = null, string? Gtin = null, string? Pkwiu = null,
     string? Cn = null, string? Pkob = null, decimal? Discount = null, decimal? OssVatRate = null, bool Annex15 = false,
-    decimal? ExciseAmount = null, int? GtuCodeId = null, int? ProcedureCodeId = null, bool IsBeforeCorrection = false);
+    decimal? ExciseAmount = null, int? GtuCodeId = null, int? ProcedureCodeId = null, bool IsBeforeCorrection = false)
+{
+    // ADR-089 §12: pozycja zapisana w bazie, z której powstał ten wiersz (0 — nowa pozycja, null — nie wiadomo). Tylko na serwerze: przy zapisie, który
+    // zakłada pozycje od nowa, wskazuje, dokąd przenieść pola własne. Nie jest treścią dokumentu, więc nie ma jej w JSON-ie ani w historii.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? SourceId { get; init; }
+}
 
 public sealed record DocumentVatSummaryData(int VatCategoryId, int? VatRateId = null, decimal? NetAmount = null,
     decimal? VatAmount = null, decimal? VatAmountPLN = null);
@@ -86,6 +92,8 @@ public sealed record DocumentWriteRequest(DocumentData Data, string? RowVersion 
     // uzupełniona w formularzu — zwykły rejestr VAT i wpis do księgi.
     public bool Defaults { get; init; }
     public string[]? Renumber { get; init; }
+    // ADR-089 §12: dla każdej pozycji z Data.Lines — Id pozycji, z której powstała (LineIds z odczytu), null — nowa pozycja.
+    public int?[]? LineSources { get; init; }
 }
 
 // VatRegisterId — rejestr VAT wybrany przez użytkownika; null — poza ewidencją VAT. Do księgi dokument trafia, gdy pozycje mają kategorię księgową.
@@ -140,6 +148,9 @@ public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data,
     public DocumentBankAccountView[] BankAccountViews { get; init; } = [];
     // ADR-079 §13: identyfikatory pozycji w bazie (w kolejności Data.Lines) — pasek stanu pokazuje Id zaznaczonej pozycji.
     public int[] LineIds { get; init; } = [];
+    // ADR-089 §12: wartości pól własnych dokumentu i jego pozycji (RecordId — identyfikator z LineIds).
+    public OwnValue[] OwnValues { get; init; } = [];
+    public OwnRecordValue[] LineOwnValues { get; init; } = [];
     // ADR-049 §7.4: faktury zaliczkowe rozliczane tym dokumentem.
     public DocumentAdvanceView[] Advances { get; init; } = [];
     // ADR-092 §4.7 B: symbole i nazwy towarów z kartoteki, z którymi powiązane są pozycje.
@@ -251,6 +262,8 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public DateOnly? PaymentDueDate { get; init; }
     // Ostatnia data zapłaty z płatności dokumentu (PAID).
     public DateOnly? PaidDate { get; init; }
+    // ADR-089 §12: wartości pól własnych dokumentu.
+    public OwnValue[]? OwnValues { get; init; }
     // Dlaczego rejestru i miesiąca VAT nie zmienia się w tabeli; null — można.
     public string? VatLock { get; init; }
     public string[] Gaps { get; init; } = [];
@@ -404,7 +417,11 @@ public sealed record DocumentDictionaryColumn(string Name, string Label, string 
 
 public sealed record DocumentDictionaryDefinition(string Name, string Label, DocumentDictionaryColumn[] Columns);
 
-public sealed record DocumentDictionaryRow(int Id, Dictionary<string, string?> Values, string RowVersion);
+// OwnValues — pola własne towaru albo grupy (ADR-089 §12), osobno od wartości słownika, bo zapisują się osobno.
+public sealed record DocumentDictionaryRow(int Id, Dictionary<string, string?> Values, string RowVersion)
+{
+    public OwnValue[]? OwnValues { get; init; }
+}
 
 public sealed record DocumentDictionaryWriteRequest(Dictionary<string, string?> Values, string? RowVersion = null, Guid? OperationId = null);
 

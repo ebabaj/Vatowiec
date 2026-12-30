@@ -18,6 +18,8 @@ public sealed record LegacyDocumentSetup(IReadOnlyDictionary<string, int> Kinds,
     public IReadOnlySet<string> ReceiptInvoices { get; init; } = new HashSet<string>();
     public int? ReceiptInvoiceDescription { get; init; }
     public PaymentMethodBook PaymentMethods { get; init; } = PaymentMethodBook.Empty;
+    // Klucze LegacyOwnValues z decyzją użytkownika: pole własne albo „nie przenoś”.
+    public IReadOnlySet<string> OwnFields { get; init; } = new HashSet<string>();
 }
 
 // Wiersz ewidencji VAT do zapisu: kwoty dokładnie ze starego programu, bez ponownego liczenia odliczenia.
@@ -33,9 +35,9 @@ public sealed record LegacyDocument(string Key, byte[] Hash, DateOnly Date, stri
     int? VatPeriod, decimal Net, decimal Vat, DocumentData? Data, LegacyVatEntry[] Entries, string? CorrectedKey, string[] Waits, string[] Remarks)
 {
     public int Year => Date.Year;
-    // Skrót sprzed odczytu formy zapłaty: dokument przeniesiony wcześniej nie jest przez samo to pole „zmieniony w starym programie”.
-    public byte[] EarlierHash { get; init; } = [];
-    public bool IsUnchanged(string hash) => hash == Convert.ToHexString(Hash) || hash == Convert.ToHexString(EarlierHash);
+    // Skróty sprzed odczytu celu i miejsca oraz formy zapłaty: dokument przeniesiony wcześniej nie jest przez same te pola „zmieniony w starym programie”.
+    public byte[][] EarlierHashes { get; init; } = [];
+    public bool IsUnchanged(string hash) => hash == Convert.ToHexString(Hash) || EarlierHashes.Any(x => hash == Convert.ToHexString(x));
 }
 
 // ADR-080 §4.5: dokument starego programu (KD, RV, RVV, RVP, RVJ, ND) → dokument i wiersze ewidencji VAT Vatowca. Bez EF. Niczego nie poprawia
@@ -58,7 +60,7 @@ public static class LegacyDocuments
         var register = By(LegacyRows.Dated(package["RV"]), "NR_DOK");
         ILookup<string, DbfRecord> footers = By(package["RVV"].Active, "NR_DOK"), lines = By(package["RVP"].Active, "NR_DOK"), marks = By(package["RVJ"].Active, "NR_DOK"), notes = By(package["ND"].Active, "NR");
         var names = package["DK"].Active.GroupBy(x => x["DST_KLI"], StringComparer.Ordinal).ToDictionary(g => g.Key, g => LegacyContractors.Name(g.First()), StringComparer.Ordinal);
-        var goods = package["KTLG"].Active.GroupBy(x => x["KOD_TU"], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var goods = Goods(package);
         return [.. ledger.Select(g => g.Key).Union(register.Select(g => g.Key), StringComparer.Ordinal)
             .Select(key => One(new(key, [.. ledger[key]], [.. register[key]], [.. footers[key]], [.. lines[key]], [.. marks[key]], [.. notes[key]]), ledger, setup, names, goods))
             .OrderBy(x => x.Date).ThenBy(x => x.Key, StringComparer.Ordinal)];
@@ -154,6 +156,10 @@ public static class LegacyDocuments
         var relation = corrected is null ? null : original is null ? null : new DocumentRelationData(CorrectionRelation, null, Clip(original["NDK"], 256), original.Date("D_WYST"));
         if (corrected is not null && original is null) remarks.Add($"Dokumentu {corrected}, którego dotyczy ten dokument, nie ma w starym programie.");
 
+        // Cel i miejsce nie mają zwykłego pola: trafiają do pola własnego, które wskazuje użytkownik. Brak decyzji nie wstrzymuje dokumentu — wartości da się dopisać później.
+        foreach (var x in LegacyOwnValues.Sources.Where(x => !setup.OwnFields.Contains(x.Key) && (x.Table == "KD" && book?.Has(x.Field) == true || x.Table == "RVP" && s.Lines.Any(l => l.Has(x.Field)))))
+            remarks.Add($"Wartość „{x.Label}” nie ma jeszcze pola własnego — wskaż je w zakładce „Słowniki”, także po przeniesieniu dokumentu.");
+
         List<DocumentPartyData> parties = [];
         if (contractorId is { } party)
         {
@@ -174,25 +180,39 @@ public static class LegacyDocuments
             rate is { } r ? [new(DocumentRateKind, r)] : []);
         return new(s.Key, Hash(s), main.Date("DATA")!.Value, kind, direction, number, contractor, contractorName, total, s.Register.Length == 0 ? null : period, net, vat, data, entries, corrected,
             [.. waits.Distinct()], [.. remarks.Distinct()])
-        { EarlierHash = Hash(s, withPayment: false) };
+        { EarlierHashes = [Hash(s, withOwn: false), Hash(s, withPayment: false, withOwn: false)] };
     }
 
     // Miesiąc ewidencji: RMV wierszy stawek, a bez nich — miesiąc daty VAT.
     private static int Period(DbfRecord register, IEnumerable<DbfRecord> footers) =>
         footers.Select(x => x.Period("RMV")).OfType<int>().Cast<int?>().FirstOrDefault() ?? VatEntryCalculator.Period(register.Date("DATA")!.Value);
 
-    // Pozycje tylko z nazwą towaru; „! NIEZNANA USŁUGA…” to wpis zastępczy starego programu, nie treść dokumentu.
-    private static DocumentLineData[] Lines(Source s, LegacyDocumentSetup setup, Dictionary<string, DbfRecord> goods, List<string> remarks)
+    internal static Dictionary<string, DbfRecord> Goods(LegacyPackage package) =>
+        package["KTLG"].Active.GroupBy(x => x["KOD_TU"], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+    // Pozycje dokumentu, które przenosimy, w kolejności numerów Vatowca (1, 2…). Tylko z nazwą towaru; „! NIEZNANA USŁUGA…” to wpis zastępczy starego programu,
+    // nie treść dokumentu.
+    internal static IEnumerable<(DbfRecord Row, DbfRecord Item, string? Name)> KeptLines(IEnumerable<DbfRecord> lines, Dictionary<string, DbfRecord> goods)
     {
-        var result = new List<DocumentLineData>();
-        foreach (var x in s.Lines.OrderBy(x => int.TryParse(x["LP"], CultureInfo.InvariantCulture, out var lp) ? lp : int.MaxValue).ThenBy(x => x.Number))
+        foreach (var x in lines.OrderBy(x => int.TryParse(x["LP"], CultureInfo.InvariantCulture, out var lp) ? lp : int.MaxValue).ThenBy(x => x.Number))
         {
             if (goods.GetValueOrDefault(x["KOD_TU"]) is not { } item || !item.Has("NAZWA") || item["NAZWA"].StartsWith('!')) continue;
             if (LegacyRows.Value(x, "IL") == 0 && LegacyRows.Value(x, "NETTO") == 0) continue;
+            yield return (x, item, Clip(item["NAZWA"], 512));
+        }
+    }
+
+    private static DocumentLineData[] Lines(Source s, LegacyDocumentSetup setup, Dictionary<string, DbfRecord> goods, List<string> remarks)
+    {
+        var result = new List<DocumentLineData>();
+        foreach (var (x, item, name) in KeptLines(s.Lines, goods))
+        {
             var target = setup.Vat.GetValueOrDefault(LegacyDictionaries.VatKey(s.Register.FirstOrDefault()?["ZRV"] ?? "", x["KAT_RV"], x["SV"]));
-            result.Add(new(result.Count + 1, Name: Clip(item["NAZWA"], 512), Unit: Clip(item["JM"], 32), Quantity: LegacyRows.Value(x, "IL"), UnitPriceNet: LegacyRows.Value(x, "CENA"),
+            result.Add(new(result.Count + 1, Name: name, Unit: Clip(item["JM"], 32), Quantity: LegacyRows.Value(x, "IL"), UnitPriceNet: LegacyRows.Value(x, "CENA"),
                 VatCategoryId: target?.CategoryId, VatRateId: target?.RateId, NetAmount: LegacyRows.Value(x, "NETTO")));
         }
+        var moved = KeptLines(s.Lines, goods).Select(x => x.Row).ToHashSet();
+        foreach (var x in s.Lines.Where(x => x.Has("MIEJSCE") && !moved.Contains(x))) remarks.Add($"Miejsce „{x["MIEJSCE"]}” jest przy pozycji bez nazwy albo bez kwoty, której import nie przenosi.");
         if (result.Count > 0 && result.Sum(x => x.NetAmount) != s.Footers.Sum(x => LegacyRows.Value(x, "NETTO"))) remarks.Add("Suma pozycji różni się od kwot VAT — tak jest w starym programie.");
         return [.. result];
     }
@@ -280,17 +300,17 @@ public static class LegacyDocuments
     }
 
     // Skrót tylko pól, które import przenosi: zmiana innego pola w starym programie nie jest zmianą dokumentu.
-    private static byte[] Hash(Source s, bool withPayment = true)
+    private static byte[] Hash(Source s, bool withPayment = true, bool withOwn = true)
     {
         var text = new StringBuilder();
         void Add(string table, IEnumerable<DbfRecord> rows, string[] fields)
         {
             foreach (var row in rows.Select(x => string.Join('\u001f', fields.Select(f => x[f]))).Order(StringComparer.Ordinal)) text.Append(table).Append('\u001e').Append(row).Append('\n');
         }
-        Add("KD", s.Ledger, withPayment ? [.. LedgerFields, "ZAPLATA"] : LedgerFields);
+        Add("KD", s.Ledger, [.. LedgerFields, .. withPayment ? ["ZAPLATA"] : Array.Empty<string>(), .. withOwn ? ["CEL", "MIEJSCE"] : Array.Empty<string>()]);
         Add("RV", s.Register, RegisterFields);
         Add("RVV", s.Footers, FooterFields);
-        Add("RVP", s.Lines, LineFields);
+        Add("RVP", s.Lines, withOwn ? [.. LineFields, "MIEJSCE"] : LineFields);
         Add("RVJ", s.Marks, ["KOD", "STAN"]);
         Add("ND", s.Notes, ["TXT"]);
         return SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()));

@@ -416,6 +416,7 @@
                   <StackPanel Classes="wide"><TextBlock Text="Krótki opis (widoczny na liście)"/><TextBox Text="{Binding Description, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="DocumentDescription"/></StackPanel>
                 </WrapPanel>
                 <StackPanel Spacing="2"><TextBlock Text="Uwagi (notatka firmy, nie trafia na fakturę)" Opacity="0.75" FontSize="12"/><TextBox Text="{Binding Notes, Mode=TwoWay}" MaxLength="2000" AcceptsReturn="True" Height="60" TextWrapping="Wrap"/></StackPanel>
+                <desktop:OwnFieldsPanel Inputs="{Binding OwnInputs}" AutomationProperties.AutomationId="DocumentOwnFields"/>
                 <TextBlock Text="{Binding Technical}" Opacity="0.7" TextWrapping="Wrap"/>
               </StackPanel>
             </TabItem>

@@ -7,7 +7,7 @@ namespace Vatowiec.Desktop.ViewModels;
 // ADR-060: wiersz tabeli pozycji karty kontrahenta (adres, kontakt, rachunek). Kolumny = pola DetailValues,
 // a dodatkowo nazwa rodzaju adresu i wynik kontroli numeru rachunku.
 public sealed class DetailTableRow(DetailResponse detail, string? addressTypeName, string? positionName = null, string? taxOffice = null,
-    string? ownerShare = null) : ITableRowValues
+    string? ownerShare = null, OwnValue[]? own = null) : ITableRowValues
 {
     public DetailResponse Detail { get; } = detail;
     public object? Cell(string column) => column switch
@@ -17,6 +17,7 @@ public sealed class DetailTableRow(DetailResponse detail, string? addressTypeNam
         "Validation" => Detail.BankValidation?.Message,
         "TaxOfficeCode" => taxOffice ?? Detail.Data.TaxOfficeCode,
         "OwnerShare" => ownerShare,
+        _ when OwnColumns.Is(column) => OwnColumns.Cell(own, column),
         "Phone" => PhoneNumberService.FormatForDisplay(Detail.Data.Phone),
         _ => typeof(DetailValues).GetProperty(column)?.GetValue(Detail.Data)
     };
@@ -36,6 +37,12 @@ public sealed partial class ContractorCardViewModel
     private DetailTableRow[] detailTableRows = [];
     private IReadOnlyDictionary<string, TableCellState> detailCellStates = new Dictionary<string, TableCellState>();
     private string[] detailEditableColumns = [];
+    // ADR-089 §12: pola własne pozycji karty — wartości tylko tego kontrahenta.
+    private OwnFieldTable? ownDetails;
+    private string? ownDetailsKind;
+    private OwnFieldTable OwnDetails => ownDetailsKind == DetailKind && ownDetails is { } made ? made
+        : ownDetails = new(api, companyId, OwnColumns.PlaceOf(TableCatalog.ContractorDetails(ownDetailsKind = DetailKind).Id)!);
+    private TableDefinition DetailDefinition => OwnDetails.With(TableCatalog.ContractorDetails(DetailKind));
 
     public DetailTableRow[] DetailTableRows => detailTableRows;
     public IReadOnlyDictionary<string, TableCellState> DetailCellStates => detailCellStates;
@@ -64,7 +71,7 @@ public sealed partial class ContractorCardViewModel
     {
         get
         {
-            string[] next = !access.CanEditContractors() || !HasSavedContractor || !IsDetailTab ? [] : TableCatalog.ContractorDetails(DetailKind).Columns
+            string[] next = !access.CanEditContractors() || !HasSavedContractor || !IsDetailTab ? [] : DetailDefinition.Columns
                 .Select(c => c.Id).Where(id => id is not ("AddressType" or "Position" or "AccountNumber" or "Validation" or "TaxOfficeCode" or "OwnerShare")).ToArray();
             if (!next.SequenceEqual(detailEditableColumns, StringComparer.Ordinal)) detailEditableColumns = next;
             return detailEditableColumns;
@@ -92,6 +99,8 @@ public sealed partial class ContractorCardViewModel
             if (chunk.Length < 100 || added.Length == 0) break;
         }
         if (detached || editor?.Id != contractorId || DetailKind != kind) return;
+        await OwnDetails.Read(contractorId: contractorId);
+        if (detached || editor?.Id != contractorId || DetailKind != kind) return;
         var selected = SelectedDetail?.Id;
         DetailRows = rows.Select(x => x.Kind == "addresses"
             ? x with { AddressTypeName = AddressTypes.SingleOrDefault(t => t.Id == x.Data.AddressTypeId)?.Name } : x).ToArray();
@@ -101,11 +110,11 @@ public sealed partial class ContractorCardViewModel
 
     private DetailTableRow DetailRow(DetailResponse x) =>
         new(x, x.AddressTypeName, ContactPositions.FirstOrDefault(p => p.Id == x.Data.PositionId)?.Name,
-            OwnerOffice(x.Data.TaxOfficeCode)?.ToString(), OwnerShareText(x.Data.OwnerTerms));
+            OwnerOffice(x.Data.TaxOfficeCode)?.ToString(), OwnerShareText(x.Data.OwnerTerms), OwnDetails.Of(x.Id));
 
     private void ArrangeDetailRows()
     {
-        var table = TableCatalog.ContractorDetails(DetailKind);
+        var table = DetailDefinition;
         var shown = ShownDetails(access.DetailTable.Filters()).ToArray();
         hiddenDetails = DetailRows.Length - shown.Length;
         detailTableRows = LocalTable.Apply(shown.Select(DetailRow), table, access.DetailTable.Sort(), access.DetailTable.Filters(),
@@ -121,7 +130,7 @@ public sealed partial class ContractorCardViewModel
     }
 
     internal TableColumnValuesResponse DetailColumnValues(string columnId, string? search, TableFilter[] others) =>
-        LocalTable.Values(ShownDetails(others, columnId).Select(DetailRow), TableCatalog.ContractorDetails(DetailKind), columnId, others, search,
+        LocalTable.Values(ShownDetails(others, columnId).Select(DetailRow), DetailDefinition, columnId, others, search,
             (row, id) => row.Cell(id));
 
     public async Task WriteDetailCell(DetailTableRow row, string column, string? text)
@@ -140,8 +149,10 @@ public sealed partial class ContractorCardViewModel
         string? failure;
         try
         {
-            failure = await SaveDetailField(client, companyId, contractorId, row.Detail, column, value, seen);
+            if (OwnColumns.Is(column)) { await OwnDetails.Write(row.Detail.Id, column, value); failure = null; }
+            else failure = await SaveDetailField(client, companyId, contractorId, row.Detail, column, value, seen);
         }
+        catch (ArgumentException wrong) { failure = wrong.Message; }
         catch (Exception error) when (MainViewModel.IsExpected(error))
         {
             if (error is ApiException { StatusCode: 401 }) { access.ResetSession(); return; }
