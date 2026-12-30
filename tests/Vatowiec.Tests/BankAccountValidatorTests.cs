@@ -21,7 +21,7 @@ public sealed class BankAccountValidatorTests
         Assert.False(result.RequiresWarning);
         Assert.Equal(nrb, result.IsPolishNrb);
         Assert.Equal(number, result.NormalizedNumber);
-        Assert.Contains("IbanNet-6.3.1", result.RuleVersion);
+        Assert.Contains("IbanNet-6.4.0", result.RuleVersion);
         Assert.Contains("bank-iban-v3", result.RuleVersion);
     }
 

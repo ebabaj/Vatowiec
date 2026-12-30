@@ -1,12 +1,12 @@
 # IbanNet
 
-VATowiec wykorzystuje niezmodyfikowany oficjalny pakiet NuGet **IbanNet 6.3.1**.
+VATowiec wykorzystuje niezmodyfikowany oficjalny pakiet NuGet **IbanNet 6.4.0**.
 Autor: **Martijn Bodeman** (skwasjer). Metadane pakietu: Copyright © 2019.
 Licencja: **Apache License, Version 2.0**; pełny tekst: [IbanNet/LICENSE.md](IbanNet/LICENSE.md).
 
-- Pakiet: https://www.nuget.org/packages/IbanNet/6.3.1
-- Źródło: https://github.com/skwasjer/IbanNet/tree/v6.3.1
-- Commit wydania: c89b02a75fd097a5fe9d5e6c5c94b36dcbc89f48
+- Pakiet: https://www.nuget.org/packages/IbanNet/6.4.0
+- Źródło: https://github.com/skwasjer/IbanNet/tree/v6.4.0
+- Commit wydania: 8e56484856902d9fa0e88d28cfe57f29b09c6369
 - Licencja pochodzi z LICENSE.md tego wydania. Pakiet deklaruje Apache-2.0
   w nuspec; w archiwum NuGet i drzewie wydania nie znaleziono dodatkowego NOTICE.
 

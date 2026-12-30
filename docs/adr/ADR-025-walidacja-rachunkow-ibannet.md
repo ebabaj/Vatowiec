@@ -61,6 +61,15 @@ generatora IBAN, którego VATowiec nie używa. Dla net10.0 pakiet nie ma zależn
 Licencja Apache-2.0 i LICENSE.md bez zmian (ten sam SHA-256), brak NOTICE w paczce i tagu.
 RuleVersion zmienia się jak przy 6.2.1.
 
+Aktualizacja 2026-12-30: IbanNet 6.4.0 (PR Dependabota #7, commit wydania
+8e56484856902d9fa0e88d28cfe57f29b09c6369). Zmiany dotyczą rejestracji usług, parsera rejestru
+i kolejności wyliczania krajów; stare sposoby tworzenia walidatora mają zniknąć w 7.0.
+Porównanie 6.3.1 i 6.4.0: te same struktury IBAN, BBAN, banku i oddziału dla 88 krajów
+oraz te same wyniki `IBankAccountValidator` dla przykładu każdego kraju i jego przekształceń
+(zmiana jednego znaku, długości). Użycie `IbanValidator` w VATowcu kompiluje się bez ostrzeżeń.
+Dla net10.0 pakiet nie ma zależności. Licencja Apache-2.0 i LICENSE.md bez zmian
+(ten sam SHA-256), brak pliku NOTICE w paczce. RuleVersion zmienia się jak przy 6.2.1.
+
 ## Kryteria akceptacji
 
 NRB/PL, DE/GB/FR, checksum, długość, kraj, znaki, non-IBAN i normalizacja;
