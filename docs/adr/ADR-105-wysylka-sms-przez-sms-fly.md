@@ -1,6 +1,6 @@
 # ADR-105 — wysyłka SMS przez serwis SMS-fly
 
-Status: **PRZYJĘTY** 2026-12-27, **WDROŻONY** 2026-12-30 (właściciel: „wdrażaj ADR-105”); stan w §9, instrukcja [docs/sms.md](../sms.md). Prawdziwego SMS-a jeszcze nie wysłano. Podstawa: polecenie właściciela 2026-12-27 („Napisz kolejną propozycję, tym razem
+Status: **PRZYJĘTY** 2026-12-27, **WDROŻONY** 2026-12-30 (właściciel: „wdrażaj ADR-105”); stan w §9, instrukcja [docs/sms.md](../sms.md). Pierwszego prawdziwego SMS-a wysłał właściciel 2026-12-30: doszedł, ale z inną nazwą nadawcy (§9.1). Rozbudowa z 2026-12-30: szablony treści (§10). Podstawa: polecenie właściciela 2026-12-27 („Napisz kolejną propozycję, tym razem
 integracja przez API z tym serwisem”, ta sama funkcja co w ADR-104).
 Źródła: dokumentacja REST API v2.5.1 (wydanie z 2026-11-25) i publiczne strony sms-fly.pl odczytane 2026-12-27.
 Powiązane: [ADR-104](ADR-104-wysylka-sms-przez-iphone.md) (funkcja i zasady), ADR-055 i ADR-099 (klucz i wysyłka przez usługę Operations), ADR-100 (terminy podatkowe).
@@ -159,5 +159,37 @@ i treść nie występują w logach; awaria SMS-fly nie zatrzymuje pozostałych z
 6. Gdy połączenia z serwisem w ogóle nie nawiązano, wiadomość wraca do kolejki, bo na pewno nie wyszła.
 7. Kwota zmieniona po wysłaniu jest pokazana przy terminie („inna kwota”). Program sam nie wysyła sprostowania.
 
-**Sprawdzone** wyłącznie na atrapie serwisu, z danymi fikcyjnymi. **Zostaje właścicielowi:** konto, umowa powierzenia, klucz, nazwa nadawcy i pierwszy prawdziwy SMS na
-własny numer. Przy wydaniu trzeba zwiększyć `VatowiecSchema`. Pytania do operatora z §6 są nadal bez odpowiedzi.
+Testy automatyczne używają wyłącznie atrapy serwisu i danych fikcyjnych. **Zostaje właścicielowi:** umowa powierzenia i własna nazwa nadawcy. Przy wydaniu trzeba
+zwiększyć `VatowiecSchema`. Pytania do operatora z §6 są nadal bez odpowiedzi.
+
+### 9.1. Nazwa „Wiadomosc” zamiast „Info”
+
+Właściciel wysłał pierwszego prawdziwego SMS-a z nadawcą „Info”, a telefon pokazał „Wiadomosc”.
+
+**Co wiadomo.** Program wysłał nazwę „Info” (jest zapisana przy wiadomości), „Info” jest jedyną aktywną nazwą w koncie, a serwis wiadomość przyjął i zgłosił doręczenie. Nazwę
+zmieniono więc poza programem. Dokumentacja API nie mówi o zamianie nazw i nie zwraca nazwy, którą widzi odbiorca.
+
+**Czego nie wiadomo.** Kto ją zamienił: SMS-fly czy operator odbiorcy. Najbardziej prawdopodobna przyczyna to nazwa ogólna, niezwiązana z firmą. To wniosek, nie potwierdzona informacja.
+Pytanie do obsługi SMS-fly: dlaczego „Info” dochodzi jako „Wiadomosc” i czy własna nazwa firmy dojdzie bez zmian.
+
+**Co robi program.** Przy nazwie ogólnej („Info”, „SMS”, „Alert” i podobne, `SmsSender.Warning`) ostrzega w ustawieniach instalacji i firmy oraz przed wysłaniem. Wysyłki nie blokuje.
+Zaleca zarejestrowanie w SMS-fly nazwy swojej firmy.
+
+## 10. Szablony treści (właściciel 2026-12-30)
+
+1. **Firma ma wiele szablonów i jeden domyślny.** Dopóki żadnego nie wybierze, działa „Szablon programu” z dotychczasową treścią; nie da się go zmienić, można od niego zacząć nowy.
+2. **Język i silnik są te same co w wydrukach** ([ADR-083](ADR-083-szablony-wydrukow.md), Liquid/Fluid). Treść jest zwykłym tekstem, z małymi limitami. Wypełnia ją wyłącznie serwer:
+   `SmsTemplateEngine` z danymi z `TaxSmsComposer.Data`.
+3. **Zmienne:** `firma`, `wlasciciel`, `okres` (gdy wspólny), `termin` (najwcześniejszy), lista `naleznosci` oraz skróty `pit`, `ryczalt`, `vat`. Każda należność ma `nazwa`, `kwota`, `okres`, `termin`.
+   Te nazwy są kontraktem z szablonami firm: dodaje się nowe, istniejących się nie zmienia.
+4. **Własne zmienne** (np. PIT-4, ZUS pracowników) to kwota, tekst albo data. Wartość wpisuje operator przy przygotowaniu SMS-a; program jej nie zna i nie podpowiada. Nazwa zmiennej
+   w szablonie (`pit_4`) powstaje raz i nie zmienia się z nazwą widoczną w SMS-ie.
+5. **Zapis kwot** wybiera się osobno dla każdej należności i zmiennej: separator tysięcy, miejsca po przecinku (0–2) i separator groszy. **Kwota nigdy nie jest zaokrąglana**: „bez groszy”
+   skraca tylko pełne złote, a kwota z groszami pokaże grosze. Zapisana kwota podatku się nie zmienia. Nazwę należności można zmienić (np. PPE), a zapis daty wybiera się z listy.
+6. **Brak wartości jest widoczny**: w treści zostaje „[PIT-4: brak]”, a takiego SMS-a nie wyśle ani program, ani serwer. Szablon może pominąć fragment warunkiem `{% if pit_4 %}`.
+7. **Błąd szablonu zatrzymuje zapis ustawień**: składnia, nieznana nazwa zmiennej albo filtru. Serwer próbuje każdy szablon na dwóch zestawach przykładowych kwot, z wszystkimi podatkami i z jednym.
+8. **Treść po wypełnieniu nadal można poprawić ręcznie.** Gdy nie podaje kwoty zaznaczonego terminu, panel o tym mówi, ale nie blokuje. Zmiana szablonu albo wartości wpisuje treść od nowa,
+   a do tego czasu nie da się wysłać.
+
+Zapis jest w bazie firmy: `core.SmsTemplates`, `core.SmsItems` i dwie kolumny w `core.SmsSettings` (migracja `SmsTemplatesAdr105`). Odczyt i zapis ma wyłącznie `SmsSettingsStore`: całość pod jedną wersją,
+z historią zmian firmy i prawem do integracji firmy.

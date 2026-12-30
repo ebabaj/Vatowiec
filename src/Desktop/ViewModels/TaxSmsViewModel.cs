@@ -36,8 +36,11 @@ public sealed class TaxSmsViewModel(IVatowiecApiClient api, Guid companyId, Func
     private TaxDeadline[] deadlines = [];
     private TaxSmsPreview? preview;
     private string status = "";
-    private bool plainLetters, polling;
+    private bool plainLetters, polling, refilling;
     private int extra;
+    private int? templateId; // puste — domyślny szablon firmy
+    private readonly Dictionary<string, string> typed = new(StringComparer.Ordinal); // wartości własnych zmiennych zostają przy zmianie szablonu
+    private LatestRead? refill;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
@@ -60,7 +63,29 @@ public sealed class TaxSmsViewModel(IVatowiecApiClient api, Guid companyId, Func
     public bool CanCheck => deadlines.Length is > 0 and <= TaxSmsRequest.MaxDeadlines;
     public bool CanOpenOwner => OpenOwner is not null && preview is not null && (Lines.Any(x => x.Problem.Length > 0) || Lines.Length == 0 && preview is { Problem: not null, SenderName: not null });
     private TaxSmsLine[] Ready => [.. Lines.Where(x => x.IsReady)];
-    public bool CanSend => preview is { Problem: null } && Ready.Length > 0;
+    public bool CanSend => preview is { Problem: null } && !refilling && Ready.Length > 0;
+
+    // ADR-105 §10: szablon i własne zmienne. Każda zmiana wypełnia treść od nowa — do tego czasu nie da się wysłać.
+    public SmsTemplate[] Templates => preview?.Templates ?? [];
+    public bool HasTemplates => Templates.Length > 1;
+    public SmsTemplate? Template
+    {
+        get => Templates.FirstOrDefault(x => x.Id == preview?.TemplateId);
+        set { if (value is null || value.Id == (templateId ?? preview?.TemplateId)) return; templateId = value.Id; Refill(); }
+    }
+    public TaxSmsField[] Fields { get; private set; } = [];
+    public bool HasFields => Fields.Length > 0;
+    public Task Refilling { get; private set; } = Task.CompletedTask;
+
+    private void Refill()
+    {
+        refilling = true;
+        Changed(nameof(CanSend));
+        refill ??= new(run, () => (deadlines, templateId, string.Join('\n', Fields.Select(x => x.Code + "=" + x.Text))), ReadPreview, Closed);
+        Refilling = refill.Run();
+    }
+
+    private void FieldChanged(TaxSmsField field) { typed[field.Code] = field.Text; Refill(); }
     public string SendLabel => Ready.Length is var count and > 0 ? $"Wyślij ({count})" : "Wyślij";
 
     // Polskie litery skracają SMS z 160 do 70 znaków, więc bez nich wiadomość bywa tańsza.
@@ -89,7 +114,12 @@ public sealed class TaxSmsViewModel(IVatowiecApiClient api, Guid companyId, Func
 
     private async Task ReadPreview()
     {
-        Accept(await api.PreviewTaxSms(companyId, [.. deadlines.Select(TaxSmsDeadline.Of)]));
+        var wanted = (templateId, Values: Fields.Select(x => x.Value()).OfType<TaxSmsValue>().ToArray());
+        var value = await api.PreviewTaxSms(companyId, new([.. deadlines.Select(TaxSmsDeadline.Of)], wanted.templateId, wanted.Values));
+        // Szablon z innymi zmiennymi: wartości wpisane wcześniej w tym panelu trzeba jeszcze podać.
+        if (value.Fields.Any(x => typed.ContainsKey(x.Code) && wanted.Values.All(v => v.Code != x.Code) && new TaxSmsField(x, typed[x.Code], _ => { }).Value() is not null))
+            value = await api.PreviewTaxSms(companyId, new([.. deadlines.Select(TaxSmsDeadline.Of)], wanted.templateId, [.. value.Fields.Select(x => new TaxSmsField(x, typed.GetValueOrDefault(x.Code, ""), _ => { }).Value()).OfType<TaxSmsValue>()]));
+        Accept(value);
         Status = "";
         Watch();
     }
@@ -122,7 +152,12 @@ public sealed class TaxSmsViewModel(IVatowiecApiClient api, Guid companyId, Func
     private void Accept(TaxSmsPreview value)
     {
         preview = value;
+        refilling = false;
+        templateId = value.Templates.Length > 0 ? value.TemplateId : templateId;
+        if (!Fields.Select(x => x.Item).SequenceEqual(value.Fields)) Fields = [.. value.Fields.Select(x => new TaxSmsField(x, typed.GetValueOrDefault(x.Code, ""), FieldChanged))];
+        var before = Lines.ToDictionary(x => x.ContactId);
         Lines = [.. value.Drafts.Select(x => new TaxSmsLine(x, value.Drafts.Length == 1, value.PartPrice, plainLetters, LineChanged))];
+        foreach (var line in Lines) if (before.TryGetValue(line.ContactId, out var old)) line.Keep(old);
         ChangedAll();
     }
 
@@ -157,6 +192,31 @@ public sealed class TaxSmsViewModel(IVatowiecApiClient api, Guid companyId, Func
     private void ChangedAll() => Changed(string.Empty);
 }
 
+// Własna zmienna szablonu, np. PIT-4: wartość wpisuje operator, program jej nie zna ani nie zgaduje.
+public sealed class TaxSmsField(SmsItem item, string value, Action<TaxSmsField> changed) : INotifyPropertyChanged
+{
+    private string text = value;
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public SmsItem Item => item;
+    public string Code => item.Code;
+    public string Label => item.Name;
+    public string Hint => item.Type switch { SmsItemTypes.Text => "tekst", SmsItemTypes.Date => "dd.mm.rrrr", _ => "0,00" };
+    public string Text
+    {
+        get => text;
+        set { if (value is null || value == text) return; text = value; PropertyChanged?.Invoke(this, new(string.Empty)); changed(this); }
+    }
+    public string Problem => text.Trim().Length == 0 || Value() is not null ? "" : item.Type == SmsItemTypes.Date ? "Podaj datę, np. 20.12.2026." : "Podaj kwotę, np. 1234,50.";
+
+    // null — nie podano albo nie da się odczytać; w treści zostaje wtedy „[… : brak]”.
+    public TaxSmsValue? Value() => text.Trim() is not { Length: > 0 } entered ? null : item.Type switch
+    {
+        SmsItemTypes.Text => new(Code, Text: entered),
+        SmsItemTypes.Date => DateOnly.TryParseExact(entered, ["dd.MM.yyyy", "d.M.yyyy", "yyyy-MM-dd"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date) ? new(Code, Date: date) : null,
+        _ => UserNumbers.TryDecimal(UserNumbers.WithoutDigitSpaces(entered), out var amount) && amount is >= 0 and < 1_000_000_000_000m && decimal.Round(amount, 2) == amount ? new(Code, Amount: amount) : null
+    };
+}
+
 // Wiadomość do jednego właściciela. Własny podatek jest w niej zawsze; o VAT firmy decyduje użytkownik (przy jednym właścicielu jest od razu dodany).
 public sealed class TaxSmsLine : INotifyPropertyChanged
 {
@@ -189,7 +249,7 @@ public sealed class TaxSmsLine : INotifyPropertyChanged
     // Po zleceniu treść zostaje do wglądu; następny SMS — po „Sprawdź”.
     public bool CanEdit => draft.Problem is null && !IsQueued && !ordered;
     public bool HasVatChoice => CanEdit && draft.Vat.Length > 0 && draft.Own.Length > 0;
-    public bool IsSelected { get => selected; set { if (selected == value) return; selected = value; Changed(); Changed(nameof(ShowsText)); changed(); } }
+    public bool IsSelected { get => selected; set { if (selected == value) return; selected = value; Changed(); Changed(nameof(ShowsText)); Changed(nameof(Warning)); changed(); } }
     public bool IncludeVat { get => includeVat; set { if (includeVat == value) return; includeVat = value; Reset(); Changed(string.Empty); changed(); } }
     public bool ShowsText => Problem.Length == 0 && (selected || ordered);
     public string Text
@@ -201,7 +261,7 @@ public sealed class TaxSmsLine : INotifyPropertyChanged
             if (value == text) return;
             full = value ?? "";
             text = plain ? SmsText.WithoutPolishLetters(full) : full;
-            Changed(); Changed(nameof(Info)); changed();
+            Changed(); Changed(nameof(Info)); Changed(nameof(Warning)); changed();
         }
     }
     public string Info
@@ -217,13 +277,34 @@ public sealed class TaxSmsLine : INotifyPropertyChanged
     public bool IsProblem => Latest?.Status is SmsStatuses.NotSent or SmsStatuses.Undelivered or SmsStatuses.Unknown;
     public bool IsDone => Latest?.Status == SmsStatuses.Delivered;
     public bool IsPlain => State.Length > 0 && !IsProblem && !IsDone;
-    public bool IsReady => CanEdit && selected && SmsText.Clean(text).Length is > 0 and <= SmsText.MaxLength;
+    public bool IsReady => CanEdit && selected && SmsText.Clean(text).Length is > 0 and <= SmsText.MaxLength && !SmsTemplates.HasGap(text);
+
+    // Ponowne wypełnienie treści nie zmienia wyboru odbiorcy ani VAT.
+    public void Keep(TaxSmsLine old)
+    {
+        if (!CanEdit || !old.CanEdit) return;
+        selected = old.selected;
+        if (HasVatChoice && includeVat != old.includeVat) { includeVat = old.includeVat; Reset(); }
+    }
+
+    // Treść z luką po brakującej wartości nie wyjdzie; pominięta kwota to tylko ostrzeżenie — użytkownik może chcieć jej nie podawać.
+    public string Warning
+    {
+        get
+        {
+            if (!CanEdit || !ShowsText) return "";
+            if (SmsTemplates.HasGap(text)) return "W treści brakuje wartości oznaczonej „brak”. Wpisz ją powyżej albo usuń z treści.";
+            var missing = Included.Where(x => x.AmountText is { } amount && !SmsText.Clean(text).Contains(SmsText.Clean(amount), StringComparison.Ordinal)).Select(x => $"{x.Title ?? "Podatek"} {x.AmountText} zł").ToArray();
+            return missing.Length == 0 ? "" : $"Treść nie podaje kwoty: {string.Join(", ", missing)}.";
+        }
+    }
+    private TaxSmsDeadline[] Included => includeVat ? [.. draft.Own, .. draft.Vat] : draft.Own;
 
     private void Reset() { full = (includeVat ? draft.VatText : draft.OwnText) ?? ""; text = plain ? SmsText.WithoutPolishLetters(full) : full; }
 
-    public void UsePlain(bool value) { if (ordered) return; plain = value; text = plain ? SmsText.WithoutPolishLetters(full) : full; Changed(nameof(Text)); Changed(nameof(Info)); changed(); }
+    public void UsePlain(bool value) { if (ordered) return; plain = value; text = plain ? SmsText.WithoutPolishLetters(full) : full; Changed(nameof(Text)); Changed(nameof(Info)); Changed(nameof(Warning)); changed(); }
 
-    public TaxSmsMessage Message() => new(ContactId, draft.Phone, text, includeVat ? [.. draft.Own, .. draft.Vat] : draft.Own, WasSent);
+    public TaxSmsMessage Message() => new(ContactId, draft.Phone, text, Included, WasSent);
 
     public void Ordered(TaxSmsItem item) { ordered = true; Latest = item; Changed(string.Empty); }
 

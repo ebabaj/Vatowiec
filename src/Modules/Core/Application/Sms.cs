@@ -65,20 +65,37 @@ public static class TaxSmsComposer
         return reason is null ? null : $"{x.Title}, {x.PeriodName} — {reason}";
     }
 
-    // „Firma ABC: podatki za 11.2026. Ryczałt 1 234,00 zł do 21.12.2026, VAT 2 500,00 zł do 28.12.2026.”
-    public static string? Text(string company, IReadOnlyCollection<TaxDeadline> deadlines)
+    // Dane szablonu: teksty już w zapisie wybranym przez firmę. Kwot się tu nie liczy ani nie zaokrągla. null — nie ma o czym pisać.
+    public static SmsTemplateData? Data(string company, string recipient, IReadOnlyCollection<TaxDeadline> deadlines, IReadOnlyCollection<SmsItem> items, string? dateFormat, IReadOnlyCollection<TaxSmsValue> values)
     {
         if (deadlines.Count == 0) return null;
-        var rows = deadlines.OrderBy(x => x.Date).ThenBy(x => x.Kind == TaxDeadlineKinds.VatPayment).ToArray();
-        var periods = rows.Select(Period).Distinct().ToArray();
-        var common = periods.Length == 1;
-        var items = rows.Select(x => $"{Name(x.Kind)}{(common ? "" : " za " + Period(x))} {Amount(x.Amount!.Value)} zł do {x.Date:dd.MM.yyyy}");
-        return SmsText.Clean($"{company}: {(rows.Length == 1 ? "podatek" : "podatki")}{(common ? " za " + periods[0] : "")}. {string.Join(", ", items)}.");
+        var rows = deadlines.OrderBy(x => x.Date).ThenBy(x => x.Kind == TaxDeadlineKinds.VatPayment).Select(x => (Code: SmsItems.CodeOf(x.Kind),
+            Due: new SmsTemplateDue(Item(items, x.Kind).Name, SmsItems.Amount(Item(items, x.Kind), x.Amount!.Value), Period(x), SmsDates.Format(x.Date, dateFormat)))).ToArray();
+        var periods = rows.Select(x => x.Due.Period).Distinct().ToArray();
+        // Skrót „vat” wskazuje jedną należność; przy dwóch okresach nie wiadomo którą, więc szablon musi użyć listy „naleznosci”.
+        return new(company, recipient, periods.Length == 1 ? periods[0] : null, SmsDates.Format(deadlines.Min(x => x.Date), dateFormat), [.. rows.Select(x => x.Due)],
+            [.. SmsItems.BuiltIn.Select(x => new SmsTemplateVariable(x.Code, items.FirstOrDefault(i => i.Code == x.Code)?.Name ?? x.Name, rows.Where(r => r.Code == x.Code).ToArray() is [var only] ? only.Due : null, null)),
+             .. items.Where(x => !SmsItems.IsBuiltIn(x.Code)).Select(x => new SmsTemplateVariable(x.Code, x.Name, null, Value(x, values.FirstOrDefault(v => v.Code == x.Code), dateFormat)))]);
     }
 
-    private static string Name(string kind) => kind switch { TaxDeadlineKinds.LumpSum => "Ryczałt", TaxDeadlineKinds.VatPayment => "VAT", _ => "PIT" };
+    public static SmsItem Item(IReadOnlyCollection<SmsItem> items, string kind) => items.FirstOrDefault(x => x.Code == SmsItems.CodeOf(kind)) ?? SmsItems.BuiltIn.Single(x => x.Code == SmsItems.CodeOf(kind));
+
+    // Wartość wpisana przez operatora, w zapisie tej zmiennej; null — nie podano.
+    private static string? Value(SmsItem x, TaxSmsValue? value, string? dateFormat) => value is null ? null : x.Type switch
+    {
+        SmsItemTypes.Text => string.IsNullOrWhiteSpace(value.Text) ? null : value.Text.Trim(),
+        SmsItemTypes.Date => value.Date is { } date ? SmsDates.Format(date, dateFormat) : null,
+        _ => value.Amount is { } amount ? SmsItems.Amount(x, amount) : null
+    };
 
     private static string Period(TaxDeadline x) => x.PeriodName.Contains("kwartał", StringComparison.Ordinal) ? $"{(x.Period % 100 + 2) / 3} kw. {x.Period / 100}" : $"{x.Period % 100:00}.{x.Period / 100}";
-
-    private static string Amount(decimal value) => value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"));
 }
+
+// ADR-105 §10: dane szablonu SMS. Nazwy zmiennych w szablonie (firma, wlasciciel, okres, termin, naleznosci, pit, ryczalt, vat; pola nazwa, kwota, okres, termin)
+// są kontraktem z szablonami firm: dodawaj nowe, istniejących nie zmieniaj.
+public sealed record SmsTemplateDue(string Name, string Amount, string Period, string Date);
+
+// Due — należność programu, Value — własna zmienna. Oba puste — w tym SMS-ie nie ma tej wartości.
+public sealed record SmsTemplateVariable(string Code, string Name, SmsTemplateDue? Due, string? Value);
+
+public sealed record SmsTemplateData(string Company, string Recipient, string? Period, string Date, SmsTemplateDue[] Dues, SmsTemplateVariable[] Variables);

@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Vatowiec.Desktop;
 using Vatowiec.Desktop.Services;
 using Vatowiec.Desktop.ViewModels;
@@ -202,6 +204,73 @@ public sealed class SmsDesktopTests
         Assert.Contains("jest włączona", model.Status);
         Assert.False(new CompanySmsSettingsViewModel(api, company, Host(), () => true, () => false, _ => { }).CanManage);
     }
+
+    [Fact]
+    public async Task Company_EditsTemplatesNamesAndVariables_AndSavesThemTogether()
+    {
+        var company = Guid.NewGuid();
+        var model = new CompanySmsSettingsViewModel(api, company, Host(), () => true, () => true, _ => { });
+        await model.Load();
+        Assert.Equal(["Szablon programu — domyślny"], model.Templates.Select(x => x.Label));
+        Assert.False(model.CanEditTemplate); model.RemoveTemplate(); Assert.Single(model.Templates); // szablonu programu nie zmienia się ani nie usuwa
+        model.AddTemplate();
+        Assert.Equal(("Szablon 1", SmsTemplates.Program, true), (model.Current!.Name, model.Current.Content, model.CanEditTemplate));
+        model.Current.Name = "Krótki"; model.IsDefault = true;
+        Assert.Equal(["Szablon programu", "Krótki — domyślny"], model.Templates.Select(x => x.Label));
+        model.NewVariable = "PIT-4"; model.AddVariable(); model.NewVariable = "pit-4"; model.AddVariable();
+        Assert.Contains("już jest", messages[^1]);
+        var row = model.Items.Single(x => x.IsOwn);
+        Assert.Equal(("pit_4", "PIT-4 {{ pit_4 }} zł", "1 234,00 zł"), (row.Code, row.Snippet, row.Sample));
+        model.Items.Single(x => x.Code == SmsItems.LumpSum).Name = "PPE";
+        row.Places = SmsItemRow.PlacesChoices.Single(x => x.Code == "0"); row.Thousands = SmsItemRow.ThousandsChoices.Single(x => x.Code == "");
+        Assert.Equal("1234 zł", row.Sample);
+        await model.ShowSample();
+        Assert.True(model.IsSampleText); Assert.Equal("pit_4", api.Tested!.Items![^1].Code);
+        api.Sample = new(null, "Błąd"); await model.ShowSample(); Assert.True(model.IsSampleProblem);
+        row.Separator = SmsItemRow.DecimalChoices.Single(x => x.Code == "."); row.Thousands = SmsItemRow.ThousandsChoices.Single(x => x.Code == ".");
+        await model.Save(); Assert.Null(api.SavedCompany); Assert.Contains("ten sam znak", messages[^1]);
+        row.Thousands = SmsItemRow.ThousandsChoices[0];
+        await model.Save();
+        Assert.Equal(("Krótki", true, 0), (api.SavedCompany!.Templates!.Single().Name, api.SavedCompany.Templates![0].IsDefault, api.SavedCompany.Templates[0].Id));
+        Assert.Equal([("pit", "PIT"), ("ryczalt", "PPE"), ("vat", "VAT"), ("pit_4", "PIT-4")], api.SavedCompany.Items!.Select(x => (x.Code, x.Name)));
+        Assert.Equal("Krótki", model.Current!.Name); // zapis nie zmienia wybranego szablonu
+        model.RemoveTemplate(); model.RemoveVariable(model.Items.Single(x => x.IsOwn));
+        Assert.True(model.Templates.Single().IsDefault); Assert.DoesNotContain(model.Items, x => x.IsOwn);
+    }
+
+    [Fact]
+    public async Task Panel_TemplateAndOwnValues_RefillText_AndGapBlocksSending()
+    {
+        SmsTemplate[] templates = [new(0, SmsTemplates.ProgramName, "", true), new(3, "Z PIT-4", "")];
+        api.Fill = x =>
+        {
+            var draft = TaxCalendarFakeApi.Draft(5, "Jan Fikcyjny", vat: true);
+            var pit4 = x.Values?.SingleOrDefault(v => v.Code == "pit_4")?.Amount;
+            return new TaxSmsPreview(null, [], "Fikcyjna", 0.10m, [x.TemplateId != 3 ? draft : draft with { VatText = $"PIT-4 {(pit4 is { } a ? DocumentText.Amount(a) : SmsTemplates.Gap("PIT-4"))} zł, VAT 200,00 zł", OwnText = "PIT",
+                Own = [draft.Own[0] with { AmountText = "100,00", Title = "Zaliczka" }], Vat = [draft.Vat[0] with { AmountText = "200,00" }] }])
+            { Templates = templates, TemplateId = x.TemplateId ?? 0, Fields = x.TemplateId == 3 ? [new("pit_4", "PIT-4")] : [] };
+        };
+        var screen = await Screen(kinds: [TaxDeadlineKinds.VatPayment]);
+        await screen.SendSms();
+        var panel = screen.Sms;
+        Assert.Equal((true, false, SmsTemplates.ProgramName), (panel.HasTemplates, panel.HasFields, panel.Template!.Name));
+        panel.Template = templates[1]; await panel.Refilling;
+        Assert.Equal((3, true, false), (api.Fills[^1].TemplateId, panel.HasFields, panel.CanSend));
+        Assert.Contains("brakuje wartości", panel.Lines[0].Warning);
+        panel.Fields[0].Text = "abc"; await panel.Refilling;
+        Assert.Contains("Podaj kwotę", panel.Fields[0].Problem); Assert.False(panel.CanSend);
+        panel.Fields[0].Text = "1 234,5"; await panel.Refilling;
+        Assert.Equal((1234.5m, true), (api.Fills[^1].Values!.Single().Amount, panel.CanSend));
+        Assert.StartsWith("PIT-4 1 234,50 zł", SmsText.Clean(panel.Lines[0].Text));
+        Assert.Equal("Treść nie podaje kwoty: Zaliczka 100,00 zł.", panel.Lines[0].Warning); // tylko ostrzeżenie
+        panel.Lines[0].Text += " i PIT 100,00 zł"; Assert.Equal("", panel.Lines[0].Warning);
+        // Wybór użytkownika i wpisane wartości zostają przy zmianie szablonu tam i z powrotem.
+        panel.Lines[0].IncludeVat = false;
+        panel.Template = templates[0]; await panel.Refilling;
+        Assert.False(panel.Lines[0].IncludeVat);
+        panel.Template = templates[1]; await panel.Refilling;
+        Assert.Equal(("1 234,5", 1234.5m), (panel.Fields[0].Text, api.Fills[^1].Values!.Single().Amount));
+    }
 }
 
 public sealed partial class TaxCalendarFakeApi
@@ -226,7 +295,13 @@ public sealed partial class TaxCalendarFakeApi
         return new(contact, name, problem is null ? "+48500000000" : null, problem, tax, own ? "Zapłać: PIT 100,00 zł do 20.11.2026." : "", firm, vat ? "Zapłać: PIT 100,00 zł do 20.11.2026, VAT 200,00 zł do 25.11.2026." : "", previous is null ? [] : [previous]);
     }
 
-    public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsDeadline[] value) { Previews.Add(value); return Task.FromResult(Preview(value)); }
+    public readonly List<TaxSmsPreviewRequest> Fills = [];
+    public Func<TaxSmsPreviewRequest, TaxSmsPreview>? Fill;
+    public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsPreviewRequest value) { Fills.Add(value); Previews.Add(value.Deadlines!); return Task.FromResult(Fill?.Invoke(value) ?? Preview(value.Deadlines!)); }
+    public SaveSmsCompanyRequest? SavedCompany;
+    public SmsTemplateTest Sample = new("Przykład 1 234,00 zł", null);
+    public SmsTemplateTestRequest? Tested;
+    public Task<SmsTemplateTest> TestSmsTemplate(Guid companyId, SmsTemplateTestRequest value) { Tested = value; return Task.FromResult(Sample); }
     public Task<TaxSmsItem[]> SendTaxSms(Guid companyId, TaxSmsRequest value)
     {
         if (SendFails is { } error) throw error;
@@ -242,7 +317,12 @@ public sealed partial class TaxCalendarFakeApi
     public Task<SmsGatewayStatus> CheckSmsGateway() { pending = true; return Task.FromResult(Gateway()); }
     public Task<SmsGatewayStatus> SmsGatewayState() { pending = GatewaySilent; return Task.FromResult(Gateway()); }
     public Task<SmsCompanyResponse> SmsCompany(Guid companyId) => Task.FromResult(company ??= new(companyId, false, null, SavedKey is not null, savedSender, "AAAAAAAAAAE="));
-    public Task<SmsCompanyResponse> SaveSmsCompany(Guid companyId, SaveSmsCompanyRequest value) => Task.FromResult(company = new(companyId, value.IsEnabled, value.SenderName, SavedKey is not null, savedSender, "AAAAAAAAAAI="));
+    public Task<SmsCompanyResponse> SaveSmsCompany(Guid companyId, SaveSmsCompanyRequest value)
+    {
+        SavedCompany = value;
+        return Task.FromResult(company = new(companyId, value.IsEnabled, value.SenderName, SavedKey is not null, savedSender, "AAAAAAAAAAI=")
+        { DateFormat = value.DateFormat!, Items = value.Items!, Templates = [.. value.Templates!.Select((x, i) => x with { Id = i + 1 })] });
+    }
 }
 
 // Okna w prawdziwym Windows (VATOWIEC_REAL_UI=1, każdy test osobnym przebiegiem).
@@ -314,14 +394,32 @@ public sealed partial class DesktopTests
             enabled.IsChecked = true;
             Click(window, "SaveCompanySms");
             await Until(() => Find<SelectableTextBlock>(window, "CompanySmsStatus").Text!.Contains("jest włączona"));
+            // Szablon: nowy, wstawka w miejscu kursora, własna zmienna, podgląd i zapis.
+            Find<TextBox>(window, "CompanySmsNewVariable").Text = "PIT-4";
+            Click(window, "CompanySmsAddVariable");
+            Click(window, "CompanySmsAddTemplate");
+            var content = await Shown<TextBox>(window, "CompanySmsTemplateContent");
+            await Until(() => !content.IsReadOnly && Find<ItemsControl>(window, "CompanySmsSnippets").IsVisible);
+            content.Text = "Podatki: "; content.CaretIndex = content.Text.Length;
+            await Task.Delay(100);
+            var snippet = Find<ItemsControl>(window, "CompanySmsSnippets").GetVisualDescendants().OfType<Button>().Single(x => x.Content as string == "PIT-4");
+            snippet.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Until(() => content.Text == "Podatki: PIT-4 {{ pit_4 }} zł");
+            Click(window, "CompanySmsSample");
+            await Until(() => Find<SelectableTextBlock>(window, "CompanySmsSampleText").Text!.Contains("1 234,00"));
+            Snapshot(window, "sms-firma-gora");
             Find<Button>(window, "SaveCompanySms").BringIntoView(); await Task.Delay(150);
             Snapshot(window, "sms-firma");
+            Click(window, "SaveCompanySms");
+            await Until(() => api.Calendar.SavedCompany?.Templates?.Length == 1);
+            Assert.Equal(("Szablon 1", "Podatki: PIT-4 {{ pit_4 }} zł"), (api.Calendar.SavedCompany!.Templates![0].Name, api.Calendar.SavedCompany.Templates[0].Content));
         });
     }
 
     private sealed partial class FakeApi
     {
-        public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsDeadline[] value) => Calendar.PreviewTaxSms(companyId, value);
+        public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsPreviewRequest value) => Calendar.PreviewTaxSms(companyId, value);
+        public Task<SmsTemplateTest> TestSmsTemplate(Guid companyId, SmsTemplateTestRequest value) => Calendar.TestSmsTemplate(companyId, value);
         public Task<TaxSmsItem[]> SendTaxSms(Guid companyId, TaxSmsRequest value) => Calendar.SendTaxSms(companyId, value);
         public Task<TaxSmsItem[]> TaxSmsStates(Guid companyId, int[] ids) => Calendar.TaxSmsStates(companyId, ids);
         public Task<SmsInstallationResponse> SmsInstallation() => Calendar.SmsInstallation();

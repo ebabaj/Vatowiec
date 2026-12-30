@@ -47,6 +47,8 @@ danych i dostosowuje je do nowej wersji.
 - **SMS do właściciela o podatkach.** Na ekranie „Terminy podatkowe” zaznaczasz jeden lub kilka terminów, a program przygotowuje SMS z kwotą i datą zapłaty.
   Przed wysłaniem widzisz treść, odbiorców i koszt. Potem program pokazuje, czy SMS doręczono. Wysyłka jest na początku wyłączona, a program nigdy nie wysyła
   SMS-ów sam. Potrzebne jest własne, płatne konto w serwisie SMS-fly — zobacz [instrukcję](docs/sms.md).
+- **Własna treść SMS-ów.** W ustawieniach firmy tworzysz szablony, zmieniasz nazwy podatków (np. PPE zamiast Ryczałt) oraz wygląd kwot i dat. Możesz dodać własne pozycje, np. PIT-4 albo ZUS
+  pracowników, i wpisywać ich wartości przed wysłaniem. Program ostrzega też przed ogólną nazwą nadawcy, np. „Info”, bo telefon odbiorcy może pokazać inną.
 
 ## 0.2.6 — 27 grudnia 2026
 

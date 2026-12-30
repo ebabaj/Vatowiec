@@ -110,7 +110,7 @@ public sealed class SmsSqlTests
             // Spółka dwóch wspólników na ryczałcie: każdy ma inny podatek za listopad; VAT z wysłanego pliku.
             using var db = factory.Create("", A);
             db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
-            await db.SmsSettings.ExecuteDeleteAsync();
+            await db.SmsSettings.ExecuteDeleteAsync(); await db.SmsTemplates.ExecuteDeleteAsync(); await db.SmsItems.ExecuteDeleteAsync();
             await db.KpirEntries.ExecuteDeleteAsync(); await db.RevenueEntries.ExecuteDeleteAsync();
             await db.SocialContributions.ExecuteDeleteAsync(); await db.ClosedPeriods.ExecuteDeleteAsync(); await db.TaxYearSettings.ExecuteDeleteAsync();
             await db.ContractorContacts.Where(x => x.ContractorId == 0 && x.PositionId == ContactPosition.OwnerId).ExecuteDeleteAsync();
@@ -138,7 +138,7 @@ public sealed class SmsSqlTests
             var (root, sms) = ($"/api/v1/companies/{A}", $"/api/v1/companies/{A}/tax-calendar/sms");
             async Task<TaxCalendarResponse> Calendar() => await Ok<TaxCalendarResponse>(client, HttpMethod.Get, root + "/tax-calendar?from=2026-12-01&to=2026-12-31");
             async Task<TaxDeadline> Term(string kind, int? contact = null) => (await Calendar()).Deadlines.Single(x => x.Kind == kind && x.Period == 202611 && x.ContactId == contact);
-            Task<TaxSmsPreview> Preview(params TaxDeadline[] rows) => Ok<TaxSmsPreview>(client, HttpMethod.Post, sms + "/preview", rows.Select(TaxSmsDeadline.Of).ToArray());
+            Task<TaxSmsPreview> Preview(params TaxDeadline[] rows) => Ok<TaxSmsPreview>(client, HttpMethod.Post, sms + "/preview", new TaxSmsPreviewRequest([.. rows.Select(TaxSmsDeadline.Of)]));
             var (taxJan, taxAnna, vat) = (await Term(TaxDeadlineKinds.LumpSum, jan.Id), await Term(TaxDeadlineKinds.LumpSum, anna.Id), await Term(TaxDeadlineKinds.VatPayment));
             Assert.Equal((850m, 1700m, 2500m), (taxJan.Amount, taxAnna.Amount, vat.Amount));
 
@@ -181,7 +181,7 @@ public sealed class SmsSqlTests
             Assert.True((await Calendar()).SmsEnabled);
 
             // Bez prawa „Wysyłka SMS” serwer odmawia podglądu i wysyłki.
-            Assert.Equal(HttpStatusCode.Forbidden, (await Call(other, HttpMethod.Post, sms + "/preview", new[] { TaxSmsDeadline.Of(taxJan) })).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Call(other, HttpMethod.Post, sms + "/preview", new TaxSmsPreviewRequest([TaxSmsDeadline.Of(taxJan)]))).Status);
             Assert.Equal(HttpStatusCode.Forbidden, (await Call(other, HttpMethod.Post, sms, Request(Message("Treść", [taxJan])))).Status);
 
             // Podgląd: każdy wspólnik dostaje swój podatek, VAT — do wyboru; brak numeru jest nazwany.
@@ -195,6 +195,38 @@ public sealed class SmsSqlTests
             Assert.DoesNotContain("1 700", draft.OwnText + draft.VatText);
             var social = (await Calendar()).Deadlines.First(x => x.Kind == TaxDeadlineKinds.Social);
             Assert.Contains("SMS dotyczy tylko", Assert.Single((await Preview(taxJan, social)).Notes));
+
+            // Własny szablon, nazwa należności i zmienna wypełniana przez operatora; błędnych ustawień serwer nie zapisze.
+            var smsPath = root + "/integrations/sms/";
+            SaveSmsCompanyRequest Change(string content, params SmsItem[] items) => new(true, null, company.RowVersion)
+            {
+                DateFormat = "d MMMM",
+                Items = [.. SmsItems.BuiltIn.Select(x => x.Code == SmsItems.LumpSum ? x with { Name = "PPE", Decimals = 0 } : x), .. items],
+                Templates = [new(0, "Krótki", content, true), new(0, "Drugi", SmsTemplates.Program)]
+            };
+            var pit4 = new SmsItem("pit_4", "PIT-4", Thousands: ".");
+            await Refused(client, HttpMethod.Put, smsPath, Change("{{ pit_4 }}"), HttpStatusCode.BadRequest, "pit_4");
+            await Refused(client, HttpMethod.Put, smsPath, Change("x", pit4 with { Thousands = "," }), HttpStatusCode.BadRequest, "sms_settings_invalid");
+            var stale = Change("x");
+            company = await Ok<SmsCompanyResponse>(client, HttpMethod.Put, smsPath, Change("{{ ryczalt.nazwa }} {{ ryczalt.kwota }} do {{ ryczalt.termin }}, PIT-4 {{ pit_4 }}", pit4));
+            await Refused(client, HttpMethod.Put, smsPath, stale, HttpStatusCode.Conflict, "configuration_stale");
+            Assert.Equal(["Drugi", "Krótki"], company.Templates.Select(x => x.Name));
+            Assert.Equal((" ", 0, "."), (company.Items.Single(x => x.Name == "PPE").Thousands, company.Items.Single(x => x.Name == "PPE").Decimals, company.Items[^1].Thousands));
+            Assert.Contains("SmsTemplates", (await db.CompanyProfileChanges.OrderByDescending(x => x.Id).FirstAsync()).AfterJson);
+            Assert.Contains("PIT-4", (await Ok<SmsTemplateTest>(client, HttpMethod.Post, smsPath + "template-test", new SmsTemplateTestRequest("PIT-4 {{ pit_4 }}", company.Items, "dd.MM"))).Text);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Call(other, HttpMethod.Post, smsPath + "template-test", new SmsTemplateTestRequest("x", null, null))).Status);
+            Task<TaxSmsPreview> Filled(int? template, params TaxSmsValue[] values) => Ok<TaxSmsPreview>(client, HttpMethod.Post, sms + "/preview", new TaxSmsPreviewRequest([TaxSmsDeadline.Of(taxJan)], template, values));
+            var own = await Filled(null);
+            Assert.Equal(("PPE 850 do 21 grudnia, PIT-4 [PIT-4: brak]", "pit_4", 3, "850"), (own.Drafts[0].OwnText, own.Fields.Single().Code, own.Templates.Length, own.Drafts[0].Own[0].AmountText));
+            await Refused(client, HttpMethod.Post, sms, Request(Message(own.Drafts[0].OwnText!, [taxJan])), HttpStatusCode.BadRequest, "tax_sms_text");
+            Assert.Equal("PPE 850 do 21 grudnia, PIT-4 1.234,50", (await Filled(null, new TaxSmsValue("pit_4", 1234.5m))).Drafts[0].OwnText);
+            Assert.StartsWith(companyName, (await Filled(0)).Drafts[0].OwnText);
+            Assert.Contains("już nie ma", (await Filled(int.MaxValue)).Notes[^1]);
+            // Zamiana nazw i domyślnego w jednym zapisie, potem powrót do ustawień programu.
+            company = await Ok<SmsCompanyResponse>(client, HttpMethod.Put, smsPath, new SaveSmsCompanyRequest(true, null, company.RowVersion) { Templates = [.. company.Templates.Select(x => x with { Name = x.Name == "Drugi" ? "Krótki" : "Drugi", IsDefault = !x.IsDefault })] });
+            Assert.Equal(("Krótki", SmsTemplates.Program), company.Templates.Where(x => x.IsDefault).Select(x => (x.Name, x.Content)).Single());
+            company = await Ok<SmsCompanyResponse>(client, HttpMethod.Put, smsPath, new SaveSmsCompanyRequest(true, null, company.RowVersion) { DateFormat = SmsDates.Default, Items = SmsItems.BuiltIn, Templates = [] });
+            Assert.Empty(company.Templates);
 
             // Odmowy: kwota wspólnika, zmieniona kwota, brak numeru, inny numer niż w podglądzie.
             await Refused(client, HttpMethod.Post, sms, Request(Message("Treść", [taxAnna])), HttpStatusCode.Conflict, "tax_sms_other_owner");

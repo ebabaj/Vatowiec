@@ -343,7 +343,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<SmsGatewayStatus> SmsGatewayState() => throw new NotSupportedException();
     Task<SmsCompanyResponse> SmsCompany(Guid companyId) => throw new NotSupportedException();
     Task<SmsCompanyResponse> SaveSmsCompany(Guid companyId, SaveSmsCompanyRequest value) => throw new NotSupportedException();
-    Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsDeadline[] value) => throw new NotSupportedException();
+    Task<SmsTemplateTest> TestSmsTemplate(Guid companyId, SmsTemplateTestRequest value) => throw new NotSupportedException();
+    Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsPreviewRequest value) => throw new NotSupportedException();
     Task<TaxSmsItem[]> SendTaxSms(Guid companyId, TaxSmsRequest value) => throw new NotSupportedException();
     Task<TaxSmsItem[]> TaxSmsStates(Guid companyId, int[] ids) => throw new NotSupportedException();
     Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
@@ -737,7 +738,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<SmsGatewayStatus> SmsGatewayState() => Get<SmsGatewayStatus>(SmsPath + "/state");
     public Task<SmsCompanyResponse> SmsCompany(Guid companyId) => Get<SmsCompanyResponse>($"api/v1/companies/{companyId}/integrations/sms");
     public Task<SmsCompanyResponse> SaveSmsCompany(Guid companyId, SaveSmsCompanyRequest value) => Write<SmsCompanyResponse>($"api/v1/companies/{companyId}/integrations/sms", value, true);
-    public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsDeadline[] value) => Write<TaxSmsPreview>($"api/v1/companies/{companyId}/tax-calendar/sms/preview", value, false);
+    public Task<SmsTemplateTest> TestSmsTemplate(Guid companyId, SmsTemplateTestRequest value) => Write<SmsTemplateTest>($"api/v1/companies/{companyId}/integrations/sms/template-test", value, false);
+    public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsPreviewRequest value) => Write<TaxSmsPreview>($"api/v1/companies/{companyId}/tax-calendar/sms/preview", value, false);
     public Task<TaxSmsItem[]> SendTaxSms(Guid companyId, TaxSmsRequest value) => Write<TaxSmsItem[]>($"api/v1/companies/{companyId}/tax-calendar/sms", value, false);
     public Task<TaxSmsItem[]> TaxSmsStates(Guid companyId, int[] ids) => Get<TaxSmsItem[]>($"api/v1/companies/{companyId}/tax-calendar/sms/state?ids={string.Join(',', ids)}");
     public async Task MarkTaxDeadline(Guid companyId, TaxDeadlineMarkRequest value)

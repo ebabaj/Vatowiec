@@ -13,7 +13,39 @@ internal sealed class SmsSettingsConfiguration : IEntityTypeConfiguration<SmsSet
         b.ToTable("SmsSettings", "core", t => t.HasCheckConstraint("CK_SmsSettings_Singleton", "[Id] = 1"));
         b.HasKey(x => x.Id); b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.SenderName).HasColumnType("varchar(11)");
+        b.Property(x => x.DateFormat).HasColumnType("varchar(20)");
         b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}
+
+internal sealed class SmsTemplateSettingConfiguration : IEntityTypeConfiguration<SmsTemplateSetting>
+{
+    public void Configure(EntityTypeBuilder<SmsTemplateSetting> b)
+    {
+        b.ToTable("SmsTemplates", "core", t => t.HasCheckConstraint("CK_SmsTemplates_Name", DocumentModel.NotBlank("Name")));
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Name).HasMaxLength(SmsTemplates.MaxName);
+        b.Property(x => x.Content).HasMaxLength(SmsTemplates.MaxContent);
+        b.HasIndex(x => x.Name).IsUnique();
+        b.HasIndex(x => x.IsDefault).IsUnique().HasFilter("[IsDefault] = 1");
+    }
+}
+
+internal sealed class SmsItemSettingConfiguration : IEntityTypeConfiguration<SmsItemSetting>
+{
+    public void Configure(EntityTypeBuilder<SmsItemSetting> b)
+    {
+        b.ToTable("SmsItems", "core", t =>
+        {
+            t.HasCheckConstraint("CK_SmsItems_Name", DocumentModel.NotBlank("Name"));
+            t.HasCheckConstraint("CK_SmsItems_Type", TaxPeriodModel.In("Type", SmsItemTypes.All));
+            t.HasCheckConstraint("CK_SmsItems_Decimals", "[Decimals] <= 2");
+        });
+        b.HasKey(x => x.Code); b.Property(x => x.Code).HasColumnType($"varchar({SmsItems.MaxCode})").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Name).HasMaxLength(SmsItems.MaxName);
+        b.Property(x => x.Type).HasColumnType("varchar(10)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Thousands).HasMaxLength(1);
+        b.Property(x => x.DecimalSeparator).HasMaxLength(1);
     }
 }
 

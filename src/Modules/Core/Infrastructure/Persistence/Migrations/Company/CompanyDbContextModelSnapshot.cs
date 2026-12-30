@@ -7612,10 +7612,60 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.SmsItemSetting", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasColumnType("varchar(40)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("DecimalSeparator")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)");
+
+                    b.Property<byte>("Decimals")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Thousands")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("varchar(10)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("SmsItems", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_SmsItems_Decimals", "[Decimals] <= 2");
+
+                            t.HasCheckConstraint("CK_SmsItems_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
+
+                            t.HasCheckConstraint("CK_SmsItems_Type", "[Type] IN ('Amount', 'Text', 'Date')");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.SmsSettings", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ChangedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DateFormat")
+                        .HasColumnType("varchar(20)");
 
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("bit");
@@ -7634,6 +7684,42 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("SmsSettings", "core", t =>
                         {
                             t.HasCheckConstraint("CK_SmsSettings_Singleton", "[Id] = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.SmsTemplateSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasFilter("[IsDefault] = 1");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("SmsTemplates", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_SmsTemplates_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
                         });
                 });
 

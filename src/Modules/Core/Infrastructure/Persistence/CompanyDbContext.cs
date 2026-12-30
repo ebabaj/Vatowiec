@@ -77,6 +77,8 @@ public sealed class CompanyDbContext(
     public DbSet<TaxReturnEntry> TaxReturnEntries => Set<TaxReturnEntry>(); // ADR-103
     // ADR-105: SMS-y o podatkach do zapłaty.
     public DbSet<SmsSettings> SmsSettings => Set<SmsSettings>();
+    public DbSet<SmsTemplateSetting> SmsTemplates => Set<SmsTemplateSetting>();
+    public DbSet<SmsItemSetting> SmsItems => Set<SmsItemSetting>();
     public DbSet<TaxNotification> TaxNotifications => Set<TaxNotification>();
     public DbSet<TaxNotificationDeadline> TaxNotificationDeadlines => Set<TaxNotificationDeadline>();
     public DbSet<SocialContribution> SocialContributions => Set<SocialContribution>();
@@ -279,9 +281,11 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new KpirEntryConfiguration());
         Filter<TaxYearSetting>(modelBuilder); Filter<ClosedPeriod>(modelBuilder); Filter<SocialContribution>(modelBuilder); Filter<DeadlineMark>(modelBuilder); Filter<TaxReturnEntry>(modelBuilder); Filter<KpirEntry>(modelBuilder);
         modelBuilder.ApplyConfiguration(new SmsSettingsConfiguration());
+        modelBuilder.ApplyConfiguration(new SmsTemplateSettingConfiguration());
+        modelBuilder.ApplyConfiguration(new SmsItemSettingConfiguration());
         modelBuilder.ApplyConfiguration(new TaxNotificationConfiguration());
         modelBuilder.ApplyConfiguration(new TaxNotificationDeadlineConfiguration());
-        Filter<SmsSettings>(modelBuilder); Filter<TaxNotification>(modelBuilder); Filter<TaxNotificationDeadline>(modelBuilder);
+        Filter<SmsSettings>(modelBuilder); Filter<SmsTemplateSetting>(modelBuilder); Filter<SmsItemSetting>(modelBuilder); Filter<TaxNotification>(modelBuilder); Filter<TaxNotificationDeadline>(modelBuilder);
         // ADR-080: import historii ze starego VATowca.
         modelBuilder.ApplyConfiguration(new LegacyImportBatchConfiguration());
         Filter<LegacyImportBatch>(modelBuilder);

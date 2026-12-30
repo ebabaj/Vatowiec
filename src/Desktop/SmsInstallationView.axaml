@@ -10,6 +10,7 @@
     <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.AutomationId="SmsStatus"/>
     <SelectableTextBlock Text="{Binding Connection}" TextWrapping="Wrap" IsVisible="{Binding Connection, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="SmsConnection"/>
     <SelectableTextBlock Text="{Binding UnknownSender}" TextWrapping="Wrap" Foreground="{x:Static vm:MessageTones.WarningBrush}" IsVisible="{Binding UnknownSender, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    <SelectableTextBlock Text="{Binding SenderWarning}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" IsVisible="{Binding SenderWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
     <TextBlock Text="Klucz API (puste pole = klucz bez zmian; zapisany klucz nigdy nie jest wyświetlany)" TextWrapping="Wrap"/>
     <TextBox x:Name="KeyInput" PasswordChar="●" MaxLength="64" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="SmsKey"/>
     <TextBlock Text="Nazwa nadawcy — tak jak w koncie SMS-fly" TextWrapping="Wrap"/>

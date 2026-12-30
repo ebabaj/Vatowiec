@@ -23,13 +23,36 @@ public sealed class SmsGatewayState
     public decimal? PartPrice { get; set; }
 }
 
-// Baza firmy: włącznik, domyślnie wyłączony.
+// Baza firmy: włącznik, domyślnie wyłączony. ChangedAtUtc zmienia się przy każdym zapisie, więc wersja wiersza obejmuje też szablony i zapis należności.
 public sealed class SmsSettings
 {
     public int Id { get; private set; } = 1;
     public bool IsEnabled { get; set; }
     public string? SenderName { get; set; }
+    public string? DateFormat { get; set; } // SharedContracts.SmsDates; puste — domyślny
+    public DateTimeOffset? ChangedAtUtc { get; set; }
     public byte[] RowVersion { get; private set; } = [];
+}
+
+// ADR-105 §10: szablon treści (Liquid). Bez domyślnego firma używa szablonu programu.
+public sealed class SmsTemplateSetting
+{
+    public int Id { get; private set; }
+    public string Name { get; set; } = "";
+    public string Content { get; set; } = "";
+    public bool IsDefault { get; set; }
+}
+
+// Nazwa i zapis liczby jednej należności (SharedContracts.SmsItems.BuiltIn) albo własnej zmiennej. Należność bez wiersza ma ustawienia programu.
+public sealed class SmsItemSetting
+{
+    public string Code { get; set; } = "";
+    public int Position { get; set; }
+    public string Name { get; set; } = "";
+    public string Type { get; set; } = "Amount"; // SharedContracts.SmsItemTypes
+    public string Thousands { get; set; } = " ";
+    public byte Decimals { get; set; } = 2;
+    public string DecimalSeparator { get; set; } = ",";
 }
 
 // ADR-104 §5 pkt 9, ADR-105 §3.3: SMS o podatkach do jednego właściciela. Odbiorcy, treści i autora nie zmienia się po zapisaniu (wyzwalacz) — zmienia się tylko

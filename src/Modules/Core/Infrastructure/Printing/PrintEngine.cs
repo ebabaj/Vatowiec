@@ -24,7 +24,7 @@ public static class PrintEngine
     public const int MaxTemplateLength = 1_000_000;
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
     private const string PagesKey = "Vatowiec.Pages", NamedPagesKey = "Vatowiec.NamedPages";
-    private static readonly FluidParser Parser = new();
+    internal static readonly FluidParser Parser = new();
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
     // Separator tysięcy — zwykła spacja (twarda spacja kultury pl-PL byłaby kodowana jako &#xA0;); kwoty w szablonach
     // domyślnych są w komórkach bez łamania wierszy.

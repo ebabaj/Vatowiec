@@ -9,6 +9,7 @@ using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Integrations;
 using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 using static Vatowiec.Api.Endpoints.EndpointResults;
@@ -131,13 +132,34 @@ public static class SmsEndpoints
         var group = companies.MapGroup("/{companyId:guid}/integrations/sms").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         group.MapGet("/", ReadCompany);
         group.MapPut("/", SaveCompany);
+        group.MapPost("/template-test", TestTemplate);
     }
 
     private static async Task<SmsCompanyResponse> Company(Guid companyId, CompanyDbContext db, SystemDbContext system, CancellationToken ct)
     {
-        var row = await db.SmsSettings.AsNoTracking().SingleOrDefaultAsync(ct);
+        var settings = await new SmsSettingsStore(db).Read(ct);
         var installation = await system.SmsConfigurations.AsNoTracking().Select(x => new { HasKey = x.ProtectedApiKey != null, x.SenderName }).SingleAsync(ct);
-        return new(companyId, row?.IsEnabled == true, row?.SenderName, installation.HasKey, installation.SenderName, row is null ? null : Convert.ToBase64String(row.RowVersion));
+        return new(companyId, settings.IsEnabled, settings.SenderName, installation.HasKey, installation.SenderName, settings.RowVersion)
+        {
+            DateFormat = settings.DateFormat,
+            Items = settings.Items,
+            Templates = settings.Templates
+        };
+    }
+
+    private static Task<string> CompanyName(Guid companyId, SystemDbContext system, CancellationToken ct) => system.Companies.AsNoTracking().Where(x => x.Id == companyId).Select(x => x.Name).SingleAsync(ct);
+
+    // Podgląd szablonu na wymyślonych kwotach — także niezapisanego. Niczego nie zmienia i nie wysyła.
+    private static async Task<IResult> TestTemplate(Guid companyId, SmsTemplateTestRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    {
+        var ct = http.RequestAborted;
+        await using var access = await s.Resolver.Resolve(http.UserId(), companyId, Settings, s.Env.IsDevelopment(), ct);
+        if (!await s.Csrf.IsValidRequest(http)) return CsrfInvalid();
+        var items = value?.Items ?? SmsItems.BuiltIn;
+        if (items.Length > SmsItems.MaxOwn + SmsItems.BuiltIn.Length || items.Any(x => x is null)) return Error(400, "sms_settings_invalid", "Niepoprawna lista zmiennych.");
+        if (items.Select(SmsItems.Problem).FirstOrDefault(x => x is not null) is { } problem) return Results.Ok(new SmsTemplateTest(null, problem));
+        var result = await SmsTemplateEngine.Test(value?.Content, await CompanyName(companyId, s.System, ct), items, value?.DateFormat);
+        return Results.Ok(new SmsTemplateTest(result.Text, result.Problem));
     }
 
     private static async Task<IResult> ReadCompany(Guid companyId, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
@@ -154,26 +176,19 @@ public static class SmsEndpoints
         var sender = Blank(value.SenderName);
         if (sender is not null && !SmsSender.IsValid(sender)) return Error(400, "sms_sender_invalid", SmsSender.Rule);
         if (await http.AuditActor(s.System) is not { } actor) return NoAuditActor();
-        var db = access.Context;
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, "SmsSettings", ct);
-        var row = await db.SmsSettings.SingleOrDefaultAsync(ct);
-        if (value.RowVersion != (row is null ? null : Convert.ToBase64String(row.RowVersion))) return Error(409, "configuration_stale", "Ustawienia SMS zmieniły się. Odśwież stan przed ponownym zapisem.");
-        string Snapshot() => JsonSerializer.Serialize(new { SmsEnabled = row?.IsEnabled == true, SmsSender = row?.SenderName });
-        var before = Snapshot();
-        if (row is null) db.SmsSettings.Add(row = new SmsSettings());
-        (row.IsEnabled, row.SenderName) = (value.IsEnabled, sender);
-        if (Snapshot() is var after && after != before) db.CompanyProfileChanges.Add(new CompanyProfileChange(actor.Id, actor.Issuer, actor.Name, s.Clock.GetUtcNow(), actor.CorrelationId, before, after));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return Results.Ok(await Company(companyId, db, s.System, ct));
+        if (value.Items?.Any(x => x is null) == true || value.Templates?.Any(x => x is null) == true) return Error(400, "sms_settings_invalid", "Niepoprawna lista szablonów albo zmiennych.");
+        return await IncomeTaxEndpoints.Respond(async () =>
+        {
+            await new SmsSettingsStore(access.Context).Save(value, sender, await CompanyName(companyId, s.System, ct), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), s.Clock.GetUtcNow(), ct);
+            return Results.Ok(await Company(companyId, access.Context, s.System, ct));
+        });
     }
 
     // --- Terminy podatkowe ---
 
     public static void MapTaxSms(this RouteGroupBuilder calendar)
     {
-        calendar.MapPost("/sms/preview", (Guid companyId, TaxSmsDeadline[]? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s, IBankAccountValidator accounts) =>
+        calendar.MapPost("/sms/preview", (Guid companyId, TaxSmsPreviewRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s, IBankAccountValidator accounts) =>
             Send(companyId, http, s, accounts, async (service, _, ct) => await service.Preview(value, ct)));
         calendar.MapPost("/sms", (Guid companyId, TaxSmsRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s, IBankAccountValidator accounts) =>
             Send(companyId, http, s, accounts, async (service, actor, ct) => await service.Create(value, actor, ct)));

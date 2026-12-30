@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Integrations;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Infrastructure.Persistence;
@@ -18,39 +19,58 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
 
     // --- Podgląd ---
 
-    public async Task<TaxSmsPreview> Preview(TaxSmsDeadline[]? selected, CancellationToken ct)
+    // Szablon i wartości własnych zmiennych wybiera operator; treść może potem poprawić ręcznie.
+    public async Task<TaxSmsPreview> Preview(TaxSmsPreviewRequest? request, CancellationToken ct)
     {
-        if (selected is not { Length: > 0 and <= TaxSmsRequest.MaxDeadlines } || selected.Any(x => x is null))
+        var selected = request?.Deadlines;
+        if (selected is not { Length: > 0 and <= TaxSmsRequest.MaxDeadlines } || selected.Any(x => x is null) || request!.Values?.Any(x => x is null) == true)
             throw Error(400, "tax_sms_invalid", $"Zaznacz od 1 do {TaxSmsRequest.MaxDeadlines} terminów.");
-        var (problem, sender) = await Setup(ct);
+        var settings = await new SmsSettingsStore(db).Read(ct);
+        var (problem, sender) = await Setup(settings, ct);
         if (problem is not null) return new(problem, [], null, null, []);
         var deadlines = await Current(selected, ct);
-        var notes = deadlines.Select(TaxSmsComposer.Problem).OfType<string>().ToArray();
+        var notes = deadlines.Select(TaxSmsComposer.Problem).OfType<string>().ToList();
+        if (SmsSender.Warning(sender) is { } general) notes.Add(general);
         var usable = deadlines.Where(x => TaxSmsComposer.Problem(x) is null).ToArray();
         var owners = await Owners(ct);
         var vat = usable.Where(x => !TaxSmsComposer.IsOwnTax(x.Kind)).ToArray();
-        if (usable.Length == 0) return new("Żaden z zaznaczonych terminów nie nadaje się do SMS-a.", notes, sender, null, []);
-        if (owners.Length == 0) return new("Firma nie ma kontaktu „Właściciel”. Dodaj go na karcie swojej firmy, w zakładce „Kontakty”, razem z numerem telefonu.", notes, sender, null, []);
+        if (usable.Length == 0) return new("Żaden z zaznaczonych terminów nie nadaje się do SMS-a.", [.. notes], sender, null, []);
+        if (owners.Length == 0) return new("Firma nie ma kontaktu „Właściciel”. Dodaj go na karcie swojej firmy, w zakładce „Kontakty”, razem z numerem telefonu.", [.. notes], sender, null, []);
+        var template = settings.Template(request.TemplateId);
+        if (template is null) { notes.Add("Wybranego szablonu już nie ma — użyto domyślnego."); template = settings.Template(null)!; }
+        var values = request.Values ?? [];
         var name = await CompanyName(ct);
         var previous = await Related(usable.Select(x => x.Period), ct);
-        TaxSmsDraft[] drafts = [.. owners.Select(owner =>
+        List<TaxSmsDraft> drafts = [];
+        foreach (var owner in owners)
         {
             var own = usable.Where(x => TaxSmsComposer.IsOwnTax(x.Kind) && x.ContactId == owner.Id).ToArray();
-            if (own.Length == 0 && vat.Length == 0) return null;
+            if (own.Length == 0 && vat.Length == 0) continue;
             var keys = own.Concat(vat).Select(x => (x.Kind, x.Period, x.ContactId)).ToHashSet();
-            return new TaxSmsDraft(owner.Id, owner.Name, owner.Phone, owner.Problem, [.. own.Select(TaxSmsDeadline.Of)], TaxSmsComposer.Text(name, own),
-                [.. vat.Select(TaxSmsDeadline.Of)], vat.Length == 0 ? null : TaxSmsComposer.Text(name, [.. own, .. vat]),
-                [.. previous.Where(x => x.Message.ContactId == owner.Id && keys.Contains((x.Kind, x.Period, x.TaxpayerId))).Select(x => x.Message).DistinctBy(x => x.Id).OrderByDescending(x => x.Id)]);
-        }).OfType<TaxSmsDraft>()];
+            async Task<string?> Text(params TaxDeadline[] rows)
+            {
+                if (TaxSmsComposer.Data(name, owner.Name, rows, settings.Items, settings.DateFormat, values) is not { } data) return null;
+                var result = await SmsTemplateEngine.Render(template.Content, data);
+                if (result.Problem is { } broken && $"{template.Name}: {broken}" is var note && !notes.Contains(note)) notes.Add(note);
+                return result.Text ?? "";
+            }
+            TaxSmsDeadline Row(TaxDeadline x) => TaxSmsDeadline.Of(x) with { AmountText = SmsItems.Amount(TaxSmsComposer.Item(settings.Items, x.Kind), x.Amount!.Value) };
+            drafts.Add(new(owner.Id, owner.Name, owner.Phone, owner.Problem, [.. own.Select(Row)], await Text(own), [.. vat.Select(Row)], vat.Length == 0 ? null : await Text([.. own, .. vat]),
+                [.. previous.Where(x => x.Message.ContactId == owner.Id && keys.Contains((x.Kind, x.Period, x.TaxpayerId))).Select(x => x.Message).DistinctBy(x => x.Id).OrderByDescending(x => x.Id)]));
+        }
         var price = await system.SmsGatewayStates.AsNoTracking().Select(x => x.PartPrice).SingleOrDefaultAsync(ct);
-        return new(null, notes, sender, price, drafts);
+        return new(null, [.. notes], sender, price, [.. drafts])
+        {
+            Templates = [.. settings.Choices.Select(x => x with { Content = "" })],
+            TemplateId = template.Id,
+            Fields = [.. settings.Items.Where(x => !SmsItems.IsBuiltIn(x.Code) && SmsTemplateEngine.Uses(template.Content, x.Code))]
+        };
     }
 
     // Czego brakuje do wysyłki; nadawca firmy ma pierwszeństwo przed domyślnym.
-    private async Task<(string? Problem, string? Sender)> Setup(CancellationToken ct)
+    private async Task<(string? Problem, string? Sender)> Setup(SmsSettingsStore.State settings, CancellationToken ct)
     {
-        var settings = await db.SmsSettings.AsNoTracking().SingleOrDefaultAsync(ct);
-        if (settings is not { IsEnabled: true })
+        if (!settings.IsEnabled)
             return ("Wysyłka SMS-ów jest w tej firmie wyłączona. Włącz ją w Ustawieniach firmy → Integracje zewnętrzne → SMS.", null);
         var installation = await system.SmsConfigurations.AsNoTracking().Select(x => new { HasKey = x.ProtectedApiKey != null, x.SenderName }).SingleOrDefaultAsync(ct);
         if (installation is not { HasKey: true })
@@ -92,12 +112,13 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
             throw Error(400, "tax_sms_invalid", "Wybierz odbiorców i terminy.");
         var texts = messages.Select(x => SmsText.Clean(x.Text)).ToArray();
         if (texts.Any(x => x.Length is 0 or > SmsText.MaxLength)) throw Error(400, "tax_sms_text", $"Treść SMS-a ma od 1 do {SmsText.MaxLength} znaków.");
+        if (texts.FirstOrDefault(SmsTemplates.HasGap) is not null) throw Error(400, "tax_sms_text", "W treści SMS-a brakuje wartości — uzupełnij pola oznaczone „brak” albo usuń je z treści.");
         var store = new TaxItemStore(db, clock);
         var hash = TaxItemStore.Hash(messages);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, AuditRecord, ct);
         if (await store.Replay<int[]>(AuditRecord, request.OperationId, hash, actor, ct) is { } saved) return await States(db, saved, ct);
-        var (problem, sender) = await Setup(ct);
+        var (problem, sender) = await Setup(await new SmsSettingsStore(db).Read(ct), ct);
         if (problem is not null) throw Error(409, "tax_sms_unavailable", problem);
 
         var deadlines = (await Current([.. messages.SelectMany(x => x.Deadlines!)], ct)).ToDictionary(x => (x.Kind, x.Period, x.ContactId));

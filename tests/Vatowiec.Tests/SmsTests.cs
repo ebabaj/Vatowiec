@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Infrastructure.Integrations;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Tests;
@@ -169,17 +170,75 @@ public sealed class SmsTests
     private static TaxDeadline Deadline(string kind, decimal? amount, string state = TaxDeadlineStates.Open, int period = 202611, int? contact = null, string name = "listopad 2026", int day = 21) =>
         new(kind, period, contact, new(2026, 12, day), new(2026, 12, day), kind == TaxDeadlineKinds.VatPayment ? "Wpłata VAT" : "Ryczałt", name, null, amount, state, null, "");
 
+    private static async Task<SmsTemplateEngine.Result> Render(string content, TaxDeadline[] rows, SmsItem[]? items = null, string? dates = null, params TaxSmsValue[] values) =>
+        await SmsTemplateEngine.Render(content, TaxSmsComposer.Data("Firma ABC", "Jan Fikcyjny", rows, items ?? SmsItems.BuiltIn, dates, values)!);
+    private static async Task<string> Text(params TaxDeadline[] rows) => (await Render(SmsTemplates.Program, rows)).Text!;
+
     [Fact]
-    public void Composer_NamesTaxPeriodAmountAndDay()
+    public async Task ProgramTemplate_NamesTaxPeriodAmountAndDay()
     {
         var (tax, vat) = (Deadline(TaxDeadlineKinds.LumpSum, 1234m, contact: 5), Deadline(TaxDeadlineKinds.VatPayment, 2500m, day: 28));
-        var text = TaxSmsComposer.Text("Firma ABC", [vat, tax])!;
+        var text = await Text(vat, tax);
         Assert.Equal("Firma ABC: podatki za 11.2026. Ryczałt 1 234,00 zł do 21.12.2026, VAT 2 500,00 zł do 28.12.2026.", text);
         Assert.False(SmsText.Measure(SmsText.WithoutPolishLetters(text)).IsUnicode);
-        Assert.Equal("Firma ABC: podatek za 11.2026. PIT 10,50 zł do 21.12.2026.", TaxSmsComposer.Text("Firma ABC", [Deadline(TaxDeadlineKinds.IncomeTax, 10.5m)]));
+        Assert.Equal("Firma ABC: podatek za 11.2026. PIT 10,50 zł do 21.12.2026.", await Text(Deadline(TaxDeadlineKinds.IncomeTax, 10.5m)));
         Assert.Equal("Firma ABC: podatki. VAT za 4 kw. 2026 5,00 zł do 20.12.2026, Ryczałt za 11.2026 1 234,00 zł do 21.12.2026.",
-            TaxSmsComposer.Text("Firma ABC", [tax, Deadline(TaxDeadlineKinds.VatPayment, 5m, period: 202612, name: "4. kwartał 2026", day: 20)]));
-        Assert.Null(TaxSmsComposer.Text("Firma ABC", []));
+            await Text(tax, Deadline(TaxDeadlineKinds.VatPayment, 5m, period: 202612, name: "4. kwartał 2026", day: 20)));
+        Assert.Null(TaxSmsComposer.Data("Firma ABC", "Jan Fikcyjny", [], SmsItems.BuiltIn, null, []));
+    }
+
+    [Fact]
+    public async Task OwnTemplate_UsesNamesFormatsAndOperatorValues()
+    {
+        SmsItem[] items = [new("ryczalt", "PPE", Thousands: ".", Decimals: 0), new("vat", "VAT-7", Thousands: "", DecimalSeparator: "."), new("pit_4", "PIT-4"), new("kto", "Księgowa", SmsItemTypes.Text), new("dzien", "Dzień", SmsItemTypes.Date)];
+        TaxDeadline[] rows = [Deadline(TaxDeadlineKinds.LumpSum, 1234m, contact: 5), Deadline(TaxDeadlineKinds.VatPayment, 12500.5m, day: 28)];
+        const string content = "{{ wlasciciel }}: {{ ryczalt.nazwa }} {{ ryczalt.kwota }}, {{ vat.nazwa }} {{ vat.kwota }} do {{ vat.termin }}. PIT-4 {{ pit_4 }} do {{ dzien }}. {{ kto }}";
+        Assert.Equal("Jan Fikcyjny: PPE 1.234, VAT-7 12500.50 do 28 grudnia 2026. PIT-4 3 456,70 do 15 grudnia 2026. Ola",
+            (await Render(content, rows, items, "d MMMM yyyy", new("pit_4", 3456.7m), new("kto", Text: " Ola "), new("dzien", Date: new(2026, 12, 15)))).Text);
+        // Wartość, której nikt nie podał, zostawia widoczną lukę — nigdy zero ani puste miejsce; warunek ją pomija.
+        var gap = (await Render(content, [rows[1]], items)).Text!;
+        Assert.Contains("[PPE: brak] [PPE: brak]", gap); Assert.Contains("PIT-4 [PIT-4: brak]", gap);
+        Assert.True(SmsTemplates.HasGap(gap)); Assert.False(SmsTemplates.HasGap("Zapłać [pilne] 10 zł"));
+        Assert.Equal("Firma ABC", (await Render("{{ firma }}{% if ryczalt %} {{ ryczalt.kwota }}{% endif %}{% if pit_4 %} {{ pit_4 }}{% endif %}", [rows[1]], items)).Text);
+        // Dwa okresy VAT: skrót nie wskazuje żadnego, więc też jest luką.
+        Assert.Contains("[VAT-7: brak]", (await Render("{{ vat.kwota }}", [rows[1], Deadline(TaxDeadlineKinds.VatPayment, 5m, period: 202610, day: 20)], items)).Text);
+        Assert.True(SmsTemplateEngine.Uses(content, "pit_4")); Assert.False(SmsTemplateEngine.Uses("pit_4 {{ pit_40 }}", "pit_4"));
+    }
+
+    [Theory]
+    [InlineData("", "pusty")]
+    [InlineData("{% if vat %}", "składni")]
+    [InlineData("{{ vatt.kwota }}", "vatt")]
+    [InlineData("{{ vat.kwtoa }}", "kwtoa")]
+    [InlineData("{% unless pit %}{{ literowka }}{% endunless %}", "literowka")] // widać dopiero bez PIT
+    [InlineData("{{ firma | nieznany }}", "nieznany")]
+    [InlineData("{% for i in (1..100000) %}x{% endfor %}", "wypełnić")]
+    public async Task Template_WithMistake_IsNamedBeforeSaving(string content, string expected)
+    {
+        var result = await SmsTemplateEngine.Test(content, "Firma ABC", SmsItems.BuiltIn, null);
+        Assert.Null(result.Text); Assert.Contains(expected, result.Problem);
+        Assert.Null((await SmsTemplateEngine.Test(SmsTemplates.Program, "Firma ABC", SmsItems.BuiltIn, null)).Problem);
+    }
+
+    [Theory]
+    [InlineData("1234", " ", 2, ",", "1 234,00")]
+    [InlineData("1234567.8", ".", 2, ",", "1.234.567,80")]
+    [InlineData("1234.5", "", 2, ".", "1234.50")]
+    [InlineData("1234", "'", 0, ",", "1'234")]
+    [InlineData("1234.56", " ", 0, ",", "1 234,56")] // grosze nigdy nie giną
+    [InlineData("1234.5", " ", 1, ",", "1 234,5")]
+    [InlineData("1234.56", " ", 1, ",", "1 234,56")]
+    public void AmountFormat_NeverChangesValue(string value, string thousands, int decimals, string separator, string expected) =>
+        Assert.Equal(expected, SmsItems.Amount(new("x", "X", SmsItemTypes.Amount, thousands, decimals, separator), decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Fact]
+    public void Variables_GetStableSafeCodes()
+    {
+        Assert.Equal(["pit_4", "zus_pracownikow", "zmienna_4_x", "vat_2", "pit_4_2", "zmienna"], new[] { "PIT-4", "ZUS pracowników", "4 x", "VAT", "PIT 4", "—" }.Select(x => SmsItems.NewCode(x, x == "PIT 4" ? ["pit_4"] : [])));
+        Assert.All(new[] { "pit_4", "zus_pracownikow" }, x => Assert.Null(SmsItems.Problem(new(x, "Nazwa"))));
+        foreach (var wrong in new SmsItem[] { new("firma", "X"), new("Pit", "X"), new("a-b", "X"), new("a", " "), new("a", "X", "Inny"), new("a", "X", Thousands: ","), new("a", "X", Decimals: 3), new("vat", "X", SmsItemTypes.Text) }) Assert.NotNull(SmsItems.Problem(wrong));
+        Assert.Equal(["07.12.2026", "7 grudnia", "07.12.2026"], new[] { SmsDates.Default, "d MMMM", "HH:mm" }.Select(x => SmsDates.Format(new(2026, 12, 7), x)));
+        Assert.Contains("ogólna", SmsSender.Warning("INFO")); Assert.Null(SmsSender.Warning("BIURO ABC")); Assert.Null(SmsSender.Warning(null));
     }
 
     [Theory]

@@ -35,6 +35,7 @@ public sealed class SmsInstallationViewModel(IVatowiecApiClient api, ScreenHost 
         : g.Problem is { } problem ? $"{problem} (sprawdzono {TaxSmsText.Time(at)})"
         : $"Połączenie działa (sprawdzono {TaxSmsText.Time(at)})." + (g.Balance is { } balance ? $" Saldo: {DocumentText.Amount(balance)} zł." : "") +
             (g.PartPrice is { } price ? $" Jedna część SMS-a: {TaxSmsText.Price(price)}." : "") + (g.Senders.Length > 0 ? $" Nazwy nadawcy w koncie: {string.Join(", ", g.Senders)}." : " W koncie nie ma jeszcze zatwierdzonej nazwy nadawcy.");
+    public string SenderWarning => SmsSender.Warning(settings?.SenderName) ?? "";
     public bool IsConnectionProblem => gateway is { IsPending: false, Problem: not null } || UnknownSender.Length > 0;
     // Nazwa inna niż w koncie: SMS-fly odrzuci wiadomość.
     public string UnknownSender => settings?.SenderName is { } name && gateway is { IsPending: false, Senders.Length: > 0 } g && !g.Senders.Contains(name, StringComparer.Ordinal)
@@ -96,48 +97,6 @@ public sealed class SmsInstallationViewModel(IVatowiecApiClient api, ScreenHost 
         }
         finally { polling = false; }
     }
-
-    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
-    internal void Refresh() => Changed(string.Empty);
-}
-
-// ADR-105 §4: Ustawienia firmy → SMS — włącznik (domyślnie wyłączony) i własna nazwa nadawcy.
-public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid companyId, ScreenHost host, Func<bool> isOpen, Func<bool> hasIntegrationsRight, Action<Guid> ensureCompany) : INotifyPropertyChanged
-{
-    private SmsCompanyResponse? settings;
-    private bool isEnabled;
-    private string senderName = "";
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-    public bool CanManage => isOpen() && !host.IsBusy() && settings != null && hasIntegrationsRight();
-    public bool IsEnabled { get => isEnabled; set { isEnabled = value; Changed(); } }
-    public string SenderName { get => senderName; set { senderName = value ?? ""; Changed(); } }
-    public string Status => settings is not { } s ? "Stan niepobrany"
-        : (s.IsEnabled ? "Wysyłka SMS-ów jest włączona." : "Wysyłka SMS-ów jest wyłączona.") +
-            (!s.InstallationReady ? " Administrator musi jeszcze podać klucz SMS-fly w Ustawieniach instalacji → Integracje zewnętrzne → SMS." : "") +
-            ((s.SenderName ?? s.DefaultSender) is { } name ? $" Nadawca: {name}." : " Nie ustalono nazwy nadawcy.");
-
-    public async Task Load()
-    {
-        settings = null;
-        try { Accept(await api.SmsCompany(companyId)); }
-        catch (NotSupportedException) { }
-    }
-
-    private void Accept(SmsCompanyResponse value)
-    {
-        ensureCompany(value.CompanyId);
-        settings = value;
-        (IsEnabled, SenderName) = (value.IsEnabled, value.SenderName ?? "");
-    }
-
-    public Task Save() => !CanManage ? Task.CompletedTask : host.Run(async () =>
-    {
-        var sender = SenderName.Trim();
-        if (sender.Length > 0 && !SmsSender.IsValid(sender)) throw new ArgumentException(SmsSender.Rule);
-        Accept(await api.SaveSmsCompany(companyId, new(IsEnabled, sender.Length == 0 ? null : sender, settings!.RowVersion)));
-        host.Report(settings!.IsEnabled ? "Włączono SMS-y w tej firmie. Wysyła je użytkownik z prawem „Wysyłka SMS” na ekranie RAPORTY → Terminy podatkowe." : "SMS-y w tej firmie są wyłączone.");
-    });
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     internal void Refresh() => Changed(string.Empty);

@@ -28,6 +28,13 @@ public static class SmsSender
 
     public static bool IsValid(string? name) => name is { Length: >= 3 and <= 11 } && name.Trim().Length == name.Length && name.Any(char.IsAsciiLetter) &&
         name.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '.' or '-' or '_' or '&');
+
+    private static readonly HashSet<string> General = new(StringComparer.OrdinalIgnoreCase)
+        { "Info", "Informacja", "SMS", "SMS Info", "InfoSMS", "Infolinia", "Wiadomosc", "Wiadomosci", "Powiadom", "Alert", "Test" };
+
+    // Pierwsza prawdziwa wysyłka (2026-12-30): SMS-fly przyjął i doręczył SMS od „Info”, a telefon pokazał „Wiadomosc”. Kto podmienił nazwę, nie wiadomo.
+    public static string? Warning(string? name) => name is not null && General.Contains(name)
+        ? $"Nazwa nadawcy „{name}” jest ogólna. SMS-fly ją przyjmuje, ale telefon odbiorcy może pokazać inną, np. „Wiadomosc”. Zarejestruj w SMS-fly nazwę swojej firmy i wpisz ją w ustawieniach SMS." : null;
 }
 
 // --- Ustawienia instalacji: jedno konto SMS-fly (administrator) ---
@@ -48,21 +55,47 @@ public sealed record DeleteSmsKeyRequest(string? RowVersion, bool Confirm);
 // --- Ustawienia firmy ---
 
 // InstallationReady — administrator zapisał klucz; DefaultSender — nadawca, gdy firma nie poda własnego.
-public sealed record SmsCompanyResponse(Guid CompanyId, bool IsEnabled, string? SenderName, bool InstallationReady, string? DefaultSender, string? RowVersion);
-public sealed record SaveSmsCompanyRequest(bool IsEnabled, string? SenderName, string? RowVersion);
+public sealed record SmsCompanyResponse(Guid CompanyId, bool IsEnabled, string? SenderName, bool InstallationReady, string? DefaultSender, string? RowVersion)
+{
+    public string DateFormat { get; init; } = SmsDates.Default;
+    public SmsItem[] Items { get; init; } = SmsItems.BuiltIn; // najpierw należności programu, potem własne zmienne
+    public SmsTemplate[] Templates { get; init; } = [];
+}
+
+// Pola puste (null) zostają bez zmian. Templates — cała lista: szablon, którego w niej nie ma, zostaje usunięty.
+public sealed record SaveSmsCompanyRequest(bool IsEnabled, string? SenderName, string? RowVersion)
+{
+    public string? DateFormat { get; init; }
+    public SmsItem[]? Items { get; init; }
+    public SmsTemplate[]? Templates { get; init; }
+}
 
 // --- Wysyłka z ekranu „Terminy podatkowe” ---
 
 // Termin w wiadomości. Date i Amount — to, co widział użytkownik; serwer sprawdza je z kalendarzem przed zapisem.
 public sealed record TaxSmsDeadline(string? Kind, int Period, int? ContactId, DateOnly Date, decimal? Amount, string? Title = null)
 {
+    // Kwota w zapisie wybranym dla tej należności — panel sprawdza, czy treść ją podaje.
+    public string? AmountText { get; init; }
+
     public static TaxSmsDeadline Of(TaxDeadline x) => new(x.Kind, x.Period, x.ContactId, x.Date, x.Amount, x.Title);
 }
 
 // Jedna wiadomość do jednego właściciela. Own — jego podatek dochodowy, Vat — wpłata VAT firmy; każdą treść podaje serwer, a użytkownik może ją poprawić.
 public sealed record TaxSmsDraft(int ContactId, string Recipient, string? Phone, string? Problem, TaxSmsDeadline[] Own, string? OwnText, TaxSmsDeadline[] Vat, string? VatText, TaxSmsItem[] Previous);
 
-public sealed record TaxSmsPreview(string? Problem, string[] Notes, string? SenderName, decimal? PartPrice, TaxSmsDraft[] Drafts);
+// Wartość własnej zmiennej wpisana przez operatora przy przygotowaniu wiadomości; pole według rodzaju zmiennej.
+public sealed record TaxSmsValue(string? Code, decimal? Amount = null, string? Text = null, DateOnly? Date = null);
+
+// TemplateId puste — szablon domyślny firmy, 0 — szablon programu.
+public sealed record TaxSmsPreviewRequest(TaxSmsDeadline[]? Deadlines, int? TemplateId = null, TaxSmsValue[]? Values = null);
+
+public sealed record TaxSmsPreview(string? Problem, string[] Notes, string? SenderName, decimal? PartPrice, TaxSmsDraft[] Drafts)
+{
+    public SmsTemplate[] Templates { get; init; } = []; // do wyboru, bez treści
+    public int TemplateId { get; init; }
+    public SmsItem[] Fields { get; init; } = []; // własne zmienne użyte w tym szablonie
+}
 
 public sealed record TaxSmsMessage(int ContactId, string? Phone, string? Text, TaxSmsDeadline[]? Deadlines, bool Repeat = false);
 

@@ -18,6 +18,26 @@
     </WrapPanel>
     <ScrollViewer>
       <StackPanel Spacing="4">
+        <WrapPanel ItemSpacing="16" LineSpacing="4" IsVisible="{Binding HasLines}">
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasTemplates}">
+            <TextBlock Text="Szablon" VerticalAlignment="Center"/>
+            <ComboBox ItemsSource="{Binding Templates}" SelectedItem="{Binding Template, Mode=TwoWay}" Width="240" ToolTip.Tip="Zmiana wpisuje treść SMS-ów od nowa." AutomationProperties.AutomationId="TaxSmsTemplate">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:SmsTemplate"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Fields}" AutomationProperties.AutomationId="TaxSmsFields">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="16" LineSpacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TaxSmsField">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                  <TextBox Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" PlaceholderText="{Binding Hint}" MaxLength="100" Width="130" ToolTip.Tip="Po wyjściu z pola program wpisze wartość do treści SMS-ów od nowa." AutomationProperties.Name="{Binding Label}"/>
+                  <TextBlock Text="{Binding Problem}" VerticalAlignment="Center" Foreground="{DynamicResource AppErrorTextBrush}"/>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </WrapPanel>
         <ItemsControl ItemsSource="{Binding Notes}" AutomationProperties.AutomationId="TaxSmsNotes">
           <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -33,6 +53,7 @@
                 <StackPanel IsVisible="{Binding ShowsText}" Spacing="2">
                   <TextBox Text="{Binding Text, Mode=TwoWay}" IsReadOnly="{Binding !CanEdit}" MaxLength="{x:Static contracts:SmsText.MaxLength}" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Treść SMS-a"/>
                   <SelectableTextBlock Text="{Binding Info}" Classes="previewLabel" TextWrapping="Wrap"/>
+                  <SelectableTextBlock Text="{Binding Warning}" IsVisible="{Binding Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
                 <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsPlain}" TextWrapping="Wrap"/>
                 <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsDone}" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap"/>
