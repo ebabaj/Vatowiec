@@ -50,12 +50,29 @@ w treści jest napis „[PIT-4: brak]”, a SMS-a nie da się wysłać.
 1. Otwórz **RAPORTY → Terminy podatkowe** i zaznacz jeden lub kilka terminów. Kilka zaznaczysz z klawiszem Ctrl albo Shift.
 2. Wybierz **SMS do właściciela…**. Program pokaże odbiorców, treść, liczbę części i przybliżony koszt.
    Możesz wybrać inny szablon, wpisać wartości własnych zmiennych i poprawić treść. Zmiana szablonu albo wartości wpisuje treść od nowa, więc ręczne poprawki rób na końcu.
-3. Wybierz **Wyślij** i potwierdź. Wysłanego SMS-a nie można cofnąć.
+3. Wybierz, kiedy SMS ma wyjść (niżej).
+4. Wybierz **Zaplanuj** albo **Wyślij** i potwierdź. Wysłanego SMS-a nie można cofnąć.
 
 - Każdy wspólnik dostaje osobny SMS ze swoim podatkiem. VAT firmy dodajesz ptaszkiem „Dodaj VAT firmy”; przy jednym właścicielu jest dodany od razu.
 - „Bez polskich liter” często zmniejsza koszt: taki SMS mieści 160 znaków zamiast 70.
 - Do właściciela, który dostał już SMS o tym terminie, program wyśle kolejny dopiero, gdy go zaznaczysz i potwierdzisz.
 - W SMS-ie nie ma numeru rachunku ani odsyłaczy.
+
+## Kiedy SMS wyjdzie
+
+| Wybór | Co się stanie |
+|---|---|
+| **Wyślij X dni przed terminem płatności** | Program liczy dni robocze wstecz od najwcześniejszego terminu w SMS-ie. Proponuje 2 dni i godzinę 9:00 |
+| **Wyślij w wybranym dniu i o wybranej godzinie** | Sam wybierasz dzień i godzinę |
+| **Wyślij teraz** | SMS wychodzi od razu |
+
+Własną liczbę dni i godzinę ustawisz w **Ustawienia firmy → Integracje zewnętrzne → SMS**. Godziny są polskie.
+
+- Zaplanowany SMS program od razu przekazuje do SMS-fly. Gdy zobaczysz stan „Zaplanowany”, możesz wyłączyć komputer.
+- **Zaplanowanego SMS-a nie da się zmienić w programie.** Zatrzymasz go tylko w koncie SMS-fly. Przycisk **Odwołaj** działa, dopóki SMS czeka w kolejce.
+- Jeśli kwota podatku się zmieni, zaplanowany SMS i tak poda starą. Zatrzymaj go w koncie SMS-fly i zaplanuj nowy.
+- Jeśli programu nie uda się połączyć z SMS-fly przed wybraną godziną, SMS dostanie stan „Nie wysłano”. Program nie wysyła spóźnionych SMS-ów.
+- Wyłączenie SMS-ów w ustawieniach firmy nie zatrzymuje tych, które są już zaplanowane.
 
 ## Stan SMS-a
 
@@ -64,6 +81,7 @@ Stan jest w panelu, w szczegółach terminu i w kolumnie „SMS”.
 | Stan | Co znaczy |
 |---|---|
 | W kolejce | Program jeszcze go nie przekazał albo czeka na odpowiedź serwisu |
+| Zaplanowany na… | Serwis przyjął SMS i wyśle go o podanej godzinie |
 | Przyjęty | Serwis przyjął SMS |
 | Wysłany | SMS wyszedł do operatora; doręczenia jeszcze nie potwierdzono |
 | Doręczony | Telefon odebrał SMS |
@@ -78,4 +96,4 @@ Dopisek „inna kwota” w kolumnie „SMS” znaczy, że podatek zmienił się 
 - **„Brakuje środków”** — doładuj konto i odczekaj 5 minut. Wcześniej serwis powtórzy poprzednią odmowę.
 - **„SMS-fly odrzucił klucz API”** — sprawdź klucz i to, czy w koncie jest włączony protokół HTTP.
 - **„SMS-fly nie zna tej nazwy nadawcy”** — wpisz nazwę dokładnie tak jak w koncie.
-- **SMS długo jest w kolejce** — na serwerze musi działać internet i usługa VATowiec Operations. Po godzinie program kończy próby stanem „Nie wysłano”.
+- **SMS długo jest w kolejce** — na serwerze musi działać internet i usługa VATowiec Operations. Po godzinie program kończy próby stanem „Nie wysłano”; przy zaplanowanym SMS-ie próbuje do wybranej godziny.

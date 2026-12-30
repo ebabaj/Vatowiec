@@ -15,10 +15,11 @@ public sealed class SmsDesktopTests
     private readonly List<string> messages = [], asked = [];
     private readonly TaxCalendarFakeApi api = new() { SmsEnabled = true };
     private bool agree = true;
+    private DateTimeOffset now = new(2026, 11, 10, 9, 0, 0, TimeSpan.FromHours(1));
 
     private async Task<TaxCalendarViewModel> Screen(bool right = true, params string[] kinds)
     {
-        var screen = new TaxCalendarViewModel(api, Guid.NewGuid(), "Test", true, action => action(), messages.Add, now: () => new(2026, 11, 10, 9, 0, 0, TimeSpan.FromHours(1)))
+        var screen = new TaxCalendarViewModel(api, Guid.NewGuid(), "Test", true, action => action(), messages.Add, now: () => now)
         { CanSendSms = right, Confirm = text => { asked.Add(text); return Task.FromResult(agree); }, OpenOwner = () => { messages.Add("kontakt"); return Task.CompletedTask; } };
         await screen.Load();
         if (kinds.Length > 0) screen.Marked = [.. screen.Rows.Where(x => kinds.Contains(x.Item.Kind))];
@@ -49,6 +50,7 @@ public sealed class SmsDesktopTests
         var kept = screen.Marked;
         screen.Marked = []; // lista czyści zaznaczenie przy podmianie wierszy
         Assert.Equal(kept, screen.Marked);
+        while (ReferenceEquals(kept, screen.Marked)) await Task.Delay(1); // bez okna zaznaczenie wraca na innym wątku
         screen.Current = screen.Rows[0];
         Assert.True(screen.ShowsCard);
     }
@@ -64,6 +66,8 @@ public sealed class SmsDesktopTests
         var panel = screen.Sms;
         Assert.Equal((true, false, TaxSmsViewModel.TabLabel), (screen.ShowsSms, screen.ShowsCard, screen.PanelLabel));
         Assert.Equal((TaxDeadlineKinds.VatPayment, 202611), api.Previews.Single().Select(x => (x.Kind, x.Period)).Single());
+        Assert.Equal((true, "Zaplanuj (1)"), (panel.CanSend, panel.SendLabel));
+        panel.Plan = TaxSmsViewModel.PlanChoices[0];
         Assert.Equal((true, "Wyślij (1)", "Nadawca: Fikcyjna"), (panel.CanSend, panel.SendLabel, panel.Sender));
         Assert.Equal(["Termin już minął."], panel.Notes);
         var line = panel.Lines.Single();
@@ -123,6 +127,73 @@ public sealed class SmsDesktopTests
         await panel.Send();
         Assert.Contains("Dostanie kolejny", asked[^1]);
         Assert.Equal([(5, false), (6, true), (8, false)], api.Orders.Single().Messages!.Select(x => (x.ContactId, x.Repeat)));
+    }
+
+    [Fact]
+    public async Task Plan_ProposesWorkingDaysBeforeEarliestDeadline_AndCanBeChanged()
+    {
+        api.Preview = _ => new(null, [], "Fikcyjna", 0.10m, [TaxCalendarFakeApi.Draft(5, "Jan Fikcyjny", vat: true), TaxCalendarFakeApi.Draft(11, "Olga Fikcyjna", vat: true, own: false)]);
+        var screen = await Screen(kinds: [TaxDeadlineKinds.VatPayment]);
+        await screen.SendSms();
+        var panel = screen.Sms; var (jan, olga) = (panel.Lines[0], panel.Lines[1]);
+        olga.IsSelected = true;
+        // Jan: ryczałt 20.11 — 2 dni robocze przed; Olga: tylko VAT 25.11.
+        Assert.Equal((true, "2", "09:00"), (panel.IsBeforeDeadline, panel.Days, panel.Time));
+        Assert.Equal([new(2026, 11, 18, 9, 0, 0, TimeSpan.FromHours(1)), new DateTimeOffset(2026, 11, 23, 9, 0, 0, TimeSpan.FromHours(1))], panel.Lines.Select(x => x.At!.Value));
+        Assert.Contains("środa, 18.11.2026 09:00", jan.PlanText); Assert.Contains("20.11.2026", jan.PlanText);
+        panel.Days = "x"; Assert.False(panel.CanSend); Assert.Contains("od 0 do 30", jan.PlanProblem);
+        panel.Days = "9"; Assert.False(panel.CanSend); Assert.Contains("już minęło", jan.PlanProblem);
+        panel.Days = "1"; Assert.True(panel.CanSend); Assert.Contains("19.11.2026 09:00", jan.PlanText);
+        // Wybrany dzień zaczyna od propozycji.
+        panel.Plan = TaxSmsViewModel.PlanChoices[2];
+        Assert.Equal((new DateTime(2026, 11, 19), true), (panel.Day, panel.CanSend));
+        panel.Time = "8.30"; Assert.False(panel.CanSend);
+        panel.Time = "8:30"; panel.Day = new(2026, 11, 21);
+        Assert.Contains("wyjdzie już po terminie", jan.PlanText); Assert.DoesNotContain("po terminie", olga.PlanText);
+        await panel.Send();
+        Assert.Contains("Zaplanować SMS do: Jan Fikcyjny (+48500000000) — 21.11.2026 08:30", asked[^1]); Assert.Contains("tylko w koncie SMS-fly", asked[^1]);
+        Assert.All(api.Orders.Single().Messages!, x => Assert.Equal(new DateTimeOffset(2026, 11, 21, 7, 30, 0, TimeSpan.Zero), x.SendAt));
+        await panel.Polling.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Plan_TimePassedWhileAsking_SendsNothing()
+    {
+        var screen = await Screen(kinds: [TaxDeadlineKinds.VatPayment]);
+        await screen.SendSms();
+        now = new(2026, 11, 18, 8, 58, 0, TimeSpan.FromHours(1)); // panel otwarty tydzień
+        Assert.True(screen.Sms.CanSend);
+        await screen.Sms.Send();
+        Assert.Empty(asked); Assert.Empty(api.Orders); Assert.False(screen.Sms.CanSend); Assert.Contains("już minęło", messages[^1]);
+        screen.Sms.Plan = TaxSmsViewModel.PlanChoices[0];
+        await screen.Sms.Send();
+        Assert.Null(api.Orders.Single().Messages!.Single().SendAt);
+        await screen.Sms.Polling.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Planned_IsNamedEverywhere_AndQueuedOneCanBeCancelled()
+    {
+        var planned = TaxCalendarFakeApi.Item(9, 5, SmsStatuses.Accepted) with { ScheduledAt = new(2026, 11, 18, 8, 0, 0, TimeSpan.Zero), IsPlanned = true };
+        api.Sms = [new(planned, 1000m)];
+        var screen = await Screen(kinds: [TaxDeadlineKinds.VatPayment]);
+        Assert.Equal("Zaplanowany na 18.11.2026 09:00 — inna kwota", screen.Current!.Cell("Sms"));
+        Assert.Contains("Zatrzymaj go w koncie SMS-fly", Assert.Single(screen.CurrentSms));
+        api.Preview = _ => new(null, [], "Fikcyjna", null, [TaxCalendarFakeApi.Draft(5, "Jan Fikcyjny", vat: false, previous: planned)]);
+        api.States = ids => [planned];
+        await screen.SendSms();
+        var line = screen.Sms.Lines.Single();
+        Assert.Equal((false, false), (line.IsSelected, line.CanCancel)); Assert.Contains("Zaplanowany na 18.11.2026 09:00", line.State);
+        line.IsSelected = true; await screen.Sms.Send();
+        Assert.Contains("jest już zaplanowany na 18.11.2026 09:00. Dostanie kolejny", asked[^1]);
+        api.Preview = _ => new(null, [], "Fikcyjna", null, [TaxCalendarFakeApi.Draft(5, "Jan Fikcyjny", vat: false, previous: planned with { Status = SmsStatuses.Queued, IsPlanned = false })]);
+        api.States = ids => [planned with { Status = SmsStatuses.Queued, IsPlanned = false }];
+        await screen.Sms.Check();
+        line = screen.Sms.Lines.Single();
+        Assert.True(line.CanCancel); Assert.Contains("W kolejce", line.State); Assert.Contains("zaplanowany na 18.11.2026 09:00", line.State);
+        await screen.Sms.Cancel(line);
+        Assert.Equal((9, SmsStatuses.NotSent, false), (api.Cancelled.Single(), line.Latest!.Status, line.CanCancel));
+        await screen.Sms.Polling.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -295,6 +366,8 @@ public sealed partial class TaxCalendarFakeApi
         return new(contact, name, problem is null ? "+48500000000" : null, problem, tax, own ? "Zapłać: PIT 100,00 zł do 20.11.2026." : "", firm, vat ? "Zapłać: PIT 100,00 zł do 20.11.2026, VAT 200,00 zł do 25.11.2026." : "", previous is null ? [] : [previous]);
     }
 
+    public readonly List<int> Cancelled = [];
+    public Task<TaxSmsItem[]> CancelTaxSms(Guid companyId, int id) { Cancelled.Add(id); States = ids => [.. ids.Select(x => Item(x, 5, SmsStatuses.NotSent))]; return Task.FromResult<TaxSmsItem[]>([Item(id, 5, SmsStatuses.NotSent)]); }
     public readonly List<TaxSmsPreviewRequest> Fills = [];
     public Func<TaxSmsPreviewRequest, TaxSmsPreview>? Fill;
     public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsPreviewRequest value) { Fills.Add(value); Previews.Add(value.Deadlines!); return Task.FromResult(Fill?.Invoke(value) ?? Preview(value.Deadlines!)); }
@@ -321,7 +394,7 @@ public sealed partial class TaxCalendarFakeApi
     {
         SavedCompany = value;
         return Task.FromResult(company = new(companyId, value.IsEnabled, value.SenderName, SavedKey is not null, savedSender, "AAAAAAAAAAI=")
-        { DateFormat = value.DateFormat!, Items = value.Items!, Templates = [.. value.Templates!.Select((x, i) => x with { Id = i + 1 })] });
+        { DateFormat = value.DateFormat!, DaysBefore = value.DaysBefore!.Value, SendTime = value.SendTime!.Value, Items = value.Items!, Templates = [.. value.Templates!.Select((x, i) => x with { Id = i + 1 })] });
     }
 }
 
@@ -347,7 +420,19 @@ public sealed partial class DesktopTests
             Snapshot(window, "sms-zaznaczone");
             Click(window, "TaxCalendarSms");
             var send = await Shown<Button>(window, "TaxSmsSend");
-            await Until(() => send.IsEffectivelyEnabled && Find<ItemsControl>(window, "TaxSmsLines").ItemCount == 2);
+            await Until(() => Find<ItemsControl>(window, "TaxSmsLines").ItemCount == 2);
+            // Terminy atrapy są w przeszłości, więc proponowana chwila minęła: program to pisze i nie wysyła.
+            Assert.False(send.IsEffectivelyEnabled); Assert.Contains("minęło", model.TaxCalendar!.Sms.Lines[0].PlanProblem);
+            var plan = Find<ComboBox>(window, "TaxSmsPlan");
+            Assert.Equal((1, "2", "09:00", false), (plan.SelectedIndex, Find<TextBox>(window, "TaxSmsDays").Text, Find<TextBox>(window, "TaxSmsTime").Text, Find<CalendarDatePicker>(window, "TaxSmsDay").IsVisible));
+            Snapshot(window, "sms-plan-minal");
+            plan.SelectedIndex = 2;
+            var day = await Shown<CalendarDatePicker>(window, "TaxSmsDay");
+            day.SelectedDate = DateTime.Today.AddDays(7);
+            await Until(() => send.IsEffectivelyEnabled && send.Content as string == "Zaplanuj (1)");
+            Snapshot(window, "sms-plan-dzien");
+            plan.SelectedIndex = 0;
+            await Until(() => send.IsEffectivelyEnabled && send.Content as string == "Wyślij (1)");
             Assert.False(Find<Border>(window, "TaxCalendarMany").IsVisible);
             Snapshot(window, "sms-panel");
             model.TaxCalendar!.Sms.PlainLetters = true;
@@ -395,6 +480,8 @@ public sealed partial class DesktopTests
             Click(window, "SaveCompanySms");
             await Until(() => Find<SelectableTextBlock>(window, "CompanySmsStatus").Text!.Contains("jest włączona"));
             // Szablon: nowy, wstawka w miejscu kursora, własna zmienna, podgląd i zapis.
+            Assert.Equal(("2", "09:00"), (Find<TextBox>(window, "CompanySmsDays").Text, Find<TextBox>(window, "CompanySmsTime").Text));
+            Find<TextBox>(window, "CompanySmsDays").Text = "3";
             Find<TextBox>(window, "CompanySmsNewVariable").Text = "PIT-4";
             Click(window, "CompanySmsAddVariable");
             Click(window, "CompanySmsAddTemplate");
@@ -412,6 +499,7 @@ public sealed partial class DesktopTests
             Snapshot(window, "sms-firma");
             Click(window, "SaveCompanySms");
             await Until(() => api.Calendar.SavedCompany?.Templates?.Length == 1);
+            Assert.Equal((3, new TimeOnly(9, 0)), (api.Calendar.SavedCompany!.DaysBefore, api.Calendar.SavedCompany.SendTime));
             Assert.Equal(("Szablon 1", "Podatki: PIT-4 {{ pit_4 }} zł"), (api.Calendar.SavedCompany!.Templates![0].Name, api.Calendar.SavedCompany.Templates[0].Content));
         });
     }
@@ -419,6 +507,7 @@ public sealed partial class DesktopTests
     private sealed partial class FakeApi
     {
         public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsPreviewRequest value) => Calendar.PreviewTaxSms(companyId, value);
+        public Task<TaxSmsItem[]> CancelTaxSms(Guid companyId, int id) => Calendar.CancelTaxSms(companyId, id);
         public Task<SmsTemplateTest> TestSmsTemplate(Guid companyId, SmsTemplateTestRequest value) => Calendar.TestSmsTemplate(companyId, value);
         public Task<TaxSmsItem[]> SendTaxSms(Guid companyId, TaxSmsRequest value) => Calendar.SendTaxSms(companyId, value);
         public Task<TaxSmsItem[]> TaxSmsStates(Guid companyId, int[] ids) => Calendar.TaxSmsStates(companyId, ids);

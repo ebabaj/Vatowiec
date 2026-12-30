@@ -17,6 +17,7 @@ public partial class TaxSmsView : UserControl
     }
     private void CheckClick(object? s, RoutedEventArgs e) => Run(x => x.Check());
     private void SendClick(object? s, RoutedEventArgs e) => Run(x => x.Send());
+    private void CancelClick(object? s, RoutedEventArgs e) { if (s is Control { DataContext: TaxSmsLine line }) Run(x => x.Cancel(line)); }
     private void OwnerClick(object? s, RoutedEventArgs e) => Run(x => x.OpenOwnerContact());
     private void CloseClick(object? s, RoutedEventArgs e) => Main?.TaxCalendar?.CloseSms();
 }

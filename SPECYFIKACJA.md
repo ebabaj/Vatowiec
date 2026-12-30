@@ -695,6 +695,7 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | PIT-010 | Numer mikrorachunku podatkowego, tytuł przelewu i kod QR wpłaty zaliczek, ryczałtu i VAT — wdrożone: [ADR-101](docs/adr/ADR-101-mikrorachunek-i-kod-qr.md) | P1 |
 | PIT-012 | SMS do właściciela firmy z kwotą podatku i terminem zapłaty, zlecany przez użytkownika, domyślnie wyłączony — wdrożony przez SMS-fly: [ADR-105](docs/adr/ADR-105-wysylka-sms-przez-sms-fly.md), [instrukcja](docs/sms.md) | P2 |
 | PIT-013 | Szablony SMS-ów firmy (wiele, jeden domyślny), własne zmienne wypełniane przez operatora, nazwy należności, zapis kwot i dat bez zmiany kwot — wdrożone 2026-12-30: [ADR-105 §10](docs/adr/ADR-105-wysylka-sms-przez-sms-fly.md) | P2 |
+| PIT-014 | Planowanie SMS-ów: teraz, X dni roboczych przed terminem (domyślnie 2, godzina z ustawień firmy) albo wybrana chwila; zapis w bazie i przekazanie do SMS-fly od razu, bez wysyłania spóźnionych i bez podwójnej wysyłki — wdrożone 2026-12-30: [ADR-105 §11](docs/adr/ADR-105-wysylka-sms-przez-sms-fly.md) | P2 |
 | PIT-011 | Kontrola zgodności przychodu z księgi albo ewidencji przychodów ze sprzedażą w ewidencji VAT, z przyczyną każdej różnicy — wdrożona: [ADR-102](docs/adr/ADR-102-kontrola-ksiega-a-vat.md), [instrukcja](docs/ksiega-a-vat.md) | P1 |
 | PIT-008 | Obsługa stosownych rocznych formularzy PIT (np. PIT-36/PIT-36L) przez odrębne, wersjonowane adaptery — wdrożona dla 2026 r.: [ADR-103](docs/adr/ADR-103-zeznania-roczne.md), [instrukcja](docs/zeznania-roczne.md) | P1* |
 

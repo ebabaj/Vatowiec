@@ -346,6 +346,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<SmsTemplateTest> TestSmsTemplate(Guid companyId, SmsTemplateTestRequest value) => throw new NotSupportedException();
     Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsPreviewRequest value) => throw new NotSupportedException();
     Task<TaxSmsItem[]> SendTaxSms(Guid companyId, TaxSmsRequest value) => throw new NotSupportedException();
+    Task<TaxSmsItem[]> CancelTaxSms(Guid companyId, int id) => throw new NotSupportedException();
     Task<TaxSmsItem[]> TaxSmsStates(Guid companyId, int[] ids) => throw new NotSupportedException();
     Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
@@ -741,6 +742,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<SmsTemplateTest> TestSmsTemplate(Guid companyId, SmsTemplateTestRequest value) => Write<SmsTemplateTest>($"api/v1/companies/{companyId}/integrations/sms/template-test", value, false);
     public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsPreviewRequest value) => Write<TaxSmsPreview>($"api/v1/companies/{companyId}/tax-calendar/sms/preview", value, false);
     public Task<TaxSmsItem[]> SendTaxSms(Guid companyId, TaxSmsRequest value) => Write<TaxSmsItem[]>($"api/v1/companies/{companyId}/tax-calendar/sms", value, false);
+    public Task<TaxSmsItem[]> CancelTaxSms(Guid companyId, int id) => Write<TaxSmsItem[]>($"api/v1/companies/{companyId}/tax-calendar/sms/{id}/cancel", new { }, false);
     public Task<TaxSmsItem[]> TaxSmsStates(Guid companyId, int[] ids) => Get<TaxSmsItem[]>($"api/v1/companies/{companyId}/tax-calendar/sms/state?ids={string.Join(',', ids)}");
     public async Task MarkTaxDeadline(Guid companyId, TaxDeadlineMarkRequest value)
     {

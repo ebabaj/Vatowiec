@@ -31,6 +31,9 @@ public sealed class SmsSettings
     public string? SenderName { get; set; }
     public string? DateFormat { get; set; } // SharedContracts.SmsDates; puste — domyślny
     public DateTimeOffset? ChangedAtUtc { get; set; }
+    // Propozycja przy planowaniu; puste — ustawienia programu (SharedContracts.SmsSchedule).
+    public byte? DaysBefore { get; set; }
+    public TimeOnly? SendTime { get; set; }
     public byte[] RowVersion { get; private set; } = [];
 }
 
@@ -71,6 +74,7 @@ public sealed class TaxNotification
     public Guid ActorId { get; set; }
     public Guid ActorIssuerId { get; set; }
     public string ActorName { get; set; } = "";
+    public DateTimeOffset? ScheduledAtUtc { get; set; } // puste — od razu; niezmienne jak treść
     public List<TaxNotificationDeadline> Deadlines { get; private set; } = [];
 
     public string Status { get; set; } = "Queued"; // SharedContracts.SmsStatuses

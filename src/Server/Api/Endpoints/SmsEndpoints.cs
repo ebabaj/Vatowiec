@@ -143,7 +143,9 @@ public static class SmsEndpoints
         {
             DateFormat = settings.DateFormat,
             Items = settings.Items,
-            Templates = settings.Templates
+            Templates = settings.Templates,
+            DaysBefore = settings.DaysBefore,
+            SendTime = settings.SendTime
         };
     }
 
@@ -192,6 +194,8 @@ public static class SmsEndpoints
             Send(companyId, http, s, accounts, async (service, _, ct) => await service.Preview(value, ct)));
         calendar.MapPost("/sms", (Guid companyId, TaxSmsRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s, IBankAccountValidator accounts) =>
             Send(companyId, http, s, accounts, async (service, actor, ct) => await service.Create(value, actor, ct)));
+        calendar.MapPost("/sms/{id:int}/cancel", (Guid companyId, int id, HttpContext http, [AsParameters] IncomeTaxRequestServices s, IBankAccountValidator accounts) =>
+            Send(companyId, http, s, accounts, async (service, actor, ct) => await service.Cancel(id, actor, ct)));
         calendar.MapGet("/sms/state", State); // ?ids=1,2 (identyfikatory wiadomości)
     }
 
@@ -212,6 +216,6 @@ public static class SmsEndpoints
         var parts = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
         var wanted = parts.Select(x => int.TryParse(x, out var id) ? id : 0).Where(x => x > 0).Distinct().ToArray();
         if (wanted.Length == 0 || wanted.Length != parts.Length || wanted.Length > TaxSmsRequest.MaxMessages) return Error(400, "tax_sms_invalid", "Podaj wiadomości.");
-        return Results.Ok(await TaxNotificationService.States(access.Context, wanted, http.RequestAborted));
+        return Results.Ok(await TaxNotificationService.States(access.Context, wanted, s.Clock.GetUtcNow(), http.RequestAborted));
     }
 }

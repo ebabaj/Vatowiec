@@ -10,7 +10,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence;
 // ADR-105 §10: ustawienia SMS-ów jednej firmy — włącznik, nadawca, szablony, nazwy i zapis należności oraz własne zmienne. Jedyne miejsce ich odczytu i zapisu.
 public sealed class SmsSettingsStore(CompanyDbContext db)
 {
-    public sealed record State(bool IsEnabled, string? SenderName, string? RowVersion, string DateFormat, SmsItem[] Items, SmsTemplate[] Templates)
+    public sealed record State(bool IsEnabled, string? SenderName, string? RowVersion, string DateFormat, SmsItem[] Items, SmsTemplate[] Templates, int DaysBefore, TimeOnly SendTime)
     {
         // Szablon do użycia: wskazany, a bez wskazania domyślny firmy albo programu. null — wskazanego już nie ma.
         public SmsTemplate? Template(int? id) => id is null ? Templates.FirstOrDefault(x => x.IsDefault) ?? Program : id == 0 ? Program : Templates.FirstOrDefault(x => x.Id == id);
@@ -25,7 +25,7 @@ public sealed class SmsSettingsStore(CompanyDbContext db)
         static SmsItem Item(SmsItemSetting x) => new(x.Code, x.Name, x.Type, x.Thousands, x.Decimals, x.DecimalSeparator);
         return new(row?.IsEnabled == true, row?.SenderName, row is null ? null : Convert.ToBase64String(row.RowVersion), row?.DateFormat ?? SmsDates.Default,
             [.. SmsItems.BuiltIn.Select(x => saved.FirstOrDefault(s => s.Code == x.Code) is { } own ? Item(own) : x), .. saved.Where(x => !SmsItems.IsBuiltIn(x.Code)).Select(Item)],
-            [.. await db.SmsTemplates.AsNoTracking().OrderBy(x => x.Name).Select(x => new SmsTemplate(x.Id, x.Name, x.Content, x.IsDefault)).ToListAsync(ct)]);
+            [.. await db.SmsTemplates.AsNoTracking().OrderBy(x => x.Name).Select(x => new SmsTemplate(x.Id, x.Name, x.Content, x.IsDefault)).ToListAsync(ct)], row?.DaysBefore ?? SmsSchedule.DefaultDays, row?.SendTime ?? SmsSchedule.DefaultTime);
     }
 
     // Zapis całości pod blokadą; null w polu żądania zostawia je bez zmian.
@@ -40,6 +40,8 @@ public sealed class SmsSettingsStore(CompanyDbContext db)
             IsEnabled = value.IsEnabled,
             SenderName = sender,
             DateFormat = value.DateFormat ?? before.DateFormat,
+            DaysBefore = value.DaysBefore ?? before.DaysBefore,
+            SendTime = value.SendTime is { } time ? new(time.Hour, time.Minute) : before.SendTime,
             Items = value.Items is { } items ? [.. items.Select(x => x with { Name = x.Name?.Trim() ?? "" })] : before.Items,
             Templates = value.Templates is { } templates ? [.. templates.Select(x => x with { Name = x.Name?.Trim() ?? "", Content = (x.Content ?? "").ReplaceLineEndings("\n") })] : before.Templates
         };
@@ -47,7 +49,7 @@ public sealed class SmsSettingsStore(CompanyDbContext db)
 
         var row = await db.SmsSettings.SingleOrDefaultAsync(ct);
         if (row is null) db.SmsSettings.Add(row = new SmsSettings());
-        (row.IsEnabled, row.SenderName, row.DateFormat, row.ChangedAtUtc) = (after.IsEnabled, after.SenderName, after.DateFormat, now);
+        (row.IsEnabled, row.SenderName, row.DateFormat, row.ChangedAtUtc, row.DaysBefore, row.SendTime) = (after.IsEnabled, after.SenderName, after.DateFormat, now, (byte)after.DaysBefore, after.SendTime);
         if (value.Items is not null)
         {
             var saved = await db.SmsItems.ToDictionaryAsync(x => x.Code, ct);
@@ -80,6 +82,7 @@ public sealed class SmsSettingsStore(CompanyDbContext db)
     private static async Task<string?> Problem(State before, State after, string company)
     {
         if (!SmsDates.All.Contains(after.DateFormat)) return "Nieznany zapis daty.";
+        if (after.DaysBefore is < 0 or > SmsSchedule.MaxDays) return $"Liczba dni roboczych przed terminem: od 0 do {SmsSchedule.MaxDays}.";
         if (after.Items.Select(SmsItems.Problem).FirstOrDefault(x => x is not null) is { } item) return item;
         if (after.Items.DistinctBy(x => x.Code).Count() != after.Items.Length || after.Items.DistinctBy(x => x.Name.ToUpperInvariant()).Count() != after.Items.Length) return "Nazwy należności i zmiennych nie mogą się powtarzać.";
         if (after.Items.Count(x => !SmsItems.IsBuiltIn(x.Code)) > SmsItems.MaxOwn) return $"Można mieć najwyżej {SmsItems.MaxOwn} własnych zmiennych.";
@@ -98,6 +101,8 @@ public sealed class SmsSettingsStore(CompanyDbContext db)
         SmsEnabled = x.IsEnabled,
         SmsSender = x.SenderName,
         SmsDateFormat = x.DateFormat,
+        SmsDaysBefore = x.DaysBefore,
+        SmsSendTime = x.SendTime,
         SmsItems = x.Items,
         SmsTemplates = x.Templates.Select(t => new { t.Name, t.Content, t.IsDefault }).OrderBy(t => t.Name, StringComparer.Ordinal)
     });

@@ -19,7 +19,8 @@ public interface ISmsGatewayProvider : ISmsProvider
 }
 
 // PhoneNumberE164 — z „+”. Treść nie trafia do logów (ToString bez danych).
-public sealed record SmsMessage(string PhoneNumberE164, string Text) { public override string ToString() => nameof(SmsMessage); }
+// StartAt — chwila, w której dostawca ma wysłać SMS; puste — od razu.
+public sealed record SmsMessage(string PhoneNumberE164, string Text, DateTimeOffset? StartAt = null) { public override string ToString() => nameof(SmsMessage); }
 
 public enum SmsReadiness { Ready, Unreachable, NotPermitted }
 public sealed record SmsAvailability(SmsReadiness Readiness, string? Problem, decimal? Balance = null, string[]? Senders = null, decimal? PartPrice = null);
@@ -39,9 +40,17 @@ public static class SmsSending
     public static readonly TimeSpan QueueFor = TimeSpan.FromHours(1), OfflineDelay = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan ConfirmFor = TimeSpan.FromHours(48);
 
-    // Pytania o stan: po 30 s, 2 min i 10 min od przyjęcia, potem co 30 min; null — koniec pytania.
-    public static DateTimeOffset? NextCheck(DateTimeOffset accepted, DateTimeOffset now)
+    // Przed zaplanowaną chwilą pytamy rzadko — tylko po to, żeby zauważyć zatrzymanie w koncie serwisu.
+    public static readonly TimeSpan PlannedCheck = TimeSpan.FromHours(6);
+
+    // Pytania o stan: po 30 s, 2 min i 10 min od przyjęcia albo od zaplanowanej chwili, potem co 30 min; null — koniec pytania.
+    public static DateTimeOffset? NextCheck(DateTimeOffset accepted, DateTimeOffset now, DateTimeOffset? scheduled = null)
     {
+        if (scheduled is { } start && start > accepted)
+        {
+            accepted = start;
+            if (now + PlannedCheck < start) return now + PlannedCheck;
+        }
         if (now - accepted >= ConfirmFor) return null;
         foreach (var after in new[] { TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10) })
             if (accepted + after > now) return accepted + after;

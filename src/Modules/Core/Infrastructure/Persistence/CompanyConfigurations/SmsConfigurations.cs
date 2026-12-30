@@ -14,6 +14,7 @@ internal sealed class SmsSettingsConfiguration : IEntityTypeConfiguration<SmsSet
         b.HasKey(x => x.Id); b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.SenderName).HasColumnType("varchar(11)");
         b.Property(x => x.DateFormat).HasColumnType("varchar(20)");
+        b.Property(x => x.SendTime).HasColumnType("time(0)");
         b.Property(x => x.RowVersion).IsRowVersion();
     }
 }

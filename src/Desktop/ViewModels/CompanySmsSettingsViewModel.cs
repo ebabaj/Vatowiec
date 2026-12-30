@@ -82,6 +82,10 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
     private string? Sender => settings?.SenderName ?? settings?.DefaultSender;
     public string SenderWarning => SmsSender.Warning(Sender) ?? "";
 
+    // §11: propozycja przy planowaniu; w panelu wysyłki można ją zmienić.
+    private string daysBefore = "", sendTime = "";
+    public string DaysBefore { get => daysBefore; set { daysBefore = value ?? ""; Changed(); } }
+    public string SendTime { get => sendTime; set { sendTime = value ?? ""; Changed(); } }
     public TextChoice DateFormat { get => dateFormat; set { if (value is null) return; dateFormat = value; Changed(); } }
     public ObservableCollection<SmsItemRow> Items { get; } = [];
     public ObservableCollection<SmsTemplateRow> Templates { get; } = [];
@@ -127,6 +131,7 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
         settings = value;
         (IsEnabled, SenderName) = (value.IsEnabled, value.SenderName ?? "");
         dateFormat = DateChoices.FirstOrDefault(x => x.Code == value.DateFormat) ?? DateChoices[0];
+        (daysBefore, sendTime) = (value.DaysBefore.ToString(System.Globalization.CultureInfo.InvariantCulture), value.SendTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         Items.Clear();
         foreach (var x in value.Items) Items.Add(new(x));
         var chosen = current?.Name;
@@ -141,9 +146,13 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
         var sender = SenderName.Trim();
         if (sender.Length > 0 && !SmsSender.IsValid(sender)) throw new ArgumentException(SmsSender.Rule);
         if (Items.Select(x => SmsItems.Problem(x.Value())).FirstOrDefault(x => x is not null) is { } problem) throw new ArgumentException(problem);
+        if (!int.TryParse(DaysBefore.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var days) || days > SmsSchedule.MaxDays) throw new ArgumentException($"Podaj liczbę dni roboczych przed terminem: od 0 do {SmsSchedule.MaxDays}.");
+        if (TaxSmsViewModel.ReadTime(SendTime) is not { } time) throw new ArgumentException("Podaj godzinę wysyłania SMS-ów, np. 09:00.");
         Accept(await api.SaveSmsCompany(companyId, new(IsEnabled, sender.Length == 0 ? null : sender, settings!.RowVersion)
         {
             DateFormat = dateFormat.Code,
+            DaysBefore = days,
+            SendTime = time,
             Items = [.. Items.Select(x => x.Value())],
             Templates = [.. Templates.Where(x => !x.IsProgram).Select(x => x.Value())]
         }));

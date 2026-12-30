@@ -17,6 +17,13 @@
       <TextBox Text="{Binding SenderName, Mode=TwoWay}" MaxLength="11" Width="180" IsEnabled="{Binding CanManage}" ToolTip.Tip="Od 3 do 11 znaków, bez polskich liter. Nazwę trzeba wcześniej zarejestrować w SMS-fly." AutomationProperties.AutomationId="CompanySmsSender"/>
     </WrapPanel>
 
+    <WrapPanel ItemSpacing="8" LineSpacing="4">
+      <TextBlock Text="Proponuj wysłanie" VerticalAlignment="Center"/>
+      <TextBox Text="{Binding DaysBefore, Mode=TwoWay}" MaxLength="2" Width="50" IsEnabled="{Binding CanManage}" ToolTip.Tip="0 — w dniu terminu." AutomationProperties.AutomationId="CompanySmsDays" AutomationProperties.Name="Dni robocze przed terminem"/>
+      <TextBlock Text="dni robocze przed terminem płatności, o godzinie" VerticalAlignment="Center"/>
+      <TextBox Text="{Binding SendTime, Mode=TwoWay}" MaxLength="5" Width="70" IsEnabled="{Binding CanManage}" PlaceholderText="09:00" ToolTip.Tip="Czas polski. Przy wysyłce można wybrać inną chwilę." AutomationProperties.AutomationId="CompanySmsTime" AutomationProperties.Name="Godzina wysłania"/>
+    </WrapPanel>
+
     <TextBlock Text="Nazwy i zapis kwot" FontWeight="SemiBold"/>
     <TextBlock Text="Zmienia się tylko wygląd liczby w SMS-ie. Program niczego nie zaokrągla: kwotę z groszami pokaże z groszami także wtedy, gdy wybierzesz „bez groszy”. Własną zmienną, np. PIT-4 albo ZUS pracowników, operator wypełnia sam przed wysłaniem." TextWrapping="Wrap"/>
     <StackPanel Spacing="4">

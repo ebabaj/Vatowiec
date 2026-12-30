@@ -318,10 +318,80 @@ public sealed class SmsSqlTests
             await service.Run(default);
             Assert.Equal((SmsStatuses.Unknown, count), ((await State(eighth.Id)).Status, fake.Sent.Count));
 
+            // --- Planowanie (§11). Zegar: 10.12.2026 po południu; termin ryczałtu 21.12.2026. ---
+            var planned = new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero); // 9:00 w Polsce
+            TaxSmsRequest Plan(string text, DateTimeOffset at) => Request(Message(text, [taxJan], true) with { SendAt = at });
+            foreach (var wrong in new[] { clock.GetUtcNow().AddSeconds(30), clock.GetUtcNow().AddYears(1), planned.AddSeconds(1) })
+                await Refused(client, HttpMethod.Post, sms, Plan("Zaplanowana 1", wrong), HttpStatusCode.Conflict, "tax_sms_time");
+
+            // Usługa przekazuje SMS od razu, razem z chwilą wysłania; ponowne obiegi niczego nie powtarzają.
+            var plan1 = Assert.Single(await Ok<TaxSmsItem[]>(client, HttpMethod.Post, sms, Plan("Zaplanowana 1", planned)));
+            Assert.Equal((SmsStatuses.Queued, planned, false), (plan1.Status, plan1.ScheduledAt, plan1.IsPlanned));
+            await service.Run(default);
+            Assert.Equal("2026-12-17 09:00:00 +0100", fake.Requests[^1].GetProperty("data").GetProperty("startDateTime").GetString());
+            plan1 = await State(plan1.Id);
+            Assert.Equal((SmsStatuses.Accepted, true, count + 1), (plan1.Status, plan1.IsPlanned, fake.Sent.Count));
+            Assert.True(Assert.Single((await Term(TaxDeadlineKinds.LumpSum, jan.Id)).Sms!, x => x.Message.Id == plan1.Id).Message.IsPlanned);
+            await Refused(client, HttpMethod.Post, sms, Request(Message("Zaplanowana 1b", [taxJan])), HttpStatusCode.Conflict, "zaplanowany na 17.12.2026 09:00");
+            await Refused(client, HttpMethod.Post, $"{sms}/{plan1.Id}/cancel", new { }, HttpStatusCode.Conflict, "tax_sms_not_queued");
+            var asked = fake.Requests.Count;
+            clock.Advance(TimeSpan.FromHours(1)); await service.Run(default);
+            Assert.Equal(asked, fake.Requests.Count); // przed zaplanowaną chwilą program pyta rzadko
+
+            // Odwołanie przed przekazaniem: SMS nie wychodzi.
+            await GusConfigurationSqlTests.Login(client, admin.UserName!, password);
+            var plan2 = Assert.Single(await Ok<TaxSmsItem[]>(client, HttpMethod.Post, sms, Plan("Zaplanowana 2", planned)));
+            await GusConfigurationSqlTests.Login(other, clerk.UserName!, password);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Call(other, HttpMethod.Post, $"{sms}/{plan2.Id}/cancel", new { })).Status);
+            Assert.Equal(SmsStatuses.NotSent, Assert.Single(await Ok<TaxSmsItem[]>(client, HttpMethod.Post, $"{sms}/{plan2.Id}/cancel", new { })).Status);
+            await service.Run(default);
+            Assert.Equal(count + 1, fake.Sent.Count);
+
+            // Brak internetu dłużej niż godzinę nie kończy zaplanowanego zlecenia, a po powrocie sieci wychodzi jeden raz.
+            fake.Before = () => throw new HttpRequestException(HttpRequestError.NameResolutionError);
+            var plan3 = Assert.Single(await Ok<TaxSmsItem[]>(client, HttpMethod.Post, sms, Plan("Zaplanowana 3", planned)));
+            await service.Run(default); clock.Advance(TimeSpan.FromHours(5)); await service.Run(default);
+            await GusConfigurationSqlTests.Login(client, admin.UserName!, password);
+            Assert.Equal((SmsStatuses.Queued, count + 1), ((await State(plan3.Id)).Status, fake.Sent.Count));
+            fake.Before = null; clock.Advance(TimeSpan.FromHours(1)); await service.Run(default); await service.Run(default);
+            await GusConfigurationSqlTests.Login(client, admin.UserName!, password);
+            Assert.Equal((SmsStatuses.Accepted, count + 2), ((await State(plan3.Id)).Status, fake.Sent.Count));
+
+            // Zerwane połączenie tuż przed zaplanowaną chwilą: potem nie wolno powtórzyć, bo serwis wysłałby SMS od razu.
+            var soon = new DateTimeOffset(clock.GetUtcNow().Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute, TimeSpan.Zero).AddMinutes(2);
+            var plan5 = Assert.Single(await Ok<TaxSmsItem[]>(client, HttpMethod.Post, sms, Plan("Zaplanowana 5", soon)));
+            fake.After = () => throw new HttpRequestException(HttpRequestError.ResponseEnded);
+            await service.Run(default);
+            Assert.Equal((SmsStatuses.Sending, count + 3), ((await State(plan5.Id)).Status, fake.Sent.Count));
+            fake.After = null; clock.Advance(TimeSpan.FromSeconds(125)); asked = fake.Requests.Count; await service.Run(default);
+            Assert.Equal((SmsStatuses.Unknown, asked), ((await State(plan5.Id)).Status, fake.Requests.Count));
+
+            // Wyłączony komputer: po uruchomieniu, gdy zaplanowana chwila już minęła, nic nie wychodzi.
+            var plan4 = Assert.Single(await Ok<TaxSmsItem[]>(client, HttpMethod.Post, sms, Plan("Zaplanowana 4", planned.AddDays(-5))));
+            clock.Advance(TimeSpan.FromDays(3)); await service.Run(default); await service.Run(default);
+            await GusConfigurationSqlTests.Login(client, admin.UserName!, password);
+            var missed = await State(plan4.Id);
+            Assert.Equal((SmsStatuses.NotSent, count + 3), (missed.Status, fake.Sent.Count));
+            Assert.Contains("nie wysyła spóźnionych", missed.StatusText);
+
+            // Po zaplanowanej chwili przychodzi doręczenie.
+            clock.Advance(planned.AddMinutes(1) - clock.GetUtcNow()); fake.Delivery = "DELIVRD"; await service.Run(default);
+            clock.Advance(TimeSpan.FromMinutes(5)); await service.Run(default);
+            await GusConfigurationSqlTests.Login(client, admin.UserName!, password);
+            plan1 = await State(plan1.Id);
+            Assert.Equal((SmsStatuses.Delivered, false, count + 3), (plan1.Status, plan1.IsPlanned, fake.Sent.Count));
+
+            // Propozycja wysyłki jest ustawieniem firmy.
+            company = await Ok<SmsCompanyResponse>(client, HttpMethod.Get, smsPath);
+            Assert.Equal((2, new TimeOnly(9, 0)), (company.DaysBefore, company.SendTime));
+            await Refused(client, HttpMethod.Put, smsPath, new SaveSmsCompanyRequest(true, null, company.RowVersion) { DaysBefore = 31 }, HttpStatusCode.BadRequest, "sms_settings_invalid");
+            company = await Ok<SmsCompanyResponse>(client, HttpMethod.Put, smsPath, new SaveSmsCompanyRequest(true, null, company.RowVersion) { DaysBefore = 3, SendTime = new(8, 30) });
+            Assert.True(await Preview(taxJan) is { DaysBefore: 3 } proposal && proposal.SendTime == new TimeOnly(8, 30));
+
             // Historia zmian i dziennik usługi mają przebieg bez klucza, numeru i treści.
             var history = string.Join("\n", await db.DocumentChanges.Where(x => x.RecordType == TaxNotificationService.AuditRecord).Select(x => x.BeforeJson + x.AfterJson).ToListAsync());
             Assert.Contains(SmsStatuses.Delivered, history);
-            foreach (var secret in new[] { SmsTests.Key, "600000001", "wiadomość", "850,00" })
+            foreach (var secret in new[] { SmsTests.Key, "600000001", "wiadomość", "Zaplanowana", "850,00" })
             {
                 Assert.DoesNotContain(secret, history);
                 Assert.DoesNotContain(journal.Lines, x => x.Contains(secret));
@@ -342,7 +412,7 @@ public sealed class SmsSqlTests
     [PreservedVatSqlFact]
     public async Task SavedMessage_CannotBeChangedOrDeleted()
     {
-        foreach (var sql in new[] { "UPDATE tax.TaxNotifications SET Text = N'zmieniona' WHERE Id = {0}", "UPDATE tax.TaxNotifications SET PhoneNumber = '+48600000009' WHERE Id = {0}",
+        foreach (var sql in new[] { "UPDATE tax.TaxNotifications SET Text = N'zmieniona' WHERE Id = {0}", "UPDATE tax.TaxNotifications SET PhoneNumber = '+48600000009' WHERE Id = {0}", "UPDATE tax.TaxNotifications SET ScheduledAtUtc = NULL WHERE Id = {0}",
             "DELETE FROM tax.TaxNotifications WHERE Id = {0}", "UPDATE tax.TaxNotificationDeadlines SET Amount = 1 WHERE NotificationId = {0}", "DELETE FROM tax.TaxNotificationDeadlines WHERE NotificationId = {0}" })
         {
             await using var transaction = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");

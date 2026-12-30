@@ -60,6 +60,8 @@ public sealed record SmsCompanyResponse(Guid CompanyId, bool IsEnabled, string? 
     public string DateFormat { get; init; } = SmsDates.Default;
     public SmsItem[] Items { get; init; } = SmsItems.BuiltIn; // najpierw należności programu, potem własne zmienne
     public SmsTemplate[] Templates { get; init; } = [];
+    public int DaysBefore { get; init; } = SmsSchedule.DefaultDays; // dni robocze przed terminem
+    public TimeOnly SendTime { get; init; } = SmsSchedule.DefaultTime;
 }
 
 // Pola puste (null) zostają bez zmian. Templates — cała lista: szablon, którego w niej nie ma, zostaje usunięty.
@@ -68,6 +70,8 @@ public sealed record SaveSmsCompanyRequest(bool IsEnabled, string? SenderName, s
     public string? DateFormat { get; init; }
     public SmsItem[]? Items { get; init; }
     public SmsTemplate[]? Templates { get; init; }
+    public int? DaysBefore { get; init; }
+    public TimeOnly? SendTime { get; init; }
 }
 
 // --- Wysyłka z ekranu „Terminy podatkowe” ---
@@ -95,16 +99,26 @@ public sealed record TaxSmsPreview(string? Problem, string[] Notes, string? Send
     public SmsTemplate[] Templates { get; init; } = []; // do wyboru, bez treści
     public int TemplateId { get; init; }
     public SmsItem[] Fields { get; init; } = []; // własne zmienne użyte w tym szablonie
+    // Propozycja wysyłki z ustawień firmy.
+    public int DaysBefore { get; init; } = SmsSchedule.DefaultDays;
+    public TimeOnly SendTime { get; init; } = SmsSchedule.DefaultTime;
 }
 
-public sealed record TaxSmsMessage(int ContactId, string? Phone, string? Text, TaxSmsDeadline[]? Deadlines, bool Repeat = false);
+public sealed record TaxSmsMessage(int ContactId, string? Phone, string? Text, TaxSmsDeadline[]? Deadlines, bool Repeat = false)
+{
+    public DateTimeOffset? SendAt { get; init; } // puste — wyślij teraz
+}
 
 public sealed record TaxSmsRequest(Guid OperationId, TaxSmsMessage[]? Messages)
 {
     public const int MaxDeadlines = 24, MaxMessages = 20;
 }
 
-public sealed record TaxSmsItem(int Id, int ContactId, string Recipient, string Status, string? StatusText, DateTimeOffset CreatedAtUtc, DateTimeOffset StatusAtUtc, int Parts, decimal? Cost, string Author);
+public sealed record TaxSmsItem(int Id, int ContactId, string Recipient, string Status, string? StatusText, DateTimeOffset CreatedAtUtc, DateTimeOffset StatusAtUtc, int Parts, decimal? Cost, string Author)
+{
+    public DateTimeOffset? ScheduledAt { get; init; } // puste — wysłany od razu
+    public bool IsPlanned { get; init; } // przekazany do serwisu, a zaplanowana chwila jeszcze nie nadeszła
+}
 
 // SMS przy terminie: najnowszy do każdego odbiorcy, z kwotą, o której go powiadomiono.
 public sealed record TaxDeadlineSms(TaxSmsItem Message, decimal Amount);

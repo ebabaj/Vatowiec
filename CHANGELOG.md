@@ -49,6 +49,8 @@ danych i dostosowuje je do nowej wersji.
   SMS-ów sam. Potrzebne jest własne, płatne konto w serwisie SMS-fly — zobacz [instrukcję](docs/sms.md).
 - **Własna treść SMS-ów.** W ustawieniach firmy tworzysz szablony, zmieniasz nazwy podatków (np. PPE zamiast Ryczałt) oraz wygląd kwot i dat. Możesz dodać własne pozycje, np. PIT-4 albo ZUS
   pracowników, i wpisywać ich wartości przed wysłaniem. Program ostrzega też przed ogólną nazwą nadawcy, np. „Info”, bo telefon odbiorcy może pokazać inną.
+- **Planowanie SMS-ów.** SMS możesz wysłać od razu, kilka dni roboczych przed terminem albo w wybranym dniu i o wybranej godzinie. Program proponuje 2 dni przed terminem o 9:00.
+  Zaplanowany SMS wychodzi także przy wyłączonym komputerze. Zatrzymać go można już tylko w koncie SMS-fly.
 
 ## 0.2.6 — 27 grudnia 2026
 

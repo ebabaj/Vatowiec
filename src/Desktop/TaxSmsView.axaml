@@ -11,7 +11,7 @@
       <Button Content="{Binding SendLabel}" Classes="primary" Click="SendClick" IsEnabled="{Binding CanSend}" Margin="0,0,8,4" ToolTip.Tip="Przed wysłaniem program jeszcze zapyta." AutomationProperties.AutomationId="TaxSmsSend"/>
       <Button Content="Sprawdź" Click="CheckClick" IsEnabled="{Binding CanCheck}" Margin="0,0,8,4" ToolTip.Tip="Czyta kwoty, odbiorców i stan wysyłki od nowa. Niczego nie wysyła." AutomationProperties.AutomationId="TaxSmsCheck"/>
       <Button Content="Uzupełnij kontakt właściciela" Click="OwnerClick" IsVisible="{Binding CanOpenOwner}" Margin="0,0,8,4" ToolTip.Tip="Otwiera kontakty na karcie Twojej firmy." AutomationProperties.AutomationId="TaxSmsOwner"/>
-      <Button Content="Wróć" Click="CloseClick" Margin="0,0,16,4" ToolTip.Tip="Zamyka ten panel; zlecony SMS i tak zostanie wysłany." AutomationProperties.AutomationId="TaxSmsClose"/>
+      <Button Content="Wróć" Click="CloseClick" Margin="0,0,16,4" ToolTip.Tip="Zamyka ten panel; zlecony albo zaplanowany SMS i tak zostanie wysłany." AutomationProperties.AutomationId="TaxSmsClose"/>
       <CheckBox Content="Bez polskich liter" IsChecked="{Binding PlainLetters, Mode=TwoWay}" IsVisible="{Binding HasLines}" Margin="0,0,16,4" ToolTip.Tip="SMS z polskimi literami mieści 70 znaków zamiast 160, więc często kosztuje więcej." AutomationProperties.AutomationId="TaxSmsPlain"/>
       <SelectableTextBlock Text="{Binding Sender}" VerticalAlignment="Center" Margin="0,0,16,4" AutomationProperties.AutomationId="TaxSmsSender"/>
       <SelectableTextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="TaxSmsStatus"/>
@@ -38,6 +38,18 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </WrapPanel>
+        <WrapPanel ItemSpacing="8" LineSpacing="4" IsVisible="{Binding HasLines}">
+          <ComboBox ItemsSource="{x:Static vm:TaxSmsViewModel.PlanChoices}" SelectedItem="{Binding Plan, Mode=TwoWay}" Width="350" AutomationProperties.AutomationId="TaxSmsPlan" AutomationProperties.Name="Kiedy wysłać"/>
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsBeforeDeadline}">
+            <TextBox Text="{Binding Days, Mode=TwoWay}" MaxLength="2" Width="50" ToolTip.Tip="Liczą się tylko dni robocze: bez sobót, niedziel i świąt. 0 — w dniu terminu." AutomationProperties.AutomationId="TaxSmsDays" AutomationProperties.Name="Dni robocze przed terminem"/>
+            <TextBlock Text="dni robocze przed terminem" VerticalAlignment="Center"/>
+          </StackPanel>
+          <CalendarDatePicker SelectedDate="{Binding Day, Mode=TwoWay}" IsVisible="{Binding IsAt}" AutomationProperties.AutomationId="TaxSmsDay" AutomationProperties.Name="Dzień wysłania"/>
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsNow}">
+            <TextBlock Text="o godzinie" VerticalAlignment="Center"/>
+            <TextBox Text="{Binding Time, Mode=TwoWay}" MaxLength="5" Width="70" PlaceholderText="09:00" ToolTip.Tip="Czas polski." AutomationProperties.AutomationId="TaxSmsTime" AutomationProperties.Name="Godzina wysłania"/>
+          </StackPanel>
+        </WrapPanel>
         <ItemsControl ItemsSource="{Binding Notes}" AutomationProperties.AutomationId="TaxSmsNotes">
           <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -55,7 +67,10 @@
                   <SelectableTextBlock Text="{Binding Info}" Classes="previewLabel" TextWrapping="Wrap"/>
                   <SelectableTextBlock Text="{Binding Warning}" IsVisible="{Binding Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
+                <SelectableTextBlock Text="{Binding PlanText}" IsVisible="{Binding PlanText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <SelectableTextBlock Text="{Binding PlanProblem}" IsVisible="{Binding ShowsPlanProblem}" Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap"/>
                 <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsPlain}" TextWrapping="Wrap"/>
+                <Button Content="Odwołaj" Click="CancelClick" IsVisible="{Binding CanCancel}" ToolTip.Tip="Działa tylko, dopóki program nie przekazał SMS-a do SMS-fly."/>
                 <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsDone}" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap"/>
                 <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsProblem}" Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap"/>
               </StackPanel>

@@ -152,6 +152,53 @@ public sealed class SmsTests
         Assert.True(SmsSending.RepeatFor + TimeSpan.FromSeconds(30) < SmsSending.RemoteMemory);
     }
 
+    // --- Planowanie (ADR-105 §11) ---
+
+    [Fact]
+    public async Task PlannedRequest_CarriesPolishTimeWithOffset_AndPlainOneDoesNot()
+    {
+        var fake = new FakeSmsFly();
+        await Provider(fake).SendAsync(Message, default);
+        Assert.False(fake.Requests[^1].GetProperty("data").TryGetProperty("startDateTime", out _));
+        await Provider(fake).SendAsync(Message with { StartAt = new(2026, 12, 17, 8, 0, 0, TimeSpan.Zero) }, default);
+        Assert.Equal("2026-12-17 09:00:00 +0100", fake.Requests[^1].GetProperty("data").GetProperty("startDateTime").GetString());
+        Assert.Equal("2027-06-17 09:00:00 +0200", SmsFlyProvider.Start(new(2027, 6, 17, 7, 0, 0, TimeSpan.Zero)));
+        // Inna chwila to inne zapytanie.
+        Assert.NotEqual(Provider(fake).RequestHash(Message), Provider(fake).RequestHash(Message with { StartAt = new(2026, 12, 17, 8, 0, 0, TimeSpan.Zero) }));
+    }
+
+    [Theory]
+    [InlineData("2026-12-21", 2, "2026-12-17")] // poniedziałek — czwartek przed nim
+    [InlineData("2026-12-28", 2, "2026-12-22")] // Wigilia i święta nie są dniami roboczymi
+    [InlineData("2026-11-12", 1, "2026-11-10")] // Święto Niepodległości
+    [InlineData("2026-12-21", 0, "2026-12-21")]
+    public void WorkingDays_SkipWeekendsAndHolidays(string deadline, int days, string expected) =>
+        Assert.Equal(DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), SmsSchedule.WorkingDaysBefore(DateOnly.Parse(deadline, System.Globalization.CultureInfo.InvariantCulture), days));
+
+    [Fact]
+    public void Moment_IsPolishTime_AndRefusesPastAndClockChange()
+    {
+        var now = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero); // 10:00 w Polsce
+        Assert.Equal(new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero), SmsSchedule.Moment(new(2026, 12, 17), new(9, 0), now).At);
+        Assert.Equal(new DateTimeOffset(2027, 6, 17, 7, 0, 0, TimeSpan.Zero), SmsSchedule.Moment(new(2027, 6, 17), new(9, 0), now).At); // czas letni
+        Assert.Contains("już minęło", SmsSchedule.Moment(new(2026, 12, 10), new(10, 4), now).Problem);
+        Assert.NotNull(SmsSchedule.Moment(new(2026, 12, 10), new(10, 5), now).At);
+        Assert.Contains("zmienia się czas", SmsSchedule.Moment(new(2027, 3, 28), new(2, 30), now).Problem); // tej godziny nie ma
+        Assert.Contains("zmienia się czas", SmsSchedule.Moment(new(2027, 10, 31), new(2, 30), now).Problem); // ta jest dwa razy
+        Assert.Contains("na rok", SmsSchedule.Moment(new(2027, 12, 10), new(9, 0), now).Problem);
+        Assert.Contains("pełną minutę", SmsSchedule.Problem(now.AddHours(1).AddSeconds(5), now, SmsSchedule.MinAheadOnServer));
+    }
+
+    [Fact]
+    public void Checks_OfPlannedMessage_StartAtItsTime()
+    {
+        var accepted = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero); var start = accepted.AddDays(7);
+        Assert.Equal(accepted.AddHours(6), SmsSending.NextCheck(accepted, accepted, start)); // rzadko, tylko żeby zauważyć zatrzymanie w koncie
+        Assert.Equal(start.AddSeconds(30), SmsSending.NextCheck(accepted, start.AddHours(-1), start));
+        Assert.Equal(start.AddMinutes(2), SmsSending.NextCheck(accepted, start.AddSeconds(30), start));
+        Assert.Null(SmsSending.NextCheck(accepted, start.AddHours(48), start));
+    }
+
     [Fact]
     public void Text_CountsPartsLikeAPhone()
     {

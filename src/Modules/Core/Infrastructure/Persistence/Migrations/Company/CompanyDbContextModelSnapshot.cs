@@ -7667,6 +7667,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<string>("DateFormat")
                         .HasColumnType("varchar(20)");
 
+                    b.Property<byte?>("DaysBefore")
+                        .HasColumnType("tinyint");
+
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("bit");
 
@@ -7675,6 +7678,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<TimeOnly?>("SendTime")
+                        .HasColumnType("time(0)");
 
                     b.Property<string>("SenderName")
                         .HasColumnType("varchar(11)");
@@ -7982,6 +7988,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("ScheduledAtUtc")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("SenderName")
                         .IsRequired()

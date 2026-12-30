@@ -63,7 +63,9 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
         {
             Templates = [.. settings.Choices.Select(x => x with { Content = "" })],
             TemplateId = template.Id,
-            Fields = [.. settings.Items.Where(x => !SmsItems.IsBuiltIn(x.Code) && SmsTemplateEngine.Uses(template.Content, x.Code))]
+            Fields = [.. settings.Items.Where(x => !SmsItems.IsBuiltIn(x.Code) && SmsTemplateEngine.Uses(template.Content, x.Code))],
+            DaysBefore = settings.DaysBefore,
+            SendTime = settings.SendTime
         };
     }
 
@@ -117,7 +119,7 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
         var hash = TaxItemStore.Hash(messages);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, AuditRecord, ct);
-        if (await store.Replay<int[]>(AuditRecord, request.OperationId, hash, actor, ct) is { } saved) return await States(db, saved, ct);
+        if (await store.Replay<int[]>(AuditRecord, request.OperationId, hash, actor, ct) is { } saved) return await States(db, saved, clock.GetUtcNow(), ct);
         var (problem, sender) = await Setup(await new SmsSettingsStore(db).Read(ct), ct);
         if (problem is not null) throw Error(409, "tax_sms_unavailable", problem);
 
@@ -126,6 +128,7 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
         var owners = (await Owners(ct)).ToDictionary(x => x.Id);
         var related = await Related(deadlines.Values.Select(x => x.Period), ct);
         var now = clock.GetUtcNow();
+        if (messages.Select(x => x.SendAt is { } at ? SmsSchedule.Problem(at, now, SmsSchedule.MinAheadOnServer) : null).FirstOrDefault(x => x is not null) is { } late) throw Error(409, "tax_sms_time", late);
         List<TaxNotification> created = [];
         foreach (var (message, text) in messages.Zip(texts))
         {
@@ -137,9 +140,11 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
             if (rows.Any(x => TaxSmsComposer.IsOwnTax(x.Kind) && x.ContactId != owner.Id)) throw Error(409, "tax_sms_other_owner", $"Zaznaczono podatek innego wspólnika. {owner.Name} może dostać tylko swój podatek i VAT firmy.");
             var earlier = related.Where(x => x.Message.ContactId == owner.Id && rows.Any(r => (r.Kind, r.Period, r.ContactId) == (x.Kind, x.Period, x.TaxpayerId))).Select(x => x.Message).ToArray();
             if (earlier.Any(x => SmsStatuses.IsQueued(x.Status))) throw Error(409, "tax_sms_pending", $"SMS o tym terminie do osoby {owner.Name} czeka jeszcze na wysłanie.");
-            if (!message.Repeat && earlier.Any(x => x.Status != SmsStatuses.NotSent)) throw Error(409, "tax_sms_repeat", $"SMS o tym terminie do osoby {owner.Name} już wysłano. Potwierdź ponowną wysyłkę.");
+            if (!message.Repeat && earlier.Any(x => x.Status != SmsStatuses.NotSent)) throw Error(409, "tax_sms_repeat", earlier.FirstOrDefault(x => x.IsPlanned) is { } planned
+                ? $"SMS o tym terminie do osoby {owner.Name} jest już zaplanowany na {PolishTime.Local(planned.ScheduledAt!.Value):dd.MM.yyyy HH:mm}. Potwierdź wysłanie kolejnego."
+                : $"SMS o tym terminie do osoby {owner.Name} już wysłano. Potwierdź ponowną wysyłkę.");
             if (created.Any(x => x.PhoneNumber == owner.Phone && x.Text == text)) throw Error(409, "tax_sms_same", "Dwie wiadomości mają ten sam numer i tę samą treść. Zostaw jedną.");
-            await RefuseSame(owner.Phone!, text, now, ct);
+            await RefuseSame(owner.Phone!, text, message.SendAt, now, ct);
             var row = new TaxNotification
             {
                 ContactId = owner.Id,
@@ -153,7 +158,8 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
                 StatusAtUtc = now,
                 ActorId = actor.Id,
                 ActorIssuerId = actor.Issuer,
-                ActorName = actor.Name
+                ActorName = actor.Name,
+                ScheduledAtUtc = message.SendAt?.ToUniversalTime()
             };
             row.Deadlines.AddRange(rows.Select(x => new TaxNotificationDeadline { Kind = x.Kind, Period = x.Period, TaxpayerId = x.ContactId, Date = x.Date, Amount = x.Amount!.Value }));
             created.Add(row);
@@ -165,46 +171,64 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
         store.Remember(AuditRecord, request.OperationId, hash, actor, ids);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return [.. created.Select(Item)];
+        return [.. created.Select(x => Item(x, now))];
     }
 
     // Serwis pamięta odpowiedź 5 minut: takie samo zlecenie dostałoby starą odpowiedź zamiast wysyłki (ADR-105 §3.1 pkt 4 i 5).
-    private async Task RefuseSame(string phone, string text, DateTimeOffset now, CancellationToken ct)
+    // Inna zaplanowana chwila to inne zapytanie, więc serwis go nie pomyli.
+    private async Task RefuseSame(string phone, string text, DateTimeOffset? sendAt, DateTimeOffset now, CancellationToken ct)
     {
         var since = now - SmsSending.RemoteMemory;
         var recent = await db.TaxNotifications.AsNoTracking().Where(x => x.PhoneNumber == phone && (x.Status == SmsStatuses.Queued || x.Status == SmsStatuses.Sending || x.LastAttemptAtUtc > since))
-            .Select(x => new { x.Text, x.LastAttemptAtUtc }).ToListAsync(ct);
-        var same = recent.Where(x => x.Text == text).ToArray();
+            .Select(x => new { x.Text, x.LastAttemptAtUtc, x.ScheduledAtUtc }).ToListAsync(ct);
+        var same = recent.Where(x => x.Text == text && x.ScheduledAtUtc == sendAt).ToArray();
         if (same.Length == 0) return;
         throw Error(409, "tax_sms_same", same.Max(x => x.LastAttemptAtUtc) is { } last
             ? $"Taką samą wiadomość na ten numer wysyłano przed chwilą. SMS-fly przyjmie ją ponownie dopiero po 5 minutach — spróbuj po {PolishTime.Local(last + SmsSending.RemoteMemory).AddMinutes(1):HH:mm}."
             : "Taka sama wiadomość na ten numer czeka już na wysłanie.");
     }
 
+    // Odwołanie jest możliwe tylko, dopóki usługa nie zaczęła przekazywać wiadomości; potem SMS da się zatrzymać wyłącznie w koncie serwisu.
+    public async Task<TaxSmsItem[]> Cancel(int id, VatEntryActor actor, CancellationToken ct)
+    {
+        var row = await db.TaxNotifications.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Error(404, "tax_sms_missing", "Nie ma takiego SMS-a.");
+        const string late = "Tego SMS-a nie da się już odwołać w programie, bo został przekazany do SMS-fly. Zaplanowany możesz zatrzymać w koncie SMS-fly.";
+        if (row.Status != SmsStatuses.Queued) throw Error(409, "tax_sms_not_queued", late);
+        var (before, now) = (Snapshot(row), clock.GetUtcNow());
+        (row.Status, row.StatusText, row.StatusAtUtc, row.NextAttemptAtUtc) = (SmsStatuses.NotSent, "Odwołano przed przekazaniem do SMS-fly.", now, null);
+        new TaxItemStore(db, clock).Audit(AuditRecord, id, actor, before, Snapshot(row));
+        // Wersja wiersza rozstrzyga, kto był pierwszy: odwołanie czy usługa Operations.
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { throw Error(409, "tax_sms_not_queued", late); }
+        return [Item(row, now)];
+    }
+
     // --- Stany ---
 
-    public static async Task<TaxSmsItem[]> States(CompanyDbContext db, int[] ids, CancellationToken ct) => [.. (await db.TaxNotifications.AsNoTracking().Where(x => ids.Contains(x.Id)).OrderBy(x => x.Id).ToListAsync(ct)).Select(Item)];
+    public static async Task<TaxSmsItem[]> States(CompanyDbContext db, int[] ids, DateTimeOffset now, CancellationToken ct) =>
+        [.. (await db.TaxNotifications.AsNoTracking().Where(x => ids.Contains(x.Id)).OrderBy(x => x.Id).ToListAsync(ct)).Select(x => Item(x, now))];
 
-    private static TaxSmsItem Item(TaxNotification x) => new(x.Id, x.ContactId, x.Recipient, x.Status, x.StatusText, x.CreatedAtUtc, x.StatusAtUtc, x.Parts, x.Cost, x.ActorName);
+    private static TaxSmsItem Item(TaxNotification x, DateTimeOffset now) => new(x.Id, x.ContactId, x.Recipient, x.Status, x.StatusText, x.CreatedAtUtc, x.StatusAtUtc, x.Parts, x.Cost, x.ActorName)
+    { ScheduledAt = x.ScheduledAtUtc, IsPlanned = x.Status == SmsStatuses.Accepted && x.ScheduledAtUtc > now };
 
-    private Task<List<RelatedSms>> Related(IEnumerable<int> periods, CancellationToken ct) => Related(db, periods, ct);
+    private Task<List<RelatedSms>> Related(IEnumerable<int> periods, CancellationToken ct) => Related(db, periods, clock.GetUtcNow(), ct);
 
     private sealed record RelatedSms(string Kind, int Period, int? TaxpayerId, decimal Amount, TaxSmsItem Message);
 
-    private static async Task<List<RelatedSms>> Related(CompanyDbContext db, IEnumerable<int> periods, CancellationToken ct)
+    private static async Task<List<RelatedSms>> Related(CompanyDbContext db, IEnumerable<int> periods, DateTimeOffset now, CancellationToken ct)
     {
         var wanted = periods.Distinct().ToArray();
         return [.. (await (from d in db.TaxNotificationDeadlines.AsNoTracking()
                            join n in db.TaxNotifications.AsNoTracking() on d.NotificationId equals n.Id
                            where wanted.Contains(d.Period)
                            orderby n.Id
-                           select new { Deadline = d, Message = n }).ToListAsync(ct)).Select(x => new RelatedSms(x.Deadline.Kind, x.Deadline.Period, x.Deadline.TaxpayerId, x.Deadline.Amount, Item(x.Message)))];
+                           select new { Deadline = d, Message = n }).ToListAsync(ct)).Select(x => new RelatedSms(x.Deadline.Kind, x.Deadline.Period, x.Deadline.TaxpayerId, x.Deadline.Amount, Item(x.Message, now)))];
     }
 
     // Przy terminie: najnowszy SMS do każdego odbiorcy.
-    internal static async Task<TaxDeadline[]> Attach(CompanyDbContext db, TaxDeadline[] deadlines, CancellationToken ct)
+    internal static async Task<TaxDeadline[]> Attach(CompanyDbContext db, TaxDeadline[] deadlines, DateTimeOffset now, CancellationToken ct)
     {
-        var sent = (await Related(db, deadlines.Select(x => x.Period), ct)).ToLookup(x => (x.Kind, x.Period, x.TaxpayerId));
+        var sent = (await Related(db, deadlines.Select(x => x.Period), now, ct)).ToLookup(x => (x.Kind, x.Period, x.TaxpayerId));
         return sent.Count == 0 ? deadlines : [.. deadlines.Select(x => sent[(x.Kind, x.Period, x.ContactId)].ToArray() is { Length: > 0 } rows
             ? x with { Sms = [.. rows.GroupBy(r => r.Message.ContactId).Select(g => g.MaxBy(r => r.Message.Id)!).OrderBy(r => r.Message.ContactId).Select(r => new TaxDeadlineSms(r.Message, r.Amount))] } : x)];
     }
@@ -248,6 +272,7 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
         x.StatusCode,
         x.StatusText,
         x.Cost,
+        x.ScheduledAtUtc,
         Deadlines = x.Deadlines.Count == 0 ? null : x.Deadlines.Select(d => new { d.Kind, d.Period, d.TaxpayerId, d.Date, d.Amount })
     }, Json);
 }

@@ -1,6 +1,6 @@
 # ADR-105 — wysyłka SMS przez serwis SMS-fly
 
-Status: **PRZYJĘTY** 2026-12-27, **WDROŻONY** 2026-12-30 (właściciel: „wdrażaj ADR-105”); stan w §9, instrukcja [docs/sms.md](../sms.md). Pierwszego prawdziwego SMS-a wysłał właściciel 2026-12-30: doszedł, ale z inną nazwą nadawcy (§9.1). Rozbudowa z 2026-12-30: szablony treści (§10). Podstawa: polecenie właściciela 2026-12-27 („Napisz kolejną propozycję, tym razem
+Status: **PRZYJĘTY** 2026-12-27, **WDROŻONY** 2026-12-30 (właściciel: „wdrażaj ADR-105”); stan w §9, instrukcja [docs/sms.md](../sms.md). Pierwszego prawdziwego SMS-a wysłał właściciel 2026-12-30: doszedł, ale z inną nazwą nadawcy (§9.1). Rozbudowa z 2026-12-30: szablony treści (§10) i planowanie wysyłki (§11). Podstawa: polecenie właściciela 2026-12-27 („Napisz kolejną propozycję, tym razem
 integracja przez API z tym serwisem”, ta sama funkcja co w ADR-104).
 Źródła: dokumentacja REST API v2.5.1 (wydanie z 2026-11-25) i publiczne strony sms-fly.pl odczytane 2026-12-27.
 Powiązane: [ADR-104](ADR-104-wysylka-sms-przez-iphone.md) (funkcja i zasady), ADR-055 i ADR-099 (klucz i wysyłka przez usługę Operations), ADR-100 (terminy podatkowe).
@@ -49,7 +49,6 @@ wspólnika, bez numeru rachunku i odsyłaczy, bez wysyłki samoczynnej. Dochodzi
 
 **Czego nie używamy:**
 - `SENDCAMPAIGN` — każdy właściciel dostaje inną treść.
-- `startDateTime` — kwota może się zmienić przed wysłaniem, a API nie ma akcji odwołania wiadomości.
 - Powiadomień na adres URL — serwer VATowca zwykle nie jest dostępny z internetu.
 
 ### 3.1. Bez podwójnej wysyłki
@@ -193,3 +192,45 @@ Zaleca zarejestrowanie w SMS-fly nazwy swojej firmy.
 
 Zapis jest w bazie firmy: `core.SmsTemplates`, `core.SmsItems` i dwie kolumny w `core.SmsSettings` (migracja `SmsTemplatesAdr105`). Odczyt i zapis ma wyłącznie `SmsSettingsStore`: całość pod jedną wersją,
 z historią zmian firmy i prawem do integracji firmy.
+
+## 11. Planowanie wysyłki (właściciel 2026-12-30)
+
+Polecenie właściciela: „Zaplanuj wiadomości trwale w bazie SQL Server, ale wyślij natychmiast z parametr startDateTime SMS-fly”. Zastępuje to pierwotne odrzucenie `startDateTime` w §3.
+
+### 11.1. Dla użytkownika
+
+1. Panel ma trzy tryby: „Wyślij teraz”, „Wyślij X dni przed terminem płatności” (domyślny) i „Wyślij w wybranym dniu i o wybranej godzinie”.
+2. Propozycja to 2 **dni robocze** przed terminem, o 9:00. Obie wartości zmienia się w ustawieniach SMS firmy, a w panelu — dla danej wysyłki.
+3. Termin jest już przesunięty z soboty, niedzieli i święta (ADR-100). Dzień liczy się osobno dla każdej wiadomości, od najwcześniejszego terminu, który ona podaje.
+4. Gdy proponowana chwila już minęła, program tego nie poprawia sam: wysyłkę wstrzymuje i prosi o wybranie innej albo „Wyślij teraz”.
+5. Przed potwierdzeniem program pisze, o której SMS wyjdzie i że po przekazaniu nie odwoła go w programie.
+
+### 11.2. Jak to działa
+
+| Zasada | Miejsce |
+|---|---|
+| Dni robocze, godzina, granice (najbliżej 5 minut, najdalej rok) | `SmsSchedule` — wspólne dla panelu i serwera |
+| Zaplanowana chwila | `tax.TaxNotifications.ScheduledAtUtc`, w UTC, niezmienna jak treść (wyzwalacz); puste — wysyłka od razu |
+| Przekazanie | Usługa Operations od razu po zleceniu, z `startDateTime` |
+| Zapis czasu w zapytaniu | Czas polski z przesunięciem, np. `2026-12-17 09:00:00 +0100`, więc zmiana czasu niczego nie przestawia |
+
+Godziny, której przy zmianie czasu nie ma albo która jest dwa razy, nie da się wybrać. Po przekazaniu komputer i internet nie są już potrzebne.
+
+### 11.3. Spóźnione wiadomości i podwójna wysyłka
+
+Serwis nie odrzuca chwili z przeszłości, tylko wysyła SMS od razu. Dlatego:
+
+1. Zlecenie, którego nie udało się przekazać przed zaplanowaną chwilą (brak internetu, wyłączony komputer), kończy się stanem „Nie wysłano”. Program nie wysyła go sam po uruchomieniu.
+2. Do tej chwili przekazanie jest ponawiane; granica jednej godziny (§3.1) dotyczy tylko „Wyślij teraz”.
+3. Po zerwaniu połączenia obowiązuje §3.1, a gdy zaplanowana chwila już minęła, zapytania się nie powtarza: wynik jest „nieustalony”.
+4. Drugi SMS o tym samym terminie wymaga potwierdzenia także wtedy, gdy pierwszy dopiero czeka na swoją chwilę.
+
+### 11.4. Ograniczenia
+
+- API serwisu nie ma akcji odwołania ani zmiany. „Odwołaj” w programie działa tylko przed przekazaniem; potem zostaje zatrzymanie w koncie SMS-fly. Taki stan program zauważy przy następnym pytaniu (przed zaplanowaną chwilą pyta co 6 godzin).
+- Kwota jest z dnia zlecenia. Gdy podatek się zmieni, przy terminie jest „inna kwota” i wskazówka o zatrzymaniu SMS-a w koncie. Program niczego nie zmienia ani nie wysyła sam.
+- Odtworzenie starszej kopii firmy nie zatrzymuje SMS-ów przekazanych po jej zrobieniu, a program o nich wtedy nie wie. Zaplanowane SMS-y trzeba po odtworzeniu sprawdzić w koncie SMS-fly.
+- Serwis pobiera opłatę przy przyjęciu. Czy zwraca ją po zatrzymaniu, dokumentacja nie mówi.
+- Zaplanowanego SMS-a do prawdziwego odbiorcy jeszcze nie wysłano. Sprawdzono atrapą serwisu z przesuwanym zegarem; pierwszą próbę robi właściciel na własny numer.
+
+Baza firmy ma nowe kolumny — przy wydaniu zwiększ `VatowiecSchema`.

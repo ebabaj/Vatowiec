@@ -44,6 +44,7 @@ public static class SmsFlyCodes
         "INVROUTE" => "Konto SMS-fly nie ma włączonej wysyłki do kraju tego numeru.",
         "INVSOURCE" => "SMS-fly nie zna tej nazwy nadawcy albo nie jest ona aktywna. Popraw ją w ustawieniach.",
         "INVTEXT" => "SMS-fly nie przyjął treści wiadomości.",
+        "INVSTARTDATETIME" => "SMS-fly nie przyjął zaplanowanej godziny.",
         InsufficientFunds => "Na koncie SMS-fly brakuje środków.",
         Forbidden => "SMS-fly odrzucił klucz API: jest błędny, protokół HTTP jest wyłączony albo konto jest zablokowane.",
         UnknownMessage => "SMS-fly nie zna już tej wiadomości. Jej stan możesz sprawdzić w koncie SMS-fly.",
@@ -89,12 +90,18 @@ public sealed class SmsFlyProvider(SmsFlyClient client, string apiKey, string se
     public const string ProviderName = "SMS-fly", Connection = "CONNECTION", NoAnswer = "NOANSWER";
     public string Name => ProviderName;
 
-    private byte[] SendBody(SmsMessage message) => SmsFlyClient.Body(apiKey, "SENDMESSAGE", new
+    private byte[] SendBody(SmsMessage message)
     {
-        recipient = message.PhoneNumberE164.TrimStart('+'),
-        channels = new[] { "sms" },
-        sms = new { source = senderName, ttl = 1440, flash = 0, text = message.Text }
-    });
+        var (recipient, channels, sms) = (message.PhoneNumberE164.TrimStart('+'), new[] { "sms" }, new { source = senderName, ttl = 1440, flash = 0, text = message.Text });
+        return SmsFlyClient.Body(apiKey, "SENDMESSAGE", message.StartAt is { } start ? new { startDateTime = Start(start), recipient, channels, sms } : (object)new { recipient, channels, sms });
+    }
+
+    // Czas warszawski z przesunięciem („2026-12-17 09:00:00 +0100”), więc zmiana czasu niczego nie przestawi. Chwili z przeszłości serwis nie odrzuca, tylko wysyła od razu.
+    public static string Start(DateTimeOffset at)
+    {
+        var local = PolishTime.Local(at);
+        return local.ToString("yyyy-MM-dd HH:mm:ss ", CultureInfo.InvariantCulture) + local.ToString("zzz", CultureInfo.InvariantCulture).Replace(":", "", StringComparison.Ordinal);
+    }
 
     public byte[] RequestHash(SmsMessage message) => SHA256.HashData(SendBody(message));
 

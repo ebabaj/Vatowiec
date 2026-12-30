@@ -97,15 +97,18 @@ public sealed class SmsNotificationService(SystemDbContext system, OperationsCon
             {
                 if (!enabled) await Finish(SmsStatuses.NotSent, "Przed wysłaniem wyłączono SMS-y w ustawieniach firmy.");
                 else if (key is null) await Finish(SmsStatuses.NotSent, problem);
-                else if (now - row.CreatedAtUtc > SmsSending.QueueFor) await Finish(SmsStatuses.NotSent, "Przez godzinę nie udało się rozpocząć wysyłki. Sprawdź internet na serwerze i usługę VATowiec Operations, a potem wyślij SMS ponownie.");
+                // Chwili z przeszłości serwis nie odrzuca, tylko wysyła od razu. Spóźnionego SMS-a (brak internetu, wyłączony komputer) program więc nie przekazuje.
+                else if (row.ScheduledAtUtc is { } start && start <= now)
+                    await Finish(SmsStatuses.NotSent, $"Nie udało się przekazać SMS-a do SMS-fly przed zaplanowaną chwilą ({PolishTime.Local(start):dd.MM.yyyy HH:mm}). Program nie wysyła spóźnionych SMS-ów — sprawdź kwotę i termin, a potem wyślij go ponownie.");
+                else if (row.ScheduledAtUtc is null && now - row.CreatedAtUtc > SmsSending.QueueFor) await Finish(SmsStatuses.NotSent, "Przez godzinę nie udało się rozpocząć wysyłki. Sprawdź internet na serwerze i usługę VATowiec Operations, a potem wyślij SMS ponownie.");
                 else await Send(row, new SmsFlyProvider(client, key, row.SenderName), Update);
             }
             else if (row.Status == SmsStatuses.Sending)
             {
-                // Zapytanie mogło dotrzeć: powtórzyć wolno tylko to samo i tylko, dopóki serwis je rozpozna.
+                // Zapytanie mogło dotrzeć: powtórzyć wolno tylko to samo i tylko, dopóki serwis je rozpozna — a zaplanowane tylko przed jego chwilą.
                 var provider = key is null ? null : new SmsFlyProvider(client, key, row.SenderName);
-                if (provider is null || row.FirstAttemptAtUtc is not { } first || now - first > SmsSending.RepeatFor || now < first ||
-                    row.RequestHash is not { } hash || !hash.AsSpan().SequenceEqual(provider.RequestHash(new(row.PhoneNumber, row.Text))))
+                if (provider is null || row.FirstAttemptAtUtc is not { } first || now - first > SmsSending.RepeatFor || now < first || row.ScheduledAtUtc <= now ||
+                    row.RequestHash is not { } hash || !hash.AsSpan().SequenceEqual(provider.RequestHash(new(row.PhoneNumber, row.Text, row.ScheduledAtUtc))))
                     await Finish(SmsStatuses.Unknown, UnknownText);
                 else await Send(row, provider, Update);
             }
@@ -116,7 +119,7 @@ public sealed class SmsNotificationService(SystemDbContext system, OperationsCon
 
         async Task Send(TaxNotification row, SmsFlyProvider provider, Func<string, Action<TaxNotification, DateTimeOffset>, Task<bool>> update)
         {
-            var message = new SmsMessage(row.PhoneNumber, row.Text);
+            var message = new SmsMessage(row.PhoneNumber, row.Text, row.ScheduledAtUtc);
             var first = row.Status == SmsStatuses.Queued;
             if (!await update(row.Status, (x, at) =>
                 {
@@ -193,7 +196,7 @@ public sealed class SmsNotificationService(SystemDbContext system, OperationsCon
 
     private static void Schedule(TaxNotification x, DateTimeOffset at)
     {
-        x.NextAttemptAtUtc = x.Status is SmsStatuses.Accepted or SmsStatuses.Sent ? SmsSending.NextCheck(x.AcceptedAtUtc ?? at, at) : null;
+        x.NextAttemptAtUtc = x.Status is SmsStatuses.Accepted or SmsStatuses.Sent ? SmsSending.NextCheck(x.AcceptedAtUtc ?? at, at, x.ScheduledAtUtc) : null;
         if (x.NextAttemptAtUtc is null && x.Status is SmsStatuses.Accepted or SmsStatuses.Sent) x.StatusText = "Przez dwie doby SMS-fly nie potwierdził doręczenia.";
     }
 }

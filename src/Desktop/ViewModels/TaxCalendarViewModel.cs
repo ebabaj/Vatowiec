@@ -144,7 +144,7 @@ public sealed class TaxCalendarViewModel : INotifyPropertyChanged, ICountedTable
 
     public bool SmsEnabled { get; private set; }
     public bool HasSmsOperation => CanSendSms && SmsEnabled;
-    public TaxSmsViewModel Sms => sms ??= new(api, companyId, run, report, text => Confirm(text)) { Closed = () => Closed(), SessionLost = SessionLost, Refreshed = Read, OpenOwner = OpenOwner };
+    public TaxSmsViewModel Sms => sms ??= new(api, companyId, run, report, text => Confirm(text)) { Closed = () => Closed(), SessionLost = SessionLost, Refreshed = Read, OpenOwner = OpenOwner, Now = now };
     public bool ShowsSms => showsSms;
     public string? PanelLabel => showsSms ? TaxSmsViewModel.TabLabel : null;
 
