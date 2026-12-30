@@ -61,6 +61,8 @@ public static class OperationsProgram
         builder.Services.AddSingleton<KsefTokenKeyStore>();
         builder.Services.AddScoped<KsefSyncService>();
         builder.Services.AddScoped<KsefSubmissionService>(); // ADR-099 §4: wysyłka faktur
+        builder.Services.AddSmsFly(); // ADR-105: SMS-y o podatkach
+        builder.Services.AddScoped<SmsNotificationService>();
         if (OperatingSystem.IsWindows() && !local)
         {
             builder.Services.AddSingleton(Vatowiec.Core.Infrastructure.ServerTls.ServerTlsPaths.From(builder.Configuration));

@@ -41,6 +41,9 @@ danych i dostosowuje je do nowej wersji.
   Kwoty, sumy i pliki JPK się nie zmieniają. Przy pierwszym uruchomieniu program dostosuje bazę (po zrobieniu kopii).
 - **Ostrzeżenie o kończącym się tokenie KSeF.** Od 1 stycznia 2027 nowe tokeny są ważne najwyżej 365 dni, a bez wskazania okresu tylko 90. W Ustawieniach firmy →
   Integracje zewnętrzne → KSeF program pokazuje, do kiedy token działa, i ostrzega miesiąc przed końcem, tak jak przy certyfikacie.
+- **SMS do właściciela o podatkach.** Na ekranie „Terminy podatkowe” zaznaczasz jeden lub kilka terminów, a program przygotowuje SMS z kwotą i datą zapłaty.
+  Przed wysłaniem widzisz treść, odbiorców i koszt. Potem program pokazuje, czy SMS doręczono. Wysyłka jest na początku wyłączona, a program nigdy nie wysyła
+  SMS-ów sam. Potrzebne jest własne, płatne konto w serwisie SMS-fly — zobacz [instrukcję](docs/sms.md).
 
 ## 0.2.6 — 27 grudnia 2026
 

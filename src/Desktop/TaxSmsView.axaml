@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:contracts="using:Vatowiec.SharedContracts"
+             x:Class="Vatowiec.Desktop.TaxSmsView" x:DataType="vm:TaxSmsViewModel"
+             AutomationProperties.AutomationId="TaxSms">
+  <!-- ADR-105 §2: SMS o zaznaczonych terminach. „Sprawdź” niczego nie wysyła. -->
+  <Border Classes="surfaceCard"><DockPanel Margin="14,9">
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" AutomationProperties.AutomationId="TaxSmsTitle"/>
+    <WrapPanel DockPanel.Dock="Top">
+      <Button Content="{Binding SendLabel}" Classes="primary" Click="SendClick" IsEnabled="{Binding CanSend}" Margin="0,0,8,4" ToolTip.Tip="Przed wysłaniem program jeszcze zapyta." AutomationProperties.AutomationId="TaxSmsSend"/>
+      <Button Content="Sprawdź" Click="CheckClick" IsEnabled="{Binding CanCheck}" Margin="0,0,8,4" ToolTip.Tip="Czyta kwoty, odbiorców i stan wysyłki od nowa. Niczego nie wysyła." AutomationProperties.AutomationId="TaxSmsCheck"/>
+      <Button Content="Uzupełnij kontakt właściciela" Click="OwnerClick" IsVisible="{Binding CanOpenOwner}" Margin="0,0,8,4" ToolTip.Tip="Otwiera kontakty na karcie Twojej firmy." AutomationProperties.AutomationId="TaxSmsOwner"/>
+      <Button Content="Wróć" Click="CloseClick" Margin="0,0,16,4" ToolTip.Tip="Zamyka ten panel; zlecony SMS i tak zostanie wysłany." AutomationProperties.AutomationId="TaxSmsClose"/>
+      <CheckBox Content="Bez polskich liter" IsChecked="{Binding PlainLetters, Mode=TwoWay}" IsVisible="{Binding HasLines}" Margin="0,0,16,4" ToolTip.Tip="SMS z polskimi literami mieści 70 znaków zamiast 160, więc często kosztuje więcej." AutomationProperties.AutomationId="TaxSmsPlain"/>
+      <SelectableTextBlock Text="{Binding Sender}" VerticalAlignment="Center" Margin="0,0,16,4" AutomationProperties.AutomationId="TaxSmsSender"/>
+      <SelectableTextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="TaxSmsStatus"/>
+    </WrapPanel>
+    <ScrollViewer>
+      <StackPanel Spacing="4">
+        <ItemsControl ItemsSource="{Binding Notes}" AutomationProperties.AutomationId="TaxSmsNotes">
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding Lines}" AutomationProperties.AutomationId="TaxSmsLines">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TaxSmsLine">
+              <StackPanel Margin="0,2,0,8" Spacing="4">
+                <WrapPanel>
+                  <CheckBox Content="{Binding Caption}" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" FontWeight="SemiBold" Margin="0,0,16,0"/>
+                  <CheckBox Content="Dodaj VAT firmy" IsChecked="{Binding IncludeVat, Mode=TwoWay}" IsVisible="{Binding HasVatChoice}" ToolTip.Tip="Zmiana wpisuje treść SMS-a od nowa."/>
+                </WrapPanel>
+                <SelectableTextBlock Text="{Binding Problem}" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap"/>
+                <StackPanel IsVisible="{Binding ShowsText}" Spacing="2">
+                  <TextBox Text="{Binding Text, Mode=TwoWay}" IsReadOnly="{Binding !CanEdit}" MaxLength="{x:Static contracts:SmsText.MaxLength}" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Treść SMS-a"/>
+                  <SelectableTextBlock Text="{Binding Info}" Classes="previewLabel" TextWrapping="Wrap"/>
+                </StackPanel>
+                <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsPlain}" TextWrapping="Wrap"/>
+                <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsDone}" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap"/>
+                <SelectableTextBlock Text="{Binding State}" IsVisible="{Binding IsProblem}" Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel></Border>
+</UserControl>

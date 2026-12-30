@@ -135,7 +135,7 @@ automatycznej albo z serwera lepsza będzie bramka SMS jako drugi dostawca tego 
 
 1. Zamknięcie Phone Link na czas wysyłki jest do przyjęcia. Zamyka je użytkownik, nie program.
 2. SMS służy do poinformowania właściciela o konieczności zapłaty podatków, z kwotą i terminem.
-3. Zaczynamy od Bluetooth. Bramka SMS najwyżej później. **Później tego samego dnia kolejność znów otwarta** — [ADR-105](ADR-105-wysylka-sms-przez-sms-fly.md) §7.
+3. Zaczynamy od Bluetooth. Bramka SMS najwyżej później. **Później tego samego dnia kolejność znów otwarta, a 2026-12-30 wdrożono SMS-fly** — [ADR-105](ADR-105-wysylka-sms-przez-sms-fly.md) §7 i §9. Bluetooth nadal czeka na polecenie.
 
 ## 7. Kolejność wdrożenia
 

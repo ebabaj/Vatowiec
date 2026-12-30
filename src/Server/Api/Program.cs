@@ -64,6 +64,7 @@ app.MapAuthentication();
 app.MapUserAdministration();
 app.MapGusConfiguration();
 app.MapRegistryConfiguration();
+app.MapSmsInstallation(); // ADR-105
 app.MapPrintTemplates(); // ADR-083
 app.MapTaxRules(); // ADR-086
 app.MapJpkDefinitions(); // ADR-089

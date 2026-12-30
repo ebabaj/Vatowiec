@@ -10,7 +10,7 @@ public sealed partial class MainViewModel
     private DashboardDeadlinesViewModel? dashboardDeadlines;
     public TaxCalendarViewModel? TaxCalendar => taxCalendar;
     public DashboardDeadlinesViewModel? DashboardDeadlines => dashboardDeadlines;
-    public bool IsTaxCalendarScreen => IsWorkspace && taxCalendar != null;
+    public bool IsTaxCalendarScreen => IsWorkspace && taxCalendar != null && !IsEditing;
     public int TaxCalendarDetailsShare { get => ShareOf("TaxCalendar"); set => KeepShare("TaxCalendar", value); }
     public TableViewResponse TaxCalendarTable => View(TaxCalendarViewModel.TableId);
     public TableColumn[] TaxCalendarColumns => Visible(TaxCalendarTable);
@@ -25,9 +25,18 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenTaxCalendar(year, wanted); }); return; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        var opened = taxCalendar = new TaxCalendarViewModel(api, selectedCompany.CompanyId, CurrentCompany, CanEditDocuments, Run, Report, () => TaxCalendarSort, () => TaxCalendarFilters,
+        TaxCalendarViewModel? opened = null;
+        opened = taxCalendar = new TaxCalendarViewModel(api, selectedCompany.CompanyId, CurrentCompany, CanEditDocuments, Run, Report, () => TaxCalendarSort, () => TaxCalendarFilters,
             () => PolishTime.Local(clock.GetUtcNow()), year ?? (taxCalendarChoice is { } last && last.Company == selectedCompany.CompanyId ? last.Year : null), wanted)
-        { Abandoned = ListAbandoned(), CopyToClipboard = CopyText };
+        {
+            Abandoned = ListAbandoned(),
+            CopyToClipboard = CopyText,
+            CanSendSms = HasCompanyPermission("SendSms"),
+            Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false),
+            Closed = () => taxCalendar != opened,
+            SessionLost = BackgroundSessionLost,
+            OpenOwner = CanEditContractors ? OpenOwnerContact : null
+        };
         WatchScreen(opened, () => taxCalendar == opened, nameof(TaxCalendarOperations));
         ChangedAll();
         await ReadTableView(TaxCalendarViewModel.TableId);
@@ -53,6 +62,8 @@ public sealed partial class MainViewModel
         .. t.HasPaymentAccount ? new[] {
             DocumentOperation("Kopiuj rachunek", "TaxCalendarCopyAccount", () => Fire(t.CopyAccount), () => t.HasPaymentAccount, gap: true, hint: "Numer rachunku podatkowego do wklejenia w banku."),
             DocumentOperation("Kopiuj tytuł", "TaxCalendarCopyTitle", () => Fire(t.CopyTitle), () => t.HasPaymentAccount, hint: "Tytuł przelewu z symbolem, okresem i NIP.") } : [],
+        .. t.HasSmsOperation ? new[] { DocumentOperation("SMS do właściciela…", "TaxCalendarSms", () => Fire(t.SendSms), () => t.HasCurrent, gap: true,
+            hint: "SMS z kwotą i terminem zaznaczonych wpłat podatku. Przed wysłaniem zobaczysz treść i koszt.") } : [],
         DocumentOperation("Oznacz jako zrobione", "TaxCalendarMark", () => Fire(t.Mark), () => t.CanMark, gap: true,
             hint: "Gdy obowiązek załatwiono poza programem, np. zeznanie złożone w e-Urzędzie albo składki zapłacone przez biuro."),
         DocumentOperation("Cofnij oznaczenie", "TaxCalendarUnmark", () => Fire(t.Unmark), () => t.CanUnmark),
@@ -63,6 +74,15 @@ public sealed partial class MainViewModel
         DocumentOperation("Odśwież", "TaxCalendarRefresh", () => Fire(t.Load), () => true, gap: true),
         CloseOperation("TaxCalendarClose", CloseDocumentArea)
     ];
+
+    // Kontakt „Właściciel” z numerem telefonu; zamknięcie karty wraca do terminów, które są pod nią.
+    private async Task OpenOwnerContact()
+    {
+        await Run(OpenOwnCompanyCore);
+        if (card is not { Editor.Id: OwnCompanyData.ContractorId } open) return;
+        await open.EnterTab(ContractorCardViewModel.ContactsTab);
+        Report("Wpisz numer telefonu w kontakcie „Właściciel”. Po zamknięciu karty wrócisz do SMS-a.");
+    }
 
     public void OpenTaxDeadline() { if (taxCalendar?.Current?.Item is { } item) Fire(() => OpenTaxDeadline(item)); }
 

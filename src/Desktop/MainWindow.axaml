@@ -391,6 +391,7 @@
             <Button Content="Zapisz próg" Click="SaveGusNameMatchClick" IsEnabled="{Binding CanManageGus}" AutomationProperties.AutomationId="SaveGusNameMatch"/>
           </WrapPanel>
           </StackPanel>
+          <desktop:SmsInstallationView DataContext="{Binding Sms}"/>
           <WrapPanel><Button Content="Wróć" Click="CloseGusSettingsClick" AutomationProperties.AutomationId="CloseGusSettings"/><Button Content="Wyloguj" Click="LogoutClick"/></WrapPanel>
         </StackPanel>
       </ScrollViewer>
@@ -796,6 +797,7 @@
               <TextBlock Text="Czy usunąć token KSeF tej firmy? Bez certyfikatu automatyczne pobieranie się zatrzyma; faktury w skrzynce zostają." TextWrapping="Wrap"/>
               <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteKsefTokenClick"/><Button Content="Anuluj" Click="CancelKsefDeleteClick"/></WrapPanel>
             </StackPanel>
+            <desktop:CompanySmsSettingsView DataContext="{Binding Sms}"/>
           </StackPanel>
           <Button Content="Wróć do kartoteki" Click="CloseDataPortSettingsClick" AutomationProperties.AutomationId="CloseCompanySettings"/>
         </StackPanel>

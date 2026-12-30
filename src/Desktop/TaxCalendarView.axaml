@@ -32,7 +32,7 @@
                                  Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxCalendarFilters}"
                                  Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                  SettingsId="TaxCalendarColumns" SettingsLabel="Konfiguracja kolumn terminów podatkowych">
-        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+        <ListBox ItemsSource="{Binding Rows}" desktop:RowSelection.Rows="{Binding Marked, Mode=TwoWay}" desktop:RowSelection.IsMany="True" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
                  AutomationProperties.AutomationId="TaxCalendarRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:TaxDeadlineRow">
@@ -41,7 +41,18 @@
           </ListBox.ItemTemplate>
         </ListBox>
       </desktop:ConfigurableTable>
-      <Border Grid.Row="2" Classes="surfaceCard" AutomationProperties.AutomationId="TaxCalendarDetails">
+      <desktop:TaxSmsView Grid.Row="2" DataContext="{Binding Sms}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:TaxCalendarViewModel)DataContext).ShowsSms}"/>
+      <Border Grid.Row="2" Classes="surfaceCard" IsVisible="{Binding ShowsMany}" AutomationProperties.AutomationId="TaxCalendarMany">
+        <ScrollViewer>
+          <StackPanel Margin="16,12" Spacing="4">
+            <SelectableTextBlock Text="{Binding ManyTitle}" FontWeight="SemiBold" FontSize="16"/>
+            <ItemsControl ItemsSource="{Binding ManyRows}">
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Row="2" Classes="surfaceCard" IsVisible="{Binding ShowsCard}" AutomationProperties.AutomationId="TaxCalendarDetails">
         <ScrollViewer>
           <Grid ColumnDefinitions="*,Auto" Margin="16,12" ColumnSpacing="16">
           <desktop:QrCodeView Grid.Column="1" Width="200" Height="200" VerticalAlignment="Top" Text="{Binding PaymentQr}" IsVisible="{Binding HasPaymentQr}"
@@ -56,6 +67,9 @@
               <StackPanel Margin="0,0,28,4"><TextBlock Text="Stan" Classes="previewLabel"/><SelectableTextBlock Text="{Binding CurrentState}" Classes="previewValue" AutomationProperties.AutomationId="TaxCalendarCurrentState"/></StackPanel>
             </WrapPanel>
             <SelectableTextBlock Text="{Binding CurrentNote}" TextWrapping="Wrap" IsVisible="{Binding CurrentNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <ItemsControl ItemsSource="{Binding CurrentSms}" AutomationProperties.AutomationId="TaxCalendarSmsState">
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
             <WrapPanel IsVisible="{Binding HasPaymentAccount}" AutomationProperties.AutomationId="TaxCalendarPayment">
               <StackPanel Margin="0,0,28,4"><TextBlock Text="Rachunek do wpłaty" Classes="previewLabel"/><SelectableTextBlock Text="{Binding PaymentAccount}" Classes="previewValue" AutomationProperties.AutomationId="TaxCalendarAccount"/></StackPanel>
               <StackPanel Margin="0,0,28,4"><TextBlock Text="Tytuł przelewu" Classes="previewLabel"/><SelectableTextBlock Text="{Binding PaymentTitle}" Classes="previewValue" AutomationProperties.AutomationId="TaxCalendarTransferTitle"/></StackPanel>

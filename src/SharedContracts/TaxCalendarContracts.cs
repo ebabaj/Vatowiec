@@ -31,7 +31,7 @@ public static class TaxDeadlineStates
 
 // Date — ostatni dzień terminu po przesunięciu z dnia wolnego, StatutoryDate — dzień z przepisu. Period — ostatni miesiąc okresu, RRRRMM.
 public sealed record TaxDeadline(string Kind, int Period, int? ContactId, DateOnly Date, DateOnly StatutoryDate, string Title, string PeriodName, string? Person,
-    decimal? Amount, string State, string? Note, string Source, string? MarkedBy = null, TaxPayment? Payment = null)
+    decimal? Amount, string State, string? Note, string Source, string? MarkedBy = null, TaxPayment? Payment = null, TaxDeadlineSms[]? Sms = null)
 {
     public string Key => $"{Kind}-{Period}" + (ContactId is { } id ? $"-{id}" : "");
     public bool IsPending => TaxDeadlineStates.IsPending(State);
@@ -40,8 +40,8 @@ public sealed record TaxDeadline(string Kind, int Period, int? ContactId, DateOn
 // ADR-101: przelew do urzędu; kwota jest przy terminie. Problem — czego brakuje, żeby podać rachunek (wtedy nie ma Account ani Title).
 public sealed record TaxPayment(string? Account, string? Recipient, string Symbol, string Period, string? Title, string? Problem = null, string? Note = null);
 
-// Remarks — czego brakuje w ustawieniach firmy, żeby kalendarz był pełny.
-public sealed record TaxCalendarResponse(DateOnly From, DateOnly To, TaxDeadline[] Deadlines, string[] Remarks);
+// Remarks — czego brakuje w ustawieniach firmy, żeby kalendarz był pełny. SmsEnabled — firma włączyła SMS-y o podatkach (ADR-105).
+public sealed record TaxCalendarResponse(DateOnly From, DateOnly To, TaxDeadline[] Deadlines, string[] Remarks, bool SmsEnabled = false);
 
 public sealed record TaxDeadlineMarkRequest(string? Kind, int Period, int? ContactId, bool Done);
 

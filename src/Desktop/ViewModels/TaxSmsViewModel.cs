@@ -1,0 +1,239 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using Vatowiec.Desktop.Services;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+// ADR-105: jak pokazać SMS przy terminie — w tabeli, w szczegółach i w panelu.
+public static class TaxSmsText
+{
+    public static string Day(DateTimeOffset at) => PolishTime.Local(at).ToString("dd.MM.yyyy");
+    public static string Time(DateTimeOffset at) => PolishTime.Local(at).ToString("dd.MM.yyyy HH:mm");
+
+    // Komórka tabeli: „Doręczony 10.12.2026”; przy kilku właścicielach z nazwiskami.
+    public static string? Cell(TaxDeadline deadline) => deadline.Sms is not { Length: > 0 } sent ? null
+        : string.Join("; ", sent.Select(x => (sent.Length > 1 ? x.Message.Recipient + ": " : "") + $"{SmsStatuses.Label(x.Message.Status)} {Day(x.Message.StatusAtUtc)}" + (IsChanged(deadline, x) ? " — inna kwota" : "")));
+
+    public static bool IsChanged(TaxDeadline deadline, TaxDeadlineSms sms) => sms.Message.Status != SmsStatuses.NotSent && deadline.Amount is { } now && now != sms.Amount;
+
+    public static string Line(TaxDeadline deadline, TaxDeadlineSms sms) => $"SMS do: {sms.Message.Recipient} — {State(sms.Message)}" +
+        (IsChanged(deadline, sms) ? $" W SMS-ie podano {DocumentText.Amount(sms.Amount)} zł, a teraz kwota wynosi {DocumentText.Amount(deadline.Amount)} zł." : "");
+
+    public static string State(TaxSmsItem x) => $"{SmsStatuses.Label(x.Status)}, {Time(x.StatusAtUtc)}{(x.Cost is { } cost ? $", koszt {Price(cost)}" : "")}." + (x.StatusText is { Length: > 0 } text ? " " + text : "");
+
+    public static string Price(decimal value) => value.ToString("0.00##", System.Globalization.CultureInfo.GetCultureInfo("pl-PL")) + " zł netto";
+}
+
+// ADR-105 §2: panel „Wyślij SMS do właściciela” pod terminami. Treść i odbiorców podaje serwer; wysyłkę zleca użytkownik po potwierdzeniu, wykonuje ją
+// usługa Operations, a panel pokazuje stan.
+public sealed class TaxSmsViewModel(IVatowiecApiClient api, Guid companyId, Func<Func<Task>, Task> run, Action<string> report, Func<string, Task<bool>> confirm) : INotifyPropertyChanged
+{
+    public const string TabLabel = "Wyślij SMS do właściciela";
+    // O doręczenie serwis pyta się coraz rzadziej, więc po wysłaniu panel odświeża stan jeszcze przez dwie minuty; później pokaże go odświeżenie ekranu.
+    public const int ExtraChecks = 24;
+
+    private TaxDeadline[] deadlines = [];
+    private TaxSmsPreview? preview;
+    private string status = "";
+    private bool plainLetters, polling;
+    private int extra;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
+    public Func<bool> Closed { get; init; } = () => false;
+    public Action? SessionLost { get; init; }
+    // Stan SMS-a się zmienił — lista terminów czyta się ponownie.
+    public Func<Task>? Refreshed { get; init; }
+    // Kontakt „Właściciel” na karcie własnej firmy; null — użytkownik nie może edytować kontrahentów.
+    public Func<Task>? OpenOwner { get; init; }
+    public Task Polling { get; private set; } = Task.CompletedTask;
+
+    public TaxDeadline[] Deadlines => deadlines;
+    public TaxSmsLine[] Lines { get; private set; } = [];
+    public string Title => $"{TabLabel} — terminy: {deadlines.Length}";
+    public string[] Notes => preview is null ? [] : [.. preview.Problem is { } problem ? new[] { problem } : [], .. preview.Notes];
+    public string Sender => preview?.SenderName is { } name ? $"Nadawca: {name}" : "";
+    public string Status { get => status; private set { status = value; Changed(); Changed(nameof(HasStatus)); } }
+    public bool HasStatus => status.Length > 0;
+    public bool HasLines => Lines.Length > 0;
+    public bool CanCheck => deadlines.Length is > 0 and <= TaxSmsRequest.MaxDeadlines;
+    public bool CanOpenOwner => OpenOwner is not null && preview is not null && (Lines.Any(x => x.Problem.Length > 0) || Lines.Length == 0 && preview is { Problem: not null, SenderName: not null });
+    private TaxSmsLine[] Ready => [.. Lines.Where(x => x.IsReady)];
+    public bool CanSend => preview is { Problem: null } && Ready.Length > 0;
+    public string SendLabel => Ready.Length is var count and > 0 ? $"Wyślij ({count})" : "Wyślij";
+
+    // Polskie litery skracają SMS z 160 do 70 znaków, więc bez nich wiadomość bywa tańsza.
+    public bool PlainLetters
+    {
+        get => plainLetters;
+        set { if (plainLetters == value) return; plainLetters = value; foreach (var line in Lines) line.UsePlain(value); Changed(); }
+    }
+
+    public void Show(IEnumerable<TaxDeadline> items) { deadlines = [.. items]; Changed(nameof(Title)); }
+
+    public Task Load()
+    {
+        preview = null; Lines = []; Status = ""; ChangedAll();
+        if (deadlines.Length <= TaxSmsRequest.MaxDeadlines) return run(ReadPreview);
+        Status = $"Zaznaczono {deadlines.Length} terminów — naraz można wybrać najwyżej {TaxSmsRequest.MaxDeadlines}.";
+        return Task.CompletedTask;
+    }
+
+    // Najpierw lista terminów: kwota albo termin mogły się zmienić od otwarcia panelu, a serwer przyjmuje tylko bieżące.
+    public Task Check() => !CanCheck ? Task.CompletedTask : run(async () =>
+    {
+        await (Refreshed?.Invoke() ?? Task.CompletedTask);
+        await ReadPreview();
+    });
+
+    private async Task ReadPreview()
+    {
+        Accept(await api.PreviewTaxSms(companyId, [.. deadlines.Select(TaxSmsDeadline.Of)]));
+        Status = "";
+        Watch();
+    }
+
+    public Task OpenOwnerContact() => CanOpenOwner ? OpenOwner!() : Task.CompletedTask;
+
+    public Task Send() => !CanSend ? Task.CompletedTask : run(async () =>
+    {
+        var ready = Ready;
+        var text = new List<string> { $"Wysłać SMS do: {string.Join(", ", ready.Select(x => $"{x.Recipient} ({x.Phone})"))}?", "Wysłanego SMS-a nie można cofnąć." };
+        foreach (var line in ready.Where(x => x.WasSent)) text.Add($"{line.Recipient} — o tym terminie wysłano już SMS {TaxSmsText.Time(line.Latest!.CreatedAtUtc)}. Dostanie kolejny.");
+        if (!await confirm(string.Join(Environment.NewLine + Environment.NewLine, text))) { Status = "Nie wysłano — nic nie zostało zlecone."; return; }
+        TaxSmsItem[] result;
+        try { result = await api.SendTaxSms(companyId, new(Guid.NewGuid(), [.. ready.Select(x => x.Message())])); }
+        catch (Exception error) when (CellWriteQueue.IsUnknownOutcome(error) || error is ApiException { StatusCode: >= 500 })
+        {
+            preview = null; Lines = []; ChangedAll();
+            Status = "Serwer nie odpowiedział — nie wiadomo, czy zlecenie zostało zapisane. Naciśnij „Sprawdź”: panel pokaże SMS-y, które są już wysyłane.";
+            report(Status);
+            return;
+        }
+        foreach (var item in result) Lines.FirstOrDefault(x => x.ContactId == item.ContactId)?.Ordered(item);
+        ChangedAll();
+        Status = $"Zlecono SMS-y: {result.Length}. Wynik pokaże się tutaj i na liście terminów.";
+        report(Status);
+        await (Refreshed?.Invoke() ?? Task.CompletedTask);
+        Watch();
+    });
+
+    private void Accept(TaxSmsPreview value)
+    {
+        preview = value;
+        Lines = [.. value.Drafts.Select(x => new TaxSmsLine(x, value.Drafts.Length == 1, value.PartPrice, plainLetters, LineChanged))];
+        ChangedAll();
+    }
+
+    private void LineChanged() { Changed(nameof(CanSend)); Changed(nameof(SendLabel)); }
+
+    private bool IsWaiting => Lines.Any(x => x.IsQueued) || extra > 0 && Lines.Any(x => x.IsOnTheWay);
+
+    private void Watch()
+    {
+        extra = ExtraChecks;
+        if (!polling && IsWaiting) Polling = Poll();
+    }
+
+    private async Task Poll()
+    {
+        polling = true;
+        try
+        {
+            await BackgroundPolling.Run(Closed, () => IsWaiting, PollInterval, async () =>
+            {
+                var states = (await api.TaxSmsStates(companyId, [.. Lines.Where(x => x.IsQueued || x.IsOnTheWay).Select(x => x.Latest!.Id)])).ToDictionary(x => x.Id);
+                var changed = false;
+                foreach (var line in Lines) if (line.Latest is { } known && states.GetValueOrDefault(known.Id) is { } item) changed |= line.Set(item);
+                if (!Lines.Any(x => x.IsQueued)) extra--;
+                if (changed) { ChangedAll(); await (Refreshed?.Invoke() ?? Task.CompletedTask); }
+            }, report, "wysyłka SMS", SessionLost);
+        }
+        finally { polling = false; }
+    }
+
+    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
+    private void ChangedAll() => Changed(string.Empty);
+}
+
+// Wiadomość do jednego właściciela. Własny podatek jest w niej zawsze; o VAT firmy decyduje użytkownik (przy jednym właścicielu jest od razu dodany).
+public sealed class TaxSmsLine : INotifyPropertyChanged
+{
+    private readonly TaxSmsDraft draft;
+    private readonly decimal? partPrice;
+    private readonly Action changed;
+    private string full = "", text = "";
+    private bool selected, includeVat, plain, ordered;
+
+    public TaxSmsLine(TaxSmsDraft draft, bool isOnly, decimal? partPrice, bool plain, Action changed)
+    {
+        (this.draft, this.partPrice, this.plain, this.changed) = (draft, partPrice, plain, changed);
+        includeVat = draft.Vat.Length > 0 && (isOnly || draft.Own.Length == 0);
+        Latest = draft.Previous.FirstOrDefault(); // od najnowszego
+        // Odbiorca VAT i ponowna wysyłka zawsze wymagają wyboru użytkownika.
+        selected = draft.Problem is null && !IsQueued && !WasSent && (isOnly || draft.Own.Length > 0);
+        Reset();
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public int ContactId => draft.ContactId;
+    public string Recipient => draft.Recipient;
+    public string Phone => draft.Phone ?? "";
+    public string Caption => Phone.Length == 0 ? Recipient : $"{Recipient}, {Phone}";
+    public string Problem => draft.Problem ?? "";
+    public TaxSmsItem? Latest { get; private set; }
+    public bool IsQueued => Latest is { } x && SmsStatuses.IsQueued(x.Status);
+    public bool IsOnTheWay => Latest?.Status is SmsStatuses.Accepted or SmsStatuses.Sent;
+    public bool WasSent => Latest is { } && draft.Previous.Any(x => x.Status != SmsStatuses.NotSent);
+    // Po zleceniu treść zostaje do wglądu; następny SMS — po „Sprawdź”.
+    public bool CanEdit => draft.Problem is null && !IsQueued && !ordered;
+    public bool HasVatChoice => CanEdit && draft.Vat.Length > 0 && draft.Own.Length > 0;
+    public bool IsSelected { get => selected; set { if (selected == value) return; selected = value; Changed(); Changed(nameof(ShowsText)); changed(); } }
+    public bool IncludeVat { get => includeVat; set { if (includeVat == value) return; includeVat = value; Reset(); Changed(string.Empty); changed(); } }
+    public bool ShowsText => Problem.Length == 0 && (selected || ordered);
+    public string Text
+    {
+        get => text;
+        set
+        {
+            // Pole oddaje to, co przed chwilą pokazało — wtedy pełna treść (z polskimi literami) zostaje.
+            if (value == text) return;
+            full = value ?? "";
+            text = plain ? SmsText.WithoutPolishLetters(full) : full;
+            Changed(); Changed(nameof(Info)); changed();
+        }
+    }
+    public string Info
+    {
+        get
+        {
+            var clean = SmsText.Clean(text);
+            var size = SmsText.Measure(clean);
+            return $"Znaków: {size.Characters}, części SMS: {size.Parts}" + (partPrice is { } price && size.Parts > 0 ? $", koszt około {TaxSmsText.Price(price * size.Parts)}" : "") + (SmsText.Measure(SmsText.WithoutPolishLetters(clean)).Parts is var plain && plain < size.Parts ? $". Bez polskich liter wystarczą części: {plain}." : ".");
+        }
+    }
+    public string State => Latest is not { } x ? "" : ordered || IsQueued ? TaxSmsText.State(x) : $"Poprzedni SMS o tym terminie: {TaxSmsText.State(x)}" + (WasSent ? " Zaznacz odbiorcę, żeby wysłać kolejny." : "");
+    public bool IsProblem => Latest?.Status is SmsStatuses.NotSent or SmsStatuses.Undelivered or SmsStatuses.Unknown;
+    public bool IsDone => Latest?.Status == SmsStatuses.Delivered;
+    public bool IsPlain => State.Length > 0 && !IsProblem && !IsDone;
+    public bool IsReady => CanEdit && selected && SmsText.Clean(text).Length is > 0 and <= SmsText.MaxLength;
+
+    private void Reset() { full = (includeVat ? draft.VatText : draft.OwnText) ?? ""; text = plain ? SmsText.WithoutPolishLetters(full) : full; }
+
+    public void UsePlain(bool value) { if (ordered) return; plain = value; text = plain ? SmsText.WithoutPolishLetters(full) : full; Changed(nameof(Text)); Changed(nameof(Info)); changed(); }
+
+    public TaxSmsMessage Message() => new(ContactId, draft.Phone, text, includeVat ? [.. draft.Own, .. draft.Vat] : draft.Own, WasSent);
+
+    public void Ordered(TaxSmsItem item) { ordered = true; Latest = item; Changed(string.Empty); }
+
+    public bool Set(TaxSmsItem item)
+    {
+        if (Latest is { } x && (x.Status, x.StatusText) == (item.Status, item.StatusText)) return false;
+        Latest = item;
+        Changed(string.Empty);
+        return true;
+    }
+
+    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
+}

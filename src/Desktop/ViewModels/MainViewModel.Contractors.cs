@@ -125,7 +125,8 @@ public sealed partial class MainViewModel
         reselectContractorId = card?.Editor is { IsNew: false } closed ? closed.Id : null;
         CloseCard();
         message = "Zamknięto kartotekę.";
-        _ = LoadContractors();
+        // ADR-105: karta otwarta z SMS-a o podatkach — pod nią jest panel, który czyta kontakt właściciela od nowa.
+        _ = taxCalendar is { ShowsSms: true } calendar ? calendar.Sms.Check() : LoadContractors();
         ChangedAll();
     }
     private void CloseCard()

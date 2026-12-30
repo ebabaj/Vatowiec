@@ -1,6 +1,6 @@
 # ADR-105 — wysyłka SMS przez serwis SMS-fly
 
-Status: **PRZYJĘTY** 2026-12-27, **wdrożenie wstrzymane do osobnego polecenia** (właściciel: „Akceptuję ADR-105, nie wdrażaj jeszcze”). Niczego nie wysłano. Podstawa: polecenie właściciela 2026-12-27 („Napisz kolejną propozycję, tym razem
+Status: **PRZYJĘTY** 2026-12-27, **WDROŻONY** 2026-12-30 (właściciel: „wdrażaj ADR-105”); stan w §9, instrukcja [docs/sms.md](../sms.md). Prawdziwego SMS-a jeszcze nie wysłano. Podstawa: polecenie właściciela 2026-12-27 („Napisz kolejną propozycję, tym razem
 integracja przez API z tym serwisem”, ta sama funkcja co w ADR-104).
 Źródła: dokumentacja REST API v2.5.1 (wydanie z 2026-11-25) i publiczne strony sms-fly.pl odczytane 2026-12-27.
 Powiązane: [ADR-104](ADR-104-wysylka-sms-przez-iphone.md) (funkcja i zasady), ADR-055 i ADR-099 (klucz i wysyłka przez usługę Operations), ADR-100 (terminy podatkowe).
@@ -121,7 +121,7 @@ powtórzeniem i co się dzieje, gdy drugie zapytanie przyjdzie w trakcie pierwsz
 
 1. **Dane:** przekazywanie numerów telefonów i kwot podatku do SMS-fly jest do przyjęcia. Decyduje użytkownik („Nikt nie będzie zmuszał do tej
    funkcjonalności”), dlatego wysyłka jest domyślnie wyłączona i program działa bez niej tak samo.
-2. **Kolejność jest otwarta:** SMS-fly, Bluetooth czy oba („na razie się zastanawiamy, nic nie kodujemy”). Zalecenie z §1 nie jest decyzją.
+2. **Kolejność:** 2026-12-27 otwarta („na razie się zastanawiamy, nic nie kodujemy”), 2026-12-30 rozstrzygnięta poleceniem wdrożenia SMS-fly. Pozostałe drogi (ADR-104, 106, 107) czekają.
 3. **Konto:** jedno konto SMS-fly na instalację.
 
 ## 8. Kolejność wdrożenia
@@ -135,3 +135,29 @@ Punkty 3 i 4 są wspólne z ADR-104, więc późniejsze dodanie Bluetooth ich ni
 
 **Kryteria akceptacji:** wszystkie z ADR-104 oraz: zerwanie połączenia nigdy nie daje dwóch SMS-ów; „Doręczony” pojawia się tylko po `DELIVRD`; klucz, numer
 i treść nie występują w logach; awaria SMS-fly nie zatrzymuje pozostałych zadań usługi Operations.
+
+## 9. Stan wdrożenia (2026-12-30)
+
+| Co | Gdzie |
+|---|---|
+| Liczba części, pisownia bez polskich liter, czyszczenie treści | `SmsText` (SharedContracts) — wspólne dla podglądu i zapisu |
+| Treść i odbiorcy | `TaxSmsComposer` (Core.Application) |
+| Podgląd, zlecenie, blokady i historia | `TaxNotificationService` (Core.Infrastructure) |
+| Kody i zapytania SMS-fly | `SmsFlyCodes`, `SmsFlyClient`, `SmsFlyProvider` |
+| Wysyłka, powtarzanie, odczyt stanu, „Sprawdź połączenie” | `SmsNotificationService` (Operations, pętla „SMS notifications”) |
+| Ekrany | `TaxSmsViewModel` (Terminy podatkowe), `SmsInstallationViewModel`, `CompanySmsSettingsViewModel` |
+
+**Baza.** Migracje `SmsAdr105` dodają same nowe tabele. System: klucz i nadawca oraz ostatni wynik „Sprawdź połączenie”. Firma: włącznik, `tax.TaxNotifications`
+(jeden wiersz na SMS) i tabela jego terminów z kwotą podaną w SMS-ie. Numeru, treści, terminów i kwot zapisanego SMS-a nie da się zmienić ani usunąć (wyzwalacz).
+
+**Uściślenia przy wdrożeniu:**
+1. Prawo firmy „Wysyłka SMS” (`SendSms`) nie jest nadawane istniejącym kontom.
+2. SMS można wysłać o kilku zaznaczonych terminach naraz, najwyżej 24. Do właściciela idzie jedna wiadomość.
+3. VAT jest podatkiem firmy, nie wspólnika: przy jednym właścicielu jest dodany od razu, przy kilku dodaje go użytkownik.
+4. Kolejny SMS o tym samym terminie do tej samej osoby wymaga zaznaczenia odbiorcy i potwierdzenia.
+5. Zlecenie, którego przez godzinę nie udało się rozpocząć, kończy się stanem „Nie wysłano”, żeby kwota nie wyszła nieaktualna.
+6. Gdy połączenia z serwisem w ogóle nie nawiązano, wiadomość wraca do kolejki, bo na pewno nie wyszła.
+7. Kwota zmieniona po wysłaniu jest pokazana przy terminie („inna kwota”). Program sam nie wysyła sprostowania.
+
+**Sprawdzone** wyłącznie na atrapie serwisu, z danymi fikcyjnymi. **Zostaje właścicielowi:** konto, umowa powierzenia, klucz, nazwa nadawcy i pierwszy prawdziwy SMS na
+własny numer. Przy wydaniu trzeba zwiększyć `VatowiecSchema`. Pytania do operatora z §6 są nadal bez odpowiedzi.

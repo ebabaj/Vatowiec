@@ -59,7 +59,7 @@ public sealed class TaxCalendarService(CompanyDbContext db, SystemDbContext syst
             await Advances(settings, owners, from, to, today, ct), newest, eu, contributions, inventories, marks,
             TaxPayments.Company(company?.TaxId, Office(profile.VatTaxOfficeCode), accounts), Payer(null, null));
         var (deadlines, remarks) = TaxCalendar.Build(source, book, from, to);
-        return new(from, to, deadlines, remarks);
+        return new(from, to, await TaxNotificationService.Attach(db, deadlines, ct), remarks, await db.SmsSettings.AsNoTracking().AnyAsync(x => x.IsEnabled, ct));
     }
 
     // Kwoty liczą te same usługi co ekrany zaliczek i ryczałtu; termin wpłaty przypada najpóźniej dwa miesiące po okresie.

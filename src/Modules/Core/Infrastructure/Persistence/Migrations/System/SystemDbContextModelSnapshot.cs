@@ -317,7 +317,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
 
                     b.ToTable("CompanyAccess", "security", t =>
                         {
-                            t.HasCheckConstraint("CK_CompanyAccess_Permissions", "[Permissions] > 0 AND [Permissions] <= 32767");
+                            t.HasCheckConstraint("CK_CompanyAccess_Permissions", "[Permissions] > 0 AND [Permissions] <= 65535");
                         });
                 });
 
@@ -2727,6 +2727,81 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                     b.ToTable("ServiceKeys", "ops", t =>
                         {
                             t.HasCheckConstraint("CK_ServiceKeys_KeyId", "LEN([KeyId]) = 44");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.SmsConfiguration", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("KeySavedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("ProtectedApiKey")
+                        .HasColumnType("varbinary(4000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SenderName")
+                        .HasColumnType("varchar(11)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SmsConfiguration", "security", t =>
+                        {
+                            t.HasCheckConstraint("CK_SmsConfiguration_Singleton", "[Id] = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.SmsGatewayState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("Balance")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTimeOffset?>("CheckedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("PartPrice")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<DateTimeOffset?>("RequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SenderNames")
+                        .HasMaxLength(2200)
+                        .HasColumnType("nvarchar(2200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SmsGatewayState", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_SmsGatewayState_Singleton", "[Id] = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1
                         });
                 });
 

@@ -85,7 +85,7 @@ gdy sprawdza kontrahentów, gdy wysyła i odbiera deklaracje oraz gdy sam wyśle
 
 - **Instrukcje:** [import ze starego VATowca](docs/import-ze-starego-vatowca.md) · [środki trwałe](docs/srodki-trwale.md) ·
   [reguły podatkowe](docs/reguly-podatkowe.md) · [wydruki](docs/wydruki.md) · [pliki JPK księgi, ryczałtu i środków trwałych](docs/pliki-jpk-ksiega-ryczalt-srodki.md) ·
-  [VAT-UE](docs/vat-ue.md) ·
+  [VAT-UE](docs/vat-ue.md) · [SMS do właściciela o podatkach](docs/sms.md) ·
   [kopie zapasowe](docs/company-backups.md)
 - **Zmiany:** [rejestr zmian](CHANGELOG.md) · [szczegółowa historia prac](docs/historia-prac.md)
 - **Dla programistów:** [budowanie i uruchamianie](docs/dla-programistow.md) · [zasady współpracy](CONTRIBUTING.md) · [specyfikacja](SPECYFIKACJA.md) ·

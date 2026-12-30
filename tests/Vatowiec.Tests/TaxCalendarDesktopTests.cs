@@ -140,7 +140,7 @@ public sealed class TaxCalendarDesktopTests : IDisposable
     }
 }
 
-public sealed class TaxCalendarFakeApi : IVatowiecApiClient
+public sealed partial class TaxCalendarFakeApi : IVatowiecApiClient
 {
     public readonly List<(DateOnly From, DateOnly To)> Reads = [];
     public readonly List<TaxDeadlineMarkRequest> Marks = [];
@@ -156,7 +156,7 @@ public sealed class TaxCalendarFakeApi : IVatowiecApiClient
             new(TaxDeadlineKinds.IncomeTax, 202609, 5, new(2026, 10, 20), new(2026, 10, 20), "Zaliczka", "wrzesień 2026", "Jan Fikcyjny", 0, TaxDeadlineStates.Done, null, "ustawa"),
             new(TaxDeadlineKinds.Social, 202610, null, new(2026, 11, 20), new(2026, 11, 20), "Składki ZUS i deklaracja DRA", "październik 2026", null, null, marked ? TaxDeadlineStates.Marked : TaxDeadlineStates.Open, null, "ustawa", marked ? "Tester" : null),
             new(TaxDeadlineKinds.VatPayment, 202611, null, new(2026, 12, 28), new(2026, 12, 25), "Wpłata VAT", "listopad 2026", null, 1234.56m, TaxDeadlineStates.Open, null, "ustawa",
-                Payment: new("74101000712222111111111100", "Pierwszy Urząd Skarbowy w Testowie", "JPK-V7M", "26M11", "JPK-V7M 26M11 / NIP 1111111111"))], []));
+                Payment: new("74101000712222111111111100", "Pierwszy Urząd Skarbowy w Testowie", "JPK-V7M", "26M11", "JPK-V7M 26M11 / NIP 1111111111"), Sms: Sms)], [], SmsEnabled));
     }
 
     public Task MarkTaxDeadline(Guid companyId, TaxDeadlineMarkRequest value) { Marks.Add(value); return Task.CompletedTask; }

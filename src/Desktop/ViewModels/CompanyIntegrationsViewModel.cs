@@ -32,6 +32,10 @@ public sealed class CompanyIntegrationsViewModel(
 
     private bool IsCurrent => currentCompanyId() != null && isOpen();
 
+    // ADR-105: SMS-y o podatkach w tej firmie.
+    private CompanySmsSettingsViewModel? sms;
+    public CompanySmsSettingsViewModel Sms => sms ??= new(api, companyId, host, isOpen, hasIntegrationsRight, id => Ensure(id, "ustawienia SMS"));
+
     // ---- DataPort ----
     public bool CanManageCompanyIntegrations => isOpen() && !host.IsBusy() && dataPortConfiguration != null && hasIntegrationsRight();
     public bool CanDeleteDataPortKey => CanManageCompanyIntegrations && dataPortConfiguration?.IsConfigured == true;
@@ -48,6 +52,7 @@ public sealed class CompanyIntegrationsViewModel(
         AcceptDataPortStatus(await api.DataPortConfiguration(companyId));
         await ReadFakturaXlStatus();
         await ReadKsefStatus();
+        await Sms.Load();
     }
 
     private void Ensure(Guid responseCompanyId, string what)
@@ -282,5 +287,5 @@ public sealed class CompanyIntegrationsViewModel(
     }
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    internal void Refresh() => Changed(string.Empty);
+    internal void Refresh() { Changed(string.Empty); Sms.Refresh(); }
 }

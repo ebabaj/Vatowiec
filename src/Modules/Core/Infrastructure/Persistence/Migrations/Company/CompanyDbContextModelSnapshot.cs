@@ -7543,6 +7543,31 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.SmsSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SenderName")
+                        .HasColumnType("varchar(11)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SmsSettings", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_SmsSettings_Singleton", "[Id] = 1");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.SocialContribution", b =>
                 {
                     b.Property<int>("Id")
@@ -7731,6 +7756,173 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                             t.HasCheckConstraint("CK_TaxLosses_Year", "[Year] BETWEEN 2000 AND 9999");
                         });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxNotification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset?>("AcceptedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("ContactId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("Cost")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("FirstAttemptAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte>("Parts")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasColumnType("varchar(60)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<byte[]>("RequestHash")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasColumnType("varchar(11)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("StatusAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("StatusCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("StatusText")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PhoneNumber", "CreatedAtUtc");
+
+                    b.HasIndex("Provider", "ProviderMessageId")
+                        .IsUnique()
+                        .HasFilter("[ProviderMessageId] IS NOT NULL");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc");
+
+                    b.ToTable("TaxNotifications", "tax", t =>
+                        {
+                            t.HasTrigger("TR_TaxNotifications_Content");
+
+                            t.HasCheckConstraint("CK_TaxNotifications_Status", "[Status] IN ('Queued', 'Sending', 'Accepted', 'Sent', 'Delivered', 'Undelivered', 'NotSent', 'Unknown')");
+
+                            t.HasCheckConstraint("CK_TaxNotifications_Text", "LEN(LTRIM(RTRIM([Text]))) > 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxNotificationDeadline", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("NotificationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TaxpayerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotificationId");
+
+                    b.HasIndex("Period", "Kind", "TaxpayerId");
+
+                    b.ToTable("TaxNotificationDeadlines", "tax", t =>
+                        {
+                            t.HasTrigger("TR_TaxNotificationDeadlines_Immutable");
+
+                            t.HasCheckConstraint("CK_TaxNotificationDeadlines_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_TaxNotificationDeadlines_Kind", "LEN(LTRIM(RTRIM([Kind]))) > 0");
+
+                            t.HasCheckConstraint("CK_TaxNotificationDeadlines_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.TaxOwnValue", b =>
@@ -10347,6 +10539,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Navigation("Deductions");
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxNotificationDeadline", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.TaxNotification", null)
+                        .WithMany("Deadlines")
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.TaxOwnValue", b =>
                 {
                     b.HasOne("Vatowiec.Core.Domain.ContractorContact", null)
@@ -10511,6 +10712,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
             modelBuilder.Entity("Vatowiec.Core.Domain.Contractor", b =>
                 {
                     b.Navigation("Names");
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxNotification", b =>
+                {
+                    b.Navigation("Deadlines");
                 });
 #pragma warning restore 612, 618
         }

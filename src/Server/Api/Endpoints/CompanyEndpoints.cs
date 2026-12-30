@@ -47,6 +47,7 @@ public static class CompanyEndpoints
         group.MapContractorFinance();
         group.MapVerifications();
         group.MapDataPort();
+        group.MapCompanySms();
         group.MapCurrencies();
         group.MapCompanyBackups();
         group.MapDocuments();

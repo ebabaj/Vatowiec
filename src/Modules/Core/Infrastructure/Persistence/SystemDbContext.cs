@@ -60,6 +60,9 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
     // ADR-055: klucz usługi Operations i harmonogram pobierania z KSeF.
     public DbSet<ServiceKey> ServiceKeys => Set<ServiceKey>();
     public DbSet<KsefSchedule> KsefSchedules => Set<KsefSchedule>();
+    // ADR-105: konto SMS-fly instalacji i wynik „Sprawdź połączenie”.
+    public DbSet<SmsConfiguration> SmsConfigurations => Set<SmsConfiguration>();
+    public DbSet<SmsGatewayState> SmsGatewayStates => Set<SmsGatewayState>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -208,6 +211,8 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
         modelBuilder.ApplyConfiguration(new ExchangeRateOperationMapping());
         modelBuilder.ApplyConfiguration(new ServiceKeyConfiguration());
         modelBuilder.ApplyConfiguration(new KsefScheduleConfiguration());
+        modelBuilder.ApplyConfiguration(new SmsConfigurationMapping());
+        modelBuilder.ApplyConfiguration(new SmsGatewayStateMapping());
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

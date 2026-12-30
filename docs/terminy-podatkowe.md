@@ -42,6 +42,8 @@ i „Kopiuj tytuł”. Przed wysłaniem przelewu sprawdź dane w banku.
   w `Dokumenty\[Firma]\Raporty\Terminy`. Otwórz ten plik, a kalendarz w komputerze doda
   terminy z przypomnieniem dzień wcześniej. Możesz go też wysłać na telefon. Gdy coś się
   zmieni, zapisz plik i wczytaj go jeszcze raz.
+- **SMS do właściciela…** wysyła kwotę i termin SMS-em. Trzeba to najpierw włączyć — zobacz
+  [instrukcję](sms.md).
 
 ## Czego tu nie ma
 

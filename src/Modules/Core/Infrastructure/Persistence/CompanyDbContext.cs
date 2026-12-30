@@ -75,6 +75,10 @@ public sealed class CompanyDbContext(
     public DbSet<ClosedPeriod> ClosedPeriods => Set<ClosedPeriod>();
     public DbSet<DeadlineMark> DeadlineMarks => Set<DeadlineMark>();
     public DbSet<TaxReturnEntry> TaxReturnEntries => Set<TaxReturnEntry>(); // ADR-103
+    // ADR-105: SMS-y o podatkach do zapłaty.
+    public DbSet<SmsSettings> SmsSettings => Set<SmsSettings>();
+    public DbSet<TaxNotification> TaxNotifications => Set<TaxNotification>();
+    public DbSet<TaxNotificationDeadline> TaxNotificationDeadlines => Set<TaxNotificationDeadline>();
     public DbSet<SocialContribution> SocialContributions => Set<SocialContribution>();
     public DbSet<KpirEntry> KpirEntries => Set<KpirEntry>();
     public DbSet<KpirInventory> KpirInventories => Set<KpirInventory>();
@@ -274,6 +278,10 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new TaxReturnEntryConfiguration());
         modelBuilder.ApplyConfiguration(new KpirEntryConfiguration());
         Filter<TaxYearSetting>(modelBuilder); Filter<ClosedPeriod>(modelBuilder); Filter<SocialContribution>(modelBuilder); Filter<DeadlineMark>(modelBuilder); Filter<TaxReturnEntry>(modelBuilder); Filter<KpirEntry>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new SmsSettingsConfiguration());
+        modelBuilder.ApplyConfiguration(new TaxNotificationConfiguration());
+        modelBuilder.ApplyConfiguration(new TaxNotificationDeadlineConfiguration());
+        Filter<SmsSettings>(modelBuilder); Filter<TaxNotification>(modelBuilder); Filter<TaxNotificationDeadline>(modelBuilder);
         // ADR-080: import historii ze starego VATowca.
         modelBuilder.ApplyConfiguration(new LegacyImportBatchConfiguration());
         Filter<LegacyImportBatch>(modelBuilder);
@@ -379,6 +387,8 @@ public sealed class CompanyDbContext(
             throw new InvalidOperationException("Zapisane rozliczenie podatku jest niezmienne.");
         if (ChangeTracker.Entries<AssetEvent>().Any(x => x.State == EntityState.Modified) || ChangeTracker.Entries<AssetWriteOff>().Any(x => x.State == EntityState.Modified))
             throw new InvalidOperationException("Zdarzenia i odpisy środków trwałych są niezmienne.");
+        if (ChangeTracker.Entries<TaxNotification>().Any(x => x.State == EntityState.Deleted) || ChangeTracker.Entries<TaxNotificationDeadline>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Wysłany SMS o podatkach jest niezmienny.");
         if (ChangeTracker.Entries<IdempotentOperation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Wynik operacji tworzenia jest niezmienny.");
         if (CurrentCompanyId is null || CurrentCompanyId == Guid.Empty)

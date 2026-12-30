@@ -23,7 +23,7 @@ public static class ApiSecurity
 
     // ADR-068: żądania bierne (odpytywanie w tle) nie przedłużają sesji — bezczynny program musi wygasnąć po czasie.
     public static bool IsPassive(PathString path) => path.Equals(Endpoints.KsefLighthouseEndpoints.Path, StringComparison.OrdinalIgnoreCase) || Endpoints.KsefEndpoints.IsPending(path) ||
-        Endpoints.KsefSubmissionEndpoints.IsState(path);
+        Endpoints.KsefSubmissionEndpoints.IsState(path) || Endpoints.SmsEndpoints.IsState(path);
 
     public static void AddApiSecurity(this IServiceCollection services, IConfiguration configuration)
     {

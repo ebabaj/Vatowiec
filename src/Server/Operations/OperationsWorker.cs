@@ -21,6 +21,7 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
             Loop("NBP exchange rates", scheduleEvery, Guarded("NBP exchange rate sync", SyncExchangeRates), stoppingToken),
             Loop("KSeF", idle, Guarded("KSeF synchronization", SyncKsef), stoppingToken),
             Loop("KSeF submissions", idle, KsefSubmissionLoop(), stoppingToken),
+            Loop("SMS notifications", idle, SmsLoop(), stoppingToken),
             Loop("KSeF lighthouse", idle, Guarded("KSeF lighthouse synchronization", SyncKsefLighthouse), stoppingToken),
             Loop("JPK gateway", idle, JpkGatewayLoop(), stoppingToken)
         ];
@@ -130,6 +131,25 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
                 {
                     await using var scope = scopes.CreateAsyncScope();
                     var service = scope.ServiceProvider.GetRequiredService<KsefSubmissionService>();
+                    next = clock.GetUtcNow() + service.Interval;
+                    await service.Run(token);
+                }, ct);
+            return false;
+        };
+    }
+
+    // ADR-105: SMS-y o podatkach w osobnej pętli — awaria SMS-fly nie wstrzymuje pozostałych zadań.
+    private Func<CancellationToken, Task<bool>> SmsLoop()
+    {
+        var guard = NewGuard("SMS notifications", TimeSpan.FromMinutes(5));
+        var next = DateTimeOffset.MinValue;
+        return async ct =>
+        {
+            if (clock.GetUtcNow() >= next)
+                await guard.Run(async token =>
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    var service = scope.ServiceProvider.GetRequiredService<SmsNotificationService>();
                     next = clock.GetUtcNow() + service.Interval;
                     await service.Run(token);
                 }, ct);

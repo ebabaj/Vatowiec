@@ -334,6 +334,17 @@ public interface IVatowiecApiClient : IDisposable
     // ADR-100: kalendarz terminów podatkowych.
     Task<TaxCalendarResponse> TaxCalendar(Guid companyId, DateOnly from, DateOnly to) => throw new NotSupportedException();
     Task MarkTaxDeadline(Guid companyId, TaxDeadlineMarkRequest value) => throw new NotSupportedException();
+    // ADR-105: SMS-y o podatkach. SmsGatewayState i TaxSmsStates to żądania bierne — nie przedłużają sesji.
+    Task<SmsInstallationResponse> SmsInstallation() => throw new NotSupportedException();
+    Task<SmsInstallationResponse> SaveSmsInstallation(SaveSmsInstallationRequest value) => throw new NotSupportedException();
+    Task<SmsInstallationResponse> DeleteSmsKey(DeleteSmsKeyRequest value) => throw new NotSupportedException();
+    Task<SmsGatewayStatus> CheckSmsGateway() => throw new NotSupportedException();
+    Task<SmsGatewayStatus> SmsGatewayState() => throw new NotSupportedException();
+    Task<SmsCompanyResponse> SmsCompany(Guid companyId) => throw new NotSupportedException();
+    Task<SmsCompanyResponse> SaveSmsCompany(Guid companyId, SaveSmsCompanyRequest value) => throw new NotSupportedException();
+    Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsDeadline[] value) => throw new NotSupportedException();
+    Task<TaxSmsItem[]> SendTaxSms(Guid companyId, TaxSmsRequest value) => throw new NotSupportedException();
+    Task<TaxSmsItem[]> TaxSmsStates(Guid companyId, int[] ids) => throw new NotSupportedException();
     Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
@@ -711,6 +722,23 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<DocumentMonthCount[]> LedgerVatMonths(Guid companyId, int from, int to) => Get<DocumentMonthCount[]>($"api/v1/companies/{companyId}/ledger-vat/{from}/months?to={to}");
     public Task<TaxCalendarResponse> TaxCalendar(Guid companyId, DateOnly from, DateOnly to) =>
         Get<TaxCalendarResponse>($"api/v1/companies/{companyId}/tax-calendar?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
+    private const string SmsPath = "api/v1/installation/integrations/sms";
+    public Task<SmsInstallationResponse> SmsInstallation() => Get<SmsInstallationResponse>(SmsPath);
+    public Task<SmsInstallationResponse> SaveSmsInstallation(SaveSmsInstallationRequest value) => Write<SmsInstallationResponse>(SmsPath, value, true);
+    public async Task<SmsInstallationResponse> DeleteSmsKey(DeleteSmsKeyRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, SmsPath) { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<SmsInstallationResponse>(request);
+    }
+    public Task<SmsGatewayStatus> CheckSmsGateway() => Write<SmsGatewayStatus>(SmsPath + "/check", new { }, false);
+    public Task<SmsGatewayStatus> SmsGatewayState() => Get<SmsGatewayStatus>(SmsPath + "/state");
+    public Task<SmsCompanyResponse> SmsCompany(Guid companyId) => Get<SmsCompanyResponse>($"api/v1/companies/{companyId}/integrations/sms");
+    public Task<SmsCompanyResponse> SaveSmsCompany(Guid companyId, SaveSmsCompanyRequest value) => Write<SmsCompanyResponse>($"api/v1/companies/{companyId}/integrations/sms", value, true);
+    public Task<TaxSmsPreview> PreviewTaxSms(Guid companyId, TaxSmsDeadline[] value) => Write<TaxSmsPreview>($"api/v1/companies/{companyId}/tax-calendar/sms/preview", value, false);
+    public Task<TaxSmsItem[]> SendTaxSms(Guid companyId, TaxSmsRequest value) => Write<TaxSmsItem[]>($"api/v1/companies/{companyId}/tax-calendar/sms", value, false);
+    public Task<TaxSmsItem[]> TaxSmsStates(Guid companyId, int[] ids) => Get<TaxSmsItem[]>($"api/v1/companies/{companyId}/tax-calendar/sms/state?ids={string.Join(',', ids)}");
     public async Task MarkTaxDeadline(Guid companyId, TaxDeadlineMarkRequest value)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");

@@ -268,7 +268,8 @@ public static class TableCatalog
         new("Amount", "Kwota", "Decimal", 4, true, Format: "N2", Width: 110, Hint: "Kwota do zapłaty z obliczenia zaliczki, ryczałtu albo deklaracji VAT, a przy ZUS — suma wpisanych składek. Pusta — kwoty jeszcze nie wiadomo."),
         new("State", "Stan", "Text", 5, true, Width: 180),
         new("Note", "Uwaga", "Text", 6, true, Width: 420),
-        new("Source", "Podstawa prawna", "Text", 7, false, Width: 420)]);
+        new("Source", "Podstawa prawna", "Text", 7, false, Width: 420),
+        new("Sms", "SMS", "Text", 8, false, Width: 200, Hint: "Stan i dzień ostatniego SMS-a do właściciela o tym terminie.")]);
 
     // ADR-080: IMPORTY → Import ze starego VATowca: uwagi, lata i pliki rozpoznanej paczki (listy w pamięci).
     public static readonly TableDefinition LegacyFindings = new("LegacyFindings", "ViewDocuments", [

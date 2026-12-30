@@ -1,0 +1,84 @@
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Application;
+
+// ADR-104 §4.1, ADR-105 §3.3: dostawca wysyłki SMS. Decyzje (kto, co i czy w ogóle wysłać) są poza nim.
+public interface ISmsProvider
+{
+    string Name { get; }
+    Task<SmsAvailability> CheckAsync(CancellationToken ct);
+    Task<SmsSendResult> SendAsync(SmsMessage message, CancellationToken ct);
+}
+
+// Dostawca internetowy: rozpoznaje powtórzone zapytanie po jego treści i wie, czy SMS doręczono.
+public interface ISmsGatewayProvider : ISmsProvider
+{
+    // SHA-256 dokładnie tego zapytania, które wyśle SendAsync.
+    byte[] RequestHash(SmsMessage message);
+    Task<SmsDeliveryResult> GetStatusAsync(string providerMessageId, CancellationToken ct);
+}
+
+// PhoneNumberE164 — z „+”. Treść nie trafia do logów (ToString bez danych).
+public sealed record SmsMessage(string PhoneNumberE164, string Text) { public override string ToString() => nameof(SmsMessage); }
+
+public enum SmsReadiness { Ready, Unreachable, NotPermitted }
+public sealed record SmsAvailability(SmsReadiness Readiness, string? Problem, decimal? Balance = null, string[]? Senders = null, decimal? PartPrice = null);
+
+// Rejected — dostawca odmówił, nic nie wysłano. NotSent — zapytanie nie opuściło komputera. Failed — nie doręczono. Unknown — SMS mógł wyjść.
+public enum SmsSendState { Rejected, NotSent, Accepted, Sent, Delivered, Failed, Unknown }
+public sealed record SmsSendResult(SmsSendState State, string? ProviderMessageId, string? ErrorCode, decimal? Cost = null);
+
+// State null — stanu nie odczytano (ErrorCode mówi dlaczego). At — chwila podana przez dostawcę.
+public sealed record SmsDeliveryResult(SmsSendState? State, string? Code, DateTimeOffset? At, string? ErrorCode = null);
+
+public static class SmsSending
+{
+    // Serwis pamięta odpowiedź 5 minut, ale nie mówi, od kiedy je liczy — stąd zapas (ADR-105 §3.1 pkt 2).
+    public static readonly TimeSpan RepeatFor = TimeSpan.FromMinutes(3), RepeatDelay = TimeSpan.FromSeconds(30), RemoteMemory = TimeSpan.FromMinutes(5);
+    // Zlecenie, którego usługa nie zaczęła wysyłać (np. była wyłączona), nie może wyjść niespodziewanie po wielu godzinach.
+    public static readonly TimeSpan QueueFor = TimeSpan.FromHours(1), OfflineDelay = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan ConfirmFor = TimeSpan.FromHours(48);
+
+    // Pytania o stan: po 30 s, 2 min i 10 min od przyjęcia, potem co 30 min; null — koniec pytania.
+    public static DateTimeOffset? NextCheck(DateTimeOffset accepted, DateTimeOffset now)
+    {
+        if (now - accepted >= ConfirmFor) return null;
+        foreach (var after in new[] { TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10) })
+            if (accepted + after > now) return accepted + after;
+        return now + TimeSpan.FromMinutes(30);
+    }
+}
+
+// ADR-104 §5: które terminy można zgłosić właścicielowi i jaką treścią. Kwoty i dni pochodzą wyłącznie z kalendarza terminów.
+public static class TaxSmsComposer
+{
+    public static bool IsOwnTax(string? kind) => kind is TaxDeadlineKinds.IncomeTax or TaxDeadlineKinds.LumpSum;
+
+    // Dlaczego o tym terminie nie da się wysłać SMS-a; null — można.
+    public static string? Problem(TaxDeadline x)
+    {
+        var reason = !IsOwnTax(x.Kind) && x.Kind != TaxDeadlineKinds.VatPayment ? "SMS dotyczy tylko zaliczki na podatek dochodowy, ryczałtu i wpłaty VAT."
+            : !x.IsPending ? "Termin jest już zrobiony."
+            : x.Amount is null ? x.Note ?? "Kwoty jeszcze nie wiadomo."
+            : x.Amount <= 0 ? "Nie ma nic do zapłaty."
+            : null;
+        return reason is null ? null : $"{x.Title}, {x.PeriodName} — {reason}";
+    }
+
+    // „Firma ABC: podatki za 11.2026. Ryczałt 1 234,00 zł do 21.12.2026, VAT 2 500,00 zł do 28.12.2026.”
+    public static string? Text(string company, IReadOnlyCollection<TaxDeadline> deadlines)
+    {
+        if (deadlines.Count == 0) return null;
+        var rows = deadlines.OrderBy(x => x.Date).ThenBy(x => x.Kind == TaxDeadlineKinds.VatPayment).ToArray();
+        var periods = rows.Select(Period).Distinct().ToArray();
+        var common = periods.Length == 1;
+        var items = rows.Select(x => $"{Name(x.Kind)}{(common ? "" : " za " + Period(x))} {Amount(x.Amount!.Value)} zł do {x.Date:dd.MM.yyyy}");
+        return SmsText.Clean($"{company}: {(rows.Length == 1 ? "podatek" : "podatki")}{(common ? " za " + periods[0] : "")}. {string.Join(", ", items)}.");
+    }
+
+    private static string Name(string kind) => kind switch { TaxDeadlineKinds.LumpSum => "Ryczałt", TaxDeadlineKinds.VatPayment => "VAT", _ => "PIT" };
+
+    private static string Period(TaxDeadline x) => x.PeriodName.Contains("kwartał", StringComparison.Ordinal) ? $"{(x.Period % 100 + 2) / 3} kw. {x.Period / 100}" : $"{x.Period % 100:00}.{x.Period / 100}";
+
+    private static string Amount(decimal value) => value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"));
+}

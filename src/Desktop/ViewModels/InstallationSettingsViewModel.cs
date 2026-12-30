@@ -10,8 +10,11 @@ namespace Vatowiec.Desktop.ViewModels;
 // Model żyje od otwarcia Ustawień instalacji do ich opuszczenia — także gdy otwarty jest ekran podrzędny (Użytkownicy,
 // Polityka haseł…), po którego zamknięciu wraca ten sam stan; nawigacja zostaje w MainViewModel.
 public sealed class InstallationSettingsViewModel(
-    IVatowiecApiClient api, ScreenHost host, Func<bool> isOpen, Func<bool> isInstallationAdministrator) : INotifyPropertyChanged
+    IVatowiecApiClient api, ScreenHost host, Func<bool> isOpen, Func<bool> isInstallationAdministrator, Action? sessionLost = null) : INotifyPropertyChanged
 {
+    // ADR-105: konto SMS-fly instalacji.
+    public SmsInstallationViewModel Sms { get; } = new(api, host, isOpen, isInstallationAdministrator, sessionLost);
+
     private GusConfigurationResponse? gusConfiguration;
     private bool confirmGusDelete;
     private RegistryConfigurationResponse[] registryConfigurations = [];
@@ -43,7 +46,7 @@ public sealed class InstallationSettingsViewModel(
     public string GusNameMatchThreshold { get; set; } = "50";
 
     // Pełne wczytanie ekranu — otwarcie Ustawień instalacji (MainViewModel) w ramach własnego Run.
-    internal async Task Load() { await ReadRegistryConfigurations(); await ReadGusStatus(); }
+    internal async Task Load() { await ReadRegistryConfigurations(); await ReadGusStatus(); await Sms.Load(); }
 
     public Task RefreshRegistryConfigurations() => host.Run(ReadRegistryConfigurations);
 
@@ -130,5 +133,5 @@ public sealed class InstallationSettingsViewModel(
         });
     }
 
-    internal void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    internal void Refresh() { PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty)); Sms.Refresh(); }
 }

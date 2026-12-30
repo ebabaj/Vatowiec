@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.CompanySmsSettingsView" x:DataType="vm:CompanySmsSettingsViewModel"
+             AutomationProperties.AutomationId="CompanySms">
+  <!-- ADR-105 §4: SMS-y w tej firmie — domyślnie wyłączone. -->
+  <StackPanel Spacing="12">
+    <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → SMS" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock Text="SMS przypomina właścicielowi firmy, ile podatku ma zapłacić i do kiedy. Zleca go użytkownik na ekranie RAPORTY → Terminy podatkowe; program nigdy nie wysyła SMS-a sam. Numer telefonu jest w kontakcie „Właściciel” na karcie firmy. Właściciel musi się zgodzić na takie SMS-y." TextWrapping="Wrap"/>
+    <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.AutomationId="CompanySmsStatus"/>
+    <CheckBox Content="Wysyłaj SMS-y o podatkach z tej firmy" IsChecked="{Binding IsEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="CompanySmsEnabled"
+              ToolTip.Tip="Włącza polecenie „Wyślij SMS do właściciela…” dla użytkowników z prawem „Wysyłka SMS”."/>
+    <WrapPanel>
+      <TextBlock Text="Inna nazwa nadawcy (puste pole = wspólna)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <TextBox Text="{Binding SenderName, Mode=TwoWay}" MaxLength="11" Width="180" IsEnabled="{Binding CanManage}" ToolTip.Tip="Od 3 do 11 znaków, bez polskich liter. Nazwę trzeba wcześniej zarejestrować w SMS-fly." AutomationProperties.AutomationId="CompanySmsSender"/>
+    </WrapPanel>
+    <Button Content="Zapisz ustawienia SMS" Click="SaveClick" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="SaveCompanySms"/>
+  </StackPanel>
+</UserControl>

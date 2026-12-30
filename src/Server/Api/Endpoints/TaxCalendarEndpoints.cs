@@ -15,9 +15,10 @@ public static class TaxCalendarEndpoints
         var root = companies.MapGroup("/{companyId:guid}/tax-calendar").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         root.MapGet("/", Read); // ?from=&to=
         root.MapPost("/marks", Mark);
+        root.MapTaxSms();
     }
 
-    private static async Task<TaxCalendarService> Service(CompanyDbContext db, IncomeTaxRequestServices s, IBankAccountValidator accounts, CancellationToken ct) =>
+    internal static async Task<TaxCalendarService> Service(CompanyDbContext db, IncomeTaxRequestServices s, IBankAccountValidator accounts, CancellationToken ct) =>
         new(db, s.System, new CompanyFileStorage(db, s.System, db.CurrentCompanyId!.Value, s.Clock), s.Clock, await TaxRuleStore.Book(s.System, ct), await JpkDefinitionStore.Book(s.System, ct), accounts);
 
     private static async Task<IResult> Read(Guid companyId, DateOnly from, DateOnly to, HttpContext http, [AsParameters] IncomeTaxRequestServices s, IBankAccountValidator accounts)

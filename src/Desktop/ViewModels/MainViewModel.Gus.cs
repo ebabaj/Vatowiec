@@ -19,7 +19,7 @@ public sealed partial class MainViewModel
         return Run(async () =>
         {
             Show(ActiveScreen.InstallationSettings);
-            var model = installationSettings = new InstallationSettingsViewModel(api!, Host, () => IsGusSettings, () => IsInstallationAdministrator);
+            var model = installationSettings = new InstallationSettingsViewModel(api!, Host, () => IsGusSettings, () => IsInstallationAdministrator, BackgroundSessionLost);
             await model.Load();
         });
     }
