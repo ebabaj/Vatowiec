@@ -34,6 +34,8 @@ Powiązane:
 
 ## 2. Ważność tokenów KSeF (stan na 2026-11-30)
 
+**Aktualne terminy (Dz.U. 2026 poz. 1771): ADR-099 §1.**
+
 - Obowiązujące rozporządzenie: tokeny do 31 grudnia 2026. Projekt nowelizacji
   (październik 2026) utrzymuje je dłużej; publikacji w Dzienniku Ustaw nie
   potwierdzono. Dokumentacja API: nowe tokeny ważne domyślnie 90 dni,

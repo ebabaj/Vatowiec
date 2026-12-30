@@ -6,7 +6,8 @@ Program może wysyłać do KSeF Twoje faktury sprzedaży. Na początku ta możli
 
 1. Otwórz **Ustawienia firmy → Integracje zewnętrzne → KSeF**.
 2. Wczytaj certyfikat KSeF typu „Uwierzytelnienie” (plik `.p12` albo `.crt` i `.key`). Właściciel certyfikatu musi mieć
-   w KSeF uprawnienie do wystawiania faktur firmy. Token z takim uprawnieniem też działa.
+   w KSeF uprawnienie do wystawiania faktur firmy. Token z takim uprawnieniem też działa, ale krócej: nowy najwyżej
+   365 dni, a bez wskazania okresu 90 dni. Token utworzony przed 1 stycznia 2027 działa do 30 listopada 2027.
 3. Zaznacz **„Wysyłaj faktury sprzedaży do KSeF z tego programu”** i zapisz ustawienia.
 
 ## Wysłanie

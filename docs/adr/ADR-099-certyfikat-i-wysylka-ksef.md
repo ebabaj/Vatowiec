@@ -9,8 +9,17 @@ Zmienia ADR-055: do logowania obok tokenu jest certyfikat, a program może też 
 
 ## 1. Po co certyfikat
 
-Rozporządzenie dopuszcza logowanie tokenem do 31 grudnia 2026. MF zapowiada nowe tokeny od
-1 stycznia 2027, ale nie wiadomo, czy dotychczasowe będą działać. Certyfikat działa dalej.
+Certyfikat jest ważny do 2 lat, a token krócej (Dz.U. 2026 poz. 1771, sprawdzone 2026-12-30):
+
+| Token | Ważny |
+| --- | --- |
+| utworzony przed 1 stycznia 2027 | do 30 listopada 2027 |
+| utworzony po staremu od 1 stycznia do 30 września 2027 | 90 dni |
+| nowy token KSeF (od 1 stycznia 2027) | tyle, ile wskazano, najwyżej 365 dni; bez wskazania 90 dni |
+
+Nowy token program przyjmuje bez zmian: ma do 160 znaków, znak `|` jest dozwolony, a logowanie (`auth/ksef-token`)
+zostaje to samo. Po końcu ważności KSeF odpowiada kodem 450, a program pokazuje „Token poza okresem ważności”
+przy ostatnim pobraniu. Wcześniejszego ostrzeżenia, jak przy certyfikacie, przy tokenie nie ma.
 
 ## 2. Wczytanie certyfikatu
 
