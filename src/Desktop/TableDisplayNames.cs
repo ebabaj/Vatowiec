@@ -39,6 +39,7 @@ public static class TableDisplayNames
         "RevenueEntries" => "Ewidencja przychodów",
         "RevenuePendingDocuments" => "Dokumenty do ujęcia w ewidencji przychodów",
         "LumpSumPeriods" => "Ryczałt",
+        "LumpSumEveryone" => "Ryczałt — wszyscy podatnicy",
         "LumpSumRates" => "Ryczałt — stawki",
         "LumpSumRents" => "Ryczałt — najem prywatny",
         "LumpSumAdjustments" => "Ryczałt — korekty i odliczenia",

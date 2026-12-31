@@ -522,6 +522,70 @@ public sealed partial class DesktopTests
         });
     }
 
+    // ADR-085 §5.1: „Wszyscy podatnicy” na ekranie „Ryczałt” — wybór z listy, własny układ kolumn, operacje i wpłata dla osoby z wiersza, ustawienia roku
+    // należące do osoby, dla której je otwarto, i powrót z ewidencji do tego samego widoku.
+    [RealSecurityUiFact]
+    public Task LumpSum_EveryTaxpayerInOneTable_InRealWindow()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "ViewDocuments", "EditDocuments"], LumpSumPartners = new() };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
+            await model.OpenLumpSum();
+            model.LumpSum!.Year = 2027;
+            var rows = await Shown<ListBox>(window, "LumpSumRows");
+            await Until(() => rows.ItemCount == 5 && model.LumpSum.Year == 2027);
+            var owners = await Shown<ComboBox>(window, "LumpSumOwner");
+            Assert.Equal(4, owners.ItemCount);
+            owners.SelectedIndex = 0;
+            await Until(() => rows.ItemCount == 12 && model.LumpSum.IsEveryone && model.StatusCountText == "Okresy: 12");
+            Assert.Equal((TaxYearViewModel.EveryoneChoice, "LumpSumEveryone", "Podatnik"), (owners.SelectedItem, model.LumpSumTableId, model.LumpSumColumns[0].Label));
+            await Until(() => rows.GetVisualDescendants().OfType<TextBlock>().Any(x => x.IsEffectivelyVisible && x.Text == "Anna Fikcyjna"));
+            Snapshot(window, "ryczalt-wszyscy");
+
+            // Zaznaczony wiersz wskazuje osobę i okres: zapis, stawki, powrót.
+            var celina = model.LumpSum.Rows.First(x => x.ContactId == 3);
+            rows.SelectedItem = celina; rows.ScrollIntoView(celina);
+            await Until(() => model.LumpSum.Current == celina && Find<TextBlock>(window, "LumpSumTerms").Text!.StartsWith("Celina Fikcyjna", StringComparison.Ordinal));
+            Assert.Equal(TaxYearViewModel.EveryoneChoice, owners.SelectedItem);
+            Click(window, "LumpSumSave");
+            await Until(() => api.LumpSumPartners!.Saved is { ContactId: 3, Period: 202701 } && Equals(model.LumpSum.Current?.Cell("State"), "zapisano"));
+            Assert.Equal(model.LumpSum.Current, rows.SelectedItem);
+            Click(window, "LumpSumRates");
+            await Until(() => model.LumpSum.View == LumpSumViewModel.Rates && owners.SelectedItem is TaxCodeChoice { Label: "Celina Fikcyjna" });
+            Click(window, "LumpSumBack");
+            await Until(() => model.LumpSum.IsEveryone && model.LumpSum.Current?.Key == celina.Key && rows.ItemCount == 12);
+
+            // Ustawienia roku otwarte dla jednej osoby zostają przy niej po zaznaczeniu wiersza innej.
+            Click(window, "LumpSumChoice");
+            await Shown<ComboBox>(window, "LumpSumMethod");
+            var bogdan = model.LumpSum.Rows.First(x => x.ContactId == 2);
+            rows.SelectedItem = bogdan;
+            await Until(() => model.LumpSum.Current == bogdan);
+            Assert.Equal("Ustawienia roku — Celina Fikcyjna", Find<TextBlock>(window, "LumpSumChoiceTitle").Text);
+            Snapshot(window, "ryczalt-wszyscy-ustawienia");
+            Click(window, "LumpSumChoiceSave");
+            await Until(() => !model.LumpSum.IsChoosing && api.LumpSumPartners!.Items.Count == 1 && model.LumpSum.Current?.ContactId == 2);
+            Assert.Equal(3, ((IncomeTaxWriteRequest<LumpSumYearDraft>)api.LumpSumPartners!.Items[0].Request).Value!.ContactId);
+
+            // Wpłata w wierszu kwartału tej osoby.
+            await model.LumpSum.WriteCell(model.LumpSum.Current!, "Paid", "300");
+            await model.LumpSum.WriteCell(model.LumpSum.Current!, "PaidOn", "20.04.2027");
+            await Until(() => api.LumpSumPartners!.Items.Count == 2 && model.LumpSum.Current is { ContactId: 2 } row && Equals(row.Cell("Paid"), 300m) && rows.SelectedItem == row);
+            Snapshot(window, "ryczalt-wszyscy-wplata");
+
+            // Ewidencja i powrót: wszyscy, ta sama osoba i ten sam rok.
+            Click(window, "LumpSumRecords");
+            await Shown<ListBox>(window, "RevenueRows");
+            await Until(() => model.IsRevenueScreen && api.Revenue.Months.Count > 0);
+            Assert.Equal((202701, 202703), (api.Revenue.Months[^1].From, api.Revenue.Months[^1].To));
+            Click(window, "RevenueClose");
+            await Until(() => model.LumpSum is { IsEveryone: true, Year: 2027, ContactId: 2 } && rows.ItemCount == 12);
+            Click(window, "LumpSumClose");
+            await Until(() => model.IsDashboard);
+        });
+    }
+
     // ADR-085 §5: ryczałt — okresy i obliczenie, zapis, wpłata, najem, ustawienia roku i przejście do ewidencji przychodów.
     [RealSecurityUiFact]
     public Task LumpSum_PeriodsRentsAndRecords_InRealWindow()
@@ -713,10 +777,13 @@ public sealed partial class DesktopTests
         public Task<CompanyTaxSettingsResponse> SaveTaxYear(Guid companyId, int year, int month, TaxYearSettingRequest value) => Tax!.SaveTaxYear(companyId, year, month, value);
         public readonly LumpSumFakeApi LumpSum = new();
         public readonly RevenueFakeApi Revenue = new();
-        public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) => LumpSum.LumpSumYear(companyId, year, contactId);
-        public Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) => LumpSum.LumpSumHistory(companyId, contactId, period);
-        public Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) => LumpSum.SaveLumpSum(companyId, value);
-        public Task SaveLumpSumItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => LumpSum.SaveLumpSumItem(companyId, path, id, value);
+        public LumpSumPartnersFakeApi? LumpSumPartners; // spółka trzech wspólników zamiast jednego właściciela
+        private IVatowiecApiClient Ryc => LumpSumPartners ?? (IVatowiecApiClient)LumpSum;
+        public Task<LumpSumYearResponse[]> LumpSumEveryone(Guid companyId, int year) => Ryc.LumpSumEveryone(companyId, year);
+        public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) => Ryc.LumpSumYear(companyId, year, contactId);
+        public Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) => Ryc.LumpSumHistory(companyId, contactId, period);
+        public Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) => Ryc.SaveLumpSum(companyId, value);
+        public Task SaveLumpSumItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => Ryc.SaveLumpSumItem(companyId, path, id, value);
         public Task<RevenueMonthResponse> RevenueMonth(Guid companyId, int from, int to) => Revenue.RevenueMonth(companyId, from, to);
         public Task<RevenuePendingDocument[]> RevenuePending(Guid companyId, int from, int to) => Revenue.RevenuePending(companyId, from, to);
         public Task<RevenueBatchResponse> RevenueBatch(Guid companyId, RevenueBatchRequest value) => Revenue.RevenueBatch(companyId, value);

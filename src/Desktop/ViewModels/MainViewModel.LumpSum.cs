@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
     // --- Ryczałt: jedna tabela, której układ zależy od widoku (jak zaliczki) ---
 
     private LumpSumViewModel? lumpSum;
-    private (Guid Company, int Year, int? Contact)? lumpSumChoice; // wybór z ostatniego otwarcia — powrót z ewidencji wraca do niego
+    private (Guid Company, int Year, int? Contact, bool Everyone)? lumpSumChoice; // wybór z ostatniego otwarcia — powrót z ewidencji wraca do niego
     public LumpSumViewModel? LumpSum => lumpSum;
     public bool IsLumpSumScreen => IsWorkspace && lumpSum != null;
     public string LumpSumTableId => lumpSum?.TableId ?? LumpSumViewModel.TableOf(TaxYearViewModel.Periods);
@@ -133,7 +133,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         var last = lumpSumChoice is { } choice && choice.Company == selectedCompany.CompanyId ? lumpSumChoice : null;
-        var opened = lumpSum = new LumpSumViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact) { Abandoned = ListAbandoned() };
+        var opened = lumpSum = new LumpSumViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact, everyone: last?.Everyone == true) { Abandoned = ListAbandoned() };
         var table = opened.TableId;
         opened.PropertyChanged += (_, _) =>
         {
@@ -163,20 +163,20 @@ public sealed partial class MainViewModel
             hint: "Przychody, odliczenia i ryczałt każdej stawki do zaznaczonego okresu."),
         DocumentOperation("Zestawienie roczne (PIT-28)", "LumpSumYearSummary", () => Fire(t.OpenYearSummary), () => t.HasYearSummary,
             hint: "Kwoty od początku roku do ostatniego okresu, według stawek — do przepisania do zeznania PIT-28."),
-        DocumentOperation("Najem prywatny", "LumpSumRents", () => Fire(() => t.Open(LumpSumViewModel.Rents)), () => true, gap: true,
+        DocumentOperation("Najem prywatny", "LumpSumRents", () => Fire(() => t.Open(LumpSumViewModel.Rents)), () => t.HasTaxpayer, gap: true,
             hint: "Wpływy z najmu prywatnego właściciela i próg wyższej stawki."),
-        DocumentOperation("Korekty i odliczenia", "LumpSumAdjustments", () => Fire(() => t.Open(TaxYearViewModel.Adjustments)), () => true,
+        DocumentOperation("Korekty i odliczenia", "LumpSumAdjustments", () => Fire(() => t.Open(TaxYearViewModel.Adjustments)), () => t.HasTaxpayer,
             hint: "Przychody spoza firmy, dane otwarcia, niezapłacone faktury, inne odliczenia. Straty z lat ubiegłych wpisuje się na ekranie „Zaliczki na podatek dochodowy”."),
-        DocumentOperation("Wpłaty", "LumpSumPayments", () => Fire(() => t.Open(TaxYearViewModel.Payments)), () => true),
-        .. t.HasOwnData ? new[] { DocumentOperation("Własne dane", "LumpSumOwn", () => Fire(() => t.Open(TaxYearViewModel.OwnData)), () => true,
+        DocumentOperation("Wpłaty", "LumpSumPayments", () => Fire(() => t.Open(TaxYearViewModel.Payments)), () => t.HasTaxpayer),
+        .. t.HasOwnData ? new[] { DocumentOperation("Własne dane", "LumpSumOwn", () => Fire(() => t.Open(TaxYearViewModel.OwnData)), () => t.HasTaxpayer,
             hint: "Kwoty, których wymagają reguły podatkowe tego roku, a program sam ich nie zna.") } : [],
         DocumentOperation("Ustawienia roku", "LumpSumChoice", t.StartChoosing, () => t.CanChoose && !t.IsChoosing,
             hint: "Wpłaty miesięczne albo kwartalne tego właściciela, sposób liczenia i najem całego małżeństwa rozliczany u niego."),
         DocumentOperation("Historia wersji", "LumpSumHistory", () => Fire(() => t.Open(TaxYearViewModel.History)), () => t.HasPeriod),
         DocumentOperation("Pokaż ewidencję", "LumpSumRecords", () => Fire(() => OpenLumpSumRecords(t)), () => t.HasPeriod, gap: true,
             hint: "Ewidencja przychodów od początku roku do zaznaczonego okresu. „Zamknij” wraca do ryczałtu."),
-        DocumentOperation("Zapisz do PDF", "LumpSumPrint", () => Fire(() => PrintLumpSum(t)), () => t.HasYearSummary && t.Problem.Length == 0,
-            hint: "Rozliczenie roku wybranego właściciela z zestawieniem według stawek do PIT-28 — otwiera się w przeglądarce."),
+        DocumentOperation("Zapisz do PDF", "LumpSumPrint", () => Fire(() => PrintLumpSum(t)), () => t.CanPrint,
+            hint: "Rozliczenie roku jednego właściciela z zestawieniem według stawek do PIT-28, zapisane w pliku PDF. W widoku wszystkich — osoby z zaznaczonego wiersza."),
         DocumentOperation("Odśwież", "LumpSumRefresh", () => Fire(t.Refresh), () => true, gap: true),
         CloseOperation("LumpSumClose", CloseDocumentArea)
     ] : [
@@ -199,7 +199,7 @@ public sealed partial class MainViewModel
 
     private void RememberLumpSumChoice()
     {
-        if (lumpSum is { } t && selectedCompany is { } company) lumpSumChoice = (company.CompanyId, t.Year, t.ContactId);
+        if (lumpSum is { } t && selectedCompany is { } company) lumpSumChoice = (company.CompanyId, t.Year, t.ContactId, t.RemembersEveryone);
     }
 
     private void CloseLumpSumScreens()

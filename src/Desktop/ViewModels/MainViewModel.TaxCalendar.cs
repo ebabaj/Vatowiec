@@ -100,7 +100,7 @@ public sealed partial class MainViewModel
                 incomeTaxChoice = (company.CompanyId, year, item.ContactId, false);
                 return OpenIncomeTax();
             case TaxDeadlineKinds.LumpSum or TaxDeadlineKinds.ReturnLumpSum:
-                lumpSumChoice = (company.CompanyId, year, item.ContactId);
+                lumpSumChoice = (company.CompanyId, year, item.ContactId, false);
                 return OpenLumpSum();
             case TaxDeadlineKinds.JpkVat:
                 return OpenJpkVat(item.Period);

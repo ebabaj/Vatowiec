@@ -18,7 +18,10 @@ public sealed class LumpSumViewModel : TaxYearViewModel
     public static readonly TaxCodeChoice[] Modes = [new(null, "Jak w ustawieniach firmy albo właściciela"),
         .. new[] { AdvancePaymentModes.Monthly, AdvancePaymentModes.Quarterly }.Select(x => new TaxCodeChoice(x, AdvancePaymentModes.Label(x)))];
 
-    private LumpSumYearResponse? data;
+    // Odczytane rozliczenia: jednego właściciela albo wszystkich (§5.1); data — tego, którego dotyczą operacje i panel pod tabelą.
+    private LumpSumYearResponse[] loaded = [];
+    private LumpSumYearResponse? data => Of(contactId) ?? loaded.FirstOrDefault();
+    private LumpSumYearResponse? Of(int? contact) => loaded.FirstOrDefault(x => x.ContactId == contact);
     private bool choosing, newRelated, newJoint;
     private TaxCodeChoice newKind = AdjustmentKinds[0], newMode = Modes[0], newMethod = Methods[0];
     private TaxCodeChoice? newRate;
@@ -26,8 +29,11 @@ public sealed class LumpSumViewModel : TaxYearViewModel
     private bool ratesAnnual; // zestawienie roczne osobno od okresów liczonych każdy z osobna
 
     public LumpSumViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
-        Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, int? year = null, int? contactId = null, DateOnly? today = null)
-        : base(api, companyId, canEdit, run, report, sort, filters, TaxRuleBook.BuiltIn.Years(IncomeTaxForms.LumpSum), year, contactId, today) { }
+        Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, int? year = null, int? contactId = null, DateOnly? today = null, bool everyone = false)
+        : base(api, companyId, canEdit, run, report, sort, filters, TaxRuleBook.BuiltIn.Years(IncomeTaxForms.LumpSum), year, contactId, today) => this.everyone = everyone;
+
+    protected override bool OffersEveryone => true;
+    public const string EveryoneTable = "LumpSumEveryone";
 
     private static string RateCode(decimal rate) => rate.ToString("0.##", CultureInfo.InvariantCulture);
     private static string? RateText(decimal? rate) => rate is { } x ? RevenueRecordRules.RateText(x) : null;
@@ -39,7 +45,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
 
     protected override void ResetChoice(bool keep)
     {
-        choosing = false; ratesPeriod = null;
+        choosing = false; choosingFor = null; ratesPeriod = null;
         if (view == Rates) view = Periods;
     }
 
@@ -53,7 +59,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
         History => historyPeriod is { } x ? $"Zapisane wersje rozliczenia za {ClosedPeriodAreas.Month(x)}" : "Zapisane wersje",
         _ => ""
     };
-    public override string TableId => TableOf(view);
+    public override string TableId => IsEveryone ? EveryoneTable : TableOf(view);
     public static string TableOf(string view) => view switch
     {
         Rates => "LumpSumRates",
@@ -64,15 +70,28 @@ public sealed class LumpSumViewModel : TaxYearViewModel
         OwnData => "LumpSumOwn",
         _ => "LumpSumPeriods"
     };
-    public static readonly string[] Tables = [.. new[] { Periods, Rates, Rents, Adjustments, Payments, History, OwnData }.Select(TableOf)];
+    public static readonly string[] Tables = [.. new[] { Periods, Rates, Rents, Adjustments, Payments, History, OwnData }.Select(TableOf), EveryoneTable];
 
     public override bool CanEditView => canEdit && view is Rents or Adjustments or Payments or OwnData && data?.ContactId is not null;
-    public bool CanChoose => canEdit && IsPeriods && data?.ContactId is not null;
-    public string TermsText => data?.Mode is { } mode ? $"Wpłaty: {AdvancePaymentModes.Label(mode).ToLowerInvariant()}" + (JointRent ? " · najem całego małżeństwa" : "")
+    public bool CanChoose => canEdit && IsPeriods && HasTaxpayer && data?.ContactId is not null;
+    public bool CanPrint => HasYearSummary && string.IsNullOrEmpty(data?.Problem);
+    public string TermsText => data?.Mode is { } mode && HasTaxpayer ? (IsEveryone ? OwnerName + ": " : "") + $"Wpłaty: {AdvancePaymentModes.Label(mode).ToLowerInvariant()}" + (JointRent ? " · najem całego małżeństwa" : "")
         + (IsSeparate ? " · każdy okres osobno" + (data.Method == LumpSumMethods.Separate ? ", bez przenoszenia odliczeń od przychodu" : "") : "") : "";
     private bool IsSeparate => data?.Method is not (null or LumpSumMethods.YearToDate);
     public string TermsHint => data?.RulesSource is { } source ? $"Reguły {data.RulesVersion}: {source}" : "";
-    public string Problem => data?.Problem ?? "";
+    // W widoku wszystkich — przy każdej przyczynie, kogo dotyczy (a gdy dotyczy wszystkich, bez wyliczania). Osoby bez wierszy nie da się zaznaczyć,
+    // więc program mówi, gdzie uzupełnić jej dane.
+    public string Problem
+    {
+        get
+        {
+            if (!IsEveryone) return data?.Problem ?? "";
+            var problems = loaded.Where(x => !string.IsNullOrEmpty(x.Problem)).GroupBy(x => x.Problem!).ToArray();
+            IEnumerable<string> lines = problems.Select(g => g.Count() == loaded.Length || g.All(x => NameOf(x.ContactId) is { Length: > 0 } name && g.Key.Contains(name, StringComparison.Ordinal))
+                ? g.Key : string.Join(", ", g.Select(x => NameOf(x.ContactId))) + ": " + g.Key);
+            return string.Join("\n", problems.Any(g => g.Count() < loaded.Length) ? lines.Append("Najem prywatny i ustawienia roku takiej osoby wpiszesz po wybraniu jej z listy „Właściciel”.") : lines);
+        }
+    }
     private bool JointRent => data?.Choice?.Value.JointRent == true;
 
     protected override string CountName => view switch { Rates => "Stawki", Rents => "Wpływy z najmu", Adjustments => "Korekty", Payments => "Wpłaty", History => "Wersje", OwnData => "Wartości", _ => "Okresy" };
@@ -105,10 +124,15 @@ public sealed class LumpSumViewModel : TaxYearViewModel
 
     protected override async Task ReadYear()
     {
-        var response = await api.LumpSumYear(companyId, year, contactId);
+        var all = IsEveryone;
+        LumpSumYearResponse[] responses = all ? await api.LumpSumEveryone(companyId, year) : [await api.LumpSumYear(companyId, year, contactId)];
+        // Wybór zmienił się w trakcie odczytu (inny właściciel, wejście w widok albo powrót) — odczyt powtarza się dla nowego.
+        if (IsOutdated || all != IsEveryone || responses.Length == 0) return;
+        var response = responses.FirstOrDefault(x => x.ContactId == contactId) ?? responses[0];
         var saved = view == History && historyPeriod is { } period && response.ContactId is { } id ? await api.LumpSumHistory(companyId, id, period) : [];
-        data = response;
-        AcceptRules(response.Rules, response.Years, response.Own);
+        if (IsOutdated || all != IsEveryone) return;
+        loaded = responses;
+        AcceptRules([.. responses.SelectMany(x => x.Rules)], [.. responses.SelectMany(x => x.Years)], [.. responses.SelectMany(x => x.Own)]);
         TaxCodeChoice[] rates = [.. rules.SelectMany(x => x.Rates).Where(x => x.Evidence).Select(x => x.Rate).Distinct().OrderDescending().Select(x => new TaxCodeChoice(RateCode(x), RevenueRecordRules.RateText(x)))];
         if (!rates.SequenceEqual(RateChoices)) RateChoices = rates;
         Accept(response.Owners, response.ContactId, view switch
@@ -119,7 +143,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
             Payments => [.. response.Payments.Select(PaymentRow)],
             History => [.. saved.Select(HistoryRow)],
             OwnData => OwnRows(),
-            _ => [.. response.Periods.Select(PeriodRow)]
+            _ => [.. responses.SelectMany(x => x.Periods.Select(period => PeriodRow(x, period, all)))]
         });
     }
 
@@ -128,13 +152,23 @@ public sealed class LumpSumViewModel : TaxYearViewModel
 
     protected override bool IsSaved(IncomeTaxTableRow period) => ((LumpSumPeriodRow)period.Item).Saved is not null;
 
-    private IncomeTaxPaymentItem[] PaymentsOf(int period) => PaymentsOf(data?.Payments ?? [], period, data?.Mode);
+    private static IncomeTaxPaymentItem[] PaymentsOf(LumpSumYearResponse? taxpayer, int period) => PaymentsOf(taxpayer?.Payments ?? [], period, taxpayer?.Mode);
 
-    private IncomeTaxTableRow PeriodRow(LumpSumPeriodRow item)
+    // Obok siebie stoją osoby wpłacające miesięcznie i kwartalnie, dlatego w widoku wszystkich kwartał ma nazwę i kolejność po swoich miesiącach.
+    private IncomeTaxTableRow PeriodRow(LumpSumYearResponse taxpayer, LumpSumPeriodRow item, bool everyone)
     {
-        var payment = PaymentCells(data?.ContactId, item.Values.Period, PaymentsOf(item.Values.Period));
+        var period = item.Values.Period;
+        var quarter = taxpayer.Mode == AdvancePaymentModes.Quarterly;
+        var payment = PaymentCells(taxpayer.ContactId, period, PaymentsOf(taxpayer, period));
         return new(Periods, item, column => column switch
         {
+            "Period" when everyone => new PeriodCell(period * 10 + (quarter ? 1 : 0), PeriodName(period, taxpayer.Mode)),
+            "Taxpayer" => taxpayer.Owners.FirstOrDefault(x => x.ContactId == taxpayer.ContactId)?.Name,
+            "Share" => item.PeriodRevenue?.Shares is { Length: > 0 } shares ? string.Join(", ", shares.Select(x => OwnerTaxRules.ShareText(x.Numerator, x.Denominator))) : null,
+            "Mode" => taxpayer.Mode is { } mode ? AdvancePaymentModes.Label(mode) : null,
+            "Method" => LumpSumMethods.Label(taxpayer.Method),
+            "PeriodRevenue" => item.PeriodRevenue?.Business,
+            "PeriodRent" => item.PeriodRevenue?.Rent,
             "Paid" or "PaidOn" or "PaymentNotes" => payment(column),
             "Remaining" => item.Values.Remaining,
             "State" => StateText(item.Saved is not null, item.ChangedAfterSave, item.Values.Blocking.Length > 0),
@@ -142,7 +176,16 @@ public sealed class LumpSumViewModel : TaxYearViewModel
             "Version" => item.Saved?.Version,
             "SavedAt" => item.Saved?.SavedAtUtc,
             _ => Amount(item.Values, column)
-        });
+        })
+        { ContactId = taxpayer.ContactId };
+    }
+
+    // „Razem” w arkuszu: tylko przychody samego okresu. Kwot od początku roku, ryczałtu i wpłat się nie sumuje. Każda osoba ma wyłącznie własne okresy
+    // rozliczenia (miesiące albo kwartały), więc nic nie liczy się drugi raz.
+    public static (IReadOnlyDictionary<string, decimal>? Totals, string Label) SheetTotals(TableColumn[] columns, object[] rows)
+    {
+        var shown = columns.Where(x => x.Id is "PeriodRevenue" or "PeriodRent").ToArray();
+        return shown.Length == 0 ? (null, "") : (TableSheets.Sum(shown, rows), "Razem (przychody okresów)");
     }
 
     private static object? Amount(LumpSumPeriod x, string column) => column switch
@@ -235,7 +278,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
     public bool ShowsPanel => HasDetails || IsAdding || IsChoosing;
     public bool HasPeriod => Row is not null;
     public string DetailsTitle => Shown is { } x
-        ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}" + (view == History ? $" — wersja {((LumpSumSaved)current!.Item).Version}" : ShownSeparate ? " — kwoty tego okresu" : " — kwoty od początku roku") : "";
+        ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}{Whom(contactId)}" + (view == History ? $" — wersja {((LumpSumSaved)current!.Item).Version}" : ShownSeparate ? " — kwoty tego okresu" : " — kwoty od początku roku") : "";
     private bool ShownSeparate => view == History ? ((current?.Item as LumpSumSaved)?.Method ?? LumpSumMethods.YearToDate) != LumpSumMethods.YearToDate : IsSeparate && !(view == Rates && ratesAnnual);
     public IncomeTaxStep[] Steps => Shown is { } x ? StepsOf(x, ShownSeparate) : [];
     public string BlockingText => Shown is { } x && view != History ? string.Join("\n", x.Blocking) : "";
@@ -294,12 +337,12 @@ public sealed class LumpSumViewModel : TaxYearViewModel
             throw;
         }
         await Read();
-        report($"Zapisano rozliczenie za {PeriodName(saved.Values.Period, saved.Mode)} (wersja {saved.Version}): do wpłaty {Zloty(saved.Values.ToPay)}.");
+        report($"Zapisano rozliczenie za {PeriodName(saved.Values.Period, saved.Mode)}{Whom(contact)} (wersja {saved.Version}): do wpłaty {Zloty(saved.Values.ToPay)}.");
     });
 
     // --- Obliczenie według stawek i zestawienie roczne ---
 
-    public bool HasYearSummary => IsPeriods && data?.Periods.Length > 0;
+    public bool HasYearSummary => IsPeriods && HasTaxpayer && data?.Periods.Length > 0;
 
     public Task OpenRates()
     {
@@ -374,10 +417,14 @@ public sealed class LumpSumViewModel : TaxYearViewModel
         Task Create<T>(string path, T draft) where T : class => api.SaveLumpSumItem(companyId, path, null, new IncomeTaxWriteRequest<T>(draft, OperationId: operation));
     });
 
-    // Wybór właściciela na rok: wpłaty i najem całego małżeństwa.
+    // Wybór właściciela na rok: wpłaty i najem całego małżeństwa. Panel należy do osoby, dla której go otwarto, także gdy zaznaczy się wiersz innej.
+    private int? choosingFor;
+    public string ChoiceTitle => "Ustawienia roku" + Whom(choosingFor);
+
     public void StartChoosing()
     {
         if (!CanChoose) return;
+        choosingFor = contactId;
         newMode = Modes.FirstOrDefault(x => x.Code == data?.Choice?.Value.Mode) ?? Modes[0];
         newMethod = Methods.FirstOrDefault(x => x.Code == data?.Choice?.Value.Method) ?? Methods[0];
         newJoint = JointRent;
@@ -387,17 +434,17 @@ public sealed class LumpSumViewModel : TaxYearViewModel
         ChangedAll();
     }
 
-    public void CancelChoosing() { choosing = false; operationId = null; ChangedAll(); }
+    public void CancelChoosing() { choosing = false; choosingFor = null; operationId = null; ChangedAll(); }
 
-    public Task SaveChoice() => !choosing || !CanChoose || contactId is not { } contact ? Task.CompletedTask : run(async () =>
+    public Task SaveChoice() => !choosing || !canEdit || choosingFor is not { } contact ? Task.CompletedTask : run(async () =>
     {
         var draft = new LumpSumYearDraft(contact, year, newMode.Code, newJoint, DocumentText.Text(newNotes), newMethod.Code);
-        var saved = data?.Choice;
+        var saved = Of(contact)?.Choice;
         await api.SaveLumpSumItem(companyId, LumpSumItems.Years, saved?.Id, saved is null
             ? new IncomeTaxWriteRequest<LumpSumYearDraft>(draft, OperationId: operationId) : new IncomeTaxWriteRequest<LumpSumYearDraft>(draft, saved.RowVersion));
-        choosing = false; operationId = null;
+        choosing = false; choosingFor = null; operationId = null;
         await Read();
-        report($"Zapisano ustawienia ryczałtu na {year} r. ({OwnerName}).");
+        report($"Zapisano ustawienia ryczałtu na {year} r. ({NameOf(contact)}).");
     });
 
     public bool CanDelete => CanEditView && current?.Id is not null;
@@ -436,7 +483,8 @@ public sealed class LumpSumViewModel : TaxYearViewModel
         switch (row.Item)
         {
             case LumpSumPeriodRow period:
-                await WritePayment(contactId, period.Values.Period, data?.Mode, PaymentsOf(period.Values.Period), column, value, (id, request) => api.SaveLumpSumItem(companyId, LumpSumItems.Payments, id, request));
+                var taxpayer = Of(row.ContactId);
+                await WritePayment(row.ContactId, period.Values.Period, taxpayer?.Mode, PaymentsOf(taxpayer, period.Values.Period), column, value, (id, request) => api.SaveLumpSumItem(companyId, LumpSumItems.Payments, id, request));
                 return;
             case TaxOwnCell cell:
                 await WriteOwn(cell, column, value, (id, request) => api.SaveLumpSumItem(companyId, LumpSumItems.Own, id, request), (id, version) => api.DeleteLumpSumItem(companyId, LumpSumItems.Own, id, version));

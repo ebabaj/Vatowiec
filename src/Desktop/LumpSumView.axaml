@@ -3,7 +3,7 @@
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.LumpSumView" x:DataType="vm:MainViewModel">
-  <!-- ADR-085 §5, ADR-079 §10: DOKUMENTY → Ryczałt — rok i właściciel nad tabelą, jedna tabela zależna od widoku, pod nią obliczenie
+  <!-- ADR-085 §5, ADR-079 §10: DOKUMENTY → Ryczałt — rok i właściciel (albo wszyscy, §5.1) nad tabelą, jedna tabela zależna od widoku, pod nią obliczenie
        zaznaczonego okresu i uwagi (wstrzymujące pomarańczowe, informacje zielone). Układ jak na ekranie zaliczek. -->
   <desktop:WorkScreen DataContext="{Binding LumpSum}" x:DataType="vm:LumpSumViewModel" Title="Ryczałt" AutomationProperties.AutomationId="LumpSumScreen"
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSumOperations}">
@@ -13,7 +13,7 @@
         <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding Year, Mode=TwoWay}" Width="90" Margin="0,0,12,4" AutomationProperties.AutomationId="LumpSumYear"/>
         <TextBlock Text="Właściciel" VerticalAlignment="Center" Margin="0,0,6,4" IsVisible="{Binding HasManyOwners}"/>
         <ComboBox ItemsSource="{Binding OwnerChoices}" SelectedItem="{Binding Owner, Mode=TwoWay}" Width="240" Margin="0,0,12,4" IsVisible="{Binding HasManyOwners}"
-                  ToolTip.Tip="Właściciele z karty własnej firmy (Kontakty → Właściciel). Każdy wspólnik ma osobne rozliczenie."
+                  ToolTip.Tip="Właściciele z karty własnej firmy (Kontakty → Właściciel). Każdy wspólnik ma osobne rozliczenie; „Wszyscy podatnicy” pokazuje je w jednej tabeli, a operacje dotyczą wtedy zaznaczonego wiersza."
                   AutomationProperties.AutomationId="LumpSumOwner"/>
         <TextBlock Text="{Binding TermsText}" ToolTip.Tip="{Binding TermsHint}" Opacity="0.8" VerticalAlignment="Center" Margin="0,0,12,4" AutomationProperties.AutomationId="LumpSumTerms"/>
         <TextBlock Text="{Binding ViewTitle}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,4" AutomationProperties.AutomationId="LumpSumViewTitle"/>
@@ -78,7 +78,7 @@
       <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding IsChoosing}" AutomationProperties.AutomationId="LumpSumChoicePanel">
         <ScrollViewer>
           <StackPanel Spacing="8">
-            <TextBlock Text="Ustawienia roku" Classes="cardSection"/>
+            <TextBlock Text="{Binding ChoiceTitle}" Classes="cardSection" AutomationProperties.AutomationId="LumpSumChoiceTitle"/>
             <WrapPanel>
               <StackPanel Margin="0,0,12,4">
                 <TextBlock Text="Wpłaty ryczałtu" Classes="cardLabel"/>

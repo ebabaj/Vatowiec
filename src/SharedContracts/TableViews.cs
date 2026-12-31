@@ -694,6 +694,34 @@ public static class TableCatalog
         new("IsClosed", "Okres zamknięty", "Boolean", 23, false, Width: 110),
         new("PaymentNotes", "Uwagi do wpłaty", "Text", 24, false, Width: 200)]);
 
+    // ADR-085 §5.1: okresy wszystkich właścicieli w jednej tabeli — ma własny układ użytkownika. Jedni mogą liczyć od początku roku, a inni każdy okres osobno,
+    // dlatego obok kwot z obliczenia stoi „Sposób liczenia”, a przychody samego okresu, znaczące u wszystkich to samo, mają własne kolumny.
+    private const string CalculatedHint = "Kwota z obliczenia okresu: od początku roku, a przy liczeniu każdego okresu osobno — tylko za ten okres (kolumna „Sposób liczenia”).";
+
+    private static readonly Dictionary<string, (bool Visible, string? Label, double? Width)> LumpSumEveryoneColumns = new()
+    {
+        ["BusinessRevenue"] = (false, "Przychody z działalności w obliczeniu", 250),
+        ["RentRevenue"] = (false, "Najem prywatny w obliczeniu", 200),
+        ["LossDeduction"] = (true, null, null),
+        ["SocialDeduction"] = (true, null, null),
+        ["HealthDeduction"] = (true, null, null),
+        ["OtherDeduction"] = (true, null, null),
+        ["TaxBase"] = (false, null, null),
+        ["Tax"] = (false, "Ryczałt w obliczeniu", 150)
+    };
+
+    public static readonly TableDefinition LumpSumEveryone = new("LumpSumEveryone", "ViewDocuments", [.. new TableColumn[] {
+            new("Taxpayer", "Podatnik", "Text", 0, true, Width: 170, Hint: "Właściciel z karty własnej firmy (Kontakty → Właściciel). Operacje po prawej dotyczą osoby i okresu z zaznaczonego wiersza."),
+            LumpSumPeriods.Columns[0] with { Width = 120, Hint = "Miesiąc, a przy wpłatach kwartalnych — kwartał." },
+            new("Share", "Udział", "Text", 0, true, Width: 95, Hint: "Udział w firmie w tym okresie; gdy zmienił się w trakcie kwartału — oba. Najem prywatny nie zależy od udziału."),
+            new("Mode", "Wpłaty", "Text", 0, true, Width: 110, Hint: "Jak właściciel wpłaca ryczałt: miesięcznie albo kwartalnie."),
+            new("Method", "Sposób liczenia", "Text", 0, true, Width: 150, Hint: "Ustawienia roku tej osoby: od początku roku albo każdy okres osobno."),
+            TaxAmount("PeriodRevenue", "Przychody za okres", 0, true, "Z działalności, tylko za ten okres: udział w ewidencji przychodów, przychody spoza firmy i dane otwarcia.") with { Width = 165 },
+            TaxAmount("PeriodRent", "Najem prywatny za okres", 0, true, "Otrzymany w tym okresie. Najem całego małżeństwa jest w całości u osoby, która go rozlicza.") with { Width = 190 } }
+        .Concat(LumpSumPeriods.Columns.Skip(1).Select(x => LumpSumEveryoneColumns.TryGetValue(x.Id, out var own)
+            ? x with { DefaultVisible = own.Visible, Label = own.Label ?? x.Label, Width = own.Width ?? x.Width, Hint = CalculatedHint } : x.Id == "Remaining" ? x with { DefaultVisible = true } : x))
+        .Select((x, order) => x with { Order = order })]);
+
     // Obliczenie okresu według stawek; ostatni okres roku jest zestawieniem rocznym do PIT-28.
     public static readonly TableDefinition LumpSumRates = new("LumpSumRates", "ViewDocuments", [
         new("Source", "Źródło", "Text", 0, true, Width: 130),
@@ -1124,6 +1152,7 @@ public static class TableCatalog
         "RevenueEntries" => RevenueEntries,
         "RevenuePendingDocuments" => RevenuePendingDocuments,
         "LumpSumPeriods" => LumpSumPeriods,
+        "LumpSumEveryone" => LumpSumEveryone,
         "LumpSumRates" => LumpSumRates,
         "LumpSumRents" => LumpSumRents,
         "LumpSumAdjustments" => LumpSumAdjustments,

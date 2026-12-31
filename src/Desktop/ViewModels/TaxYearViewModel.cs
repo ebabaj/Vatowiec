@@ -84,6 +84,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     protected int year;
     protected int? contactId, historyPeriod;
     protected string? periodPlace; // okres wskazany przed wejściem w widok szczegółowy
+    private string? returnTo; // okres do wskazania po najbliższym odczycie
     protected bool adding;
     protected Guid? operationId;
     protected string newPeriod = "", newDate = "", newAmount = "", newText = "", newNotes = "";
@@ -108,7 +109,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     public TaxCodeChoice[] OwnerChoices { get; private set; } = [];
     public bool HasManyOwners => Owners.Length > 1;
 
-    // ADR-084 §11.8: „Wszyscy podatnicy” — okresy wszystkich wspólników w jednej tabeli. contactId jest wtedy podatnikiem zaznaczonego wiersza,
+    // ADR-084 §11.8, ADR-085 §5.1: „Wszyscy podatnicy” — okresy wszystkich wspólników w jednej tabeli. contactId jest wtedy podatnikiem zaznaczonego wiersza,
     // więc każda operacja dotyczy właśnie jego; widoki szczegółowe pokazują jednego podatnika, a „Wróć” prowadzi z powrotem do wszystkich.
     public static readonly TaxCodeChoice EveryoneChoice = new("*", "Wszyscy podatnicy");
     protected bool everyone;
@@ -157,8 +158,10 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     {
         choice++;
         historyPeriod = null; adding = false;
+        var detail = !IsPeriods;
         if (view == History) view = Periods;
         ResetChoice(sameYear);
+        if (detail && IsPeriods) returnTo = periodPlace; // widok dotyczył poprzedniej osoby — wraca do okresu, z którego go otwarto
         _ = Reload();
     }
 
@@ -265,7 +268,8 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     protected void ArrangeRows()
     {
-        var place = current?.Place;
+        var place = returnTo ?? current?.Place;
+        returnTo = null;
         rows = LocalTable.Apply(all, Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
         // Po odczycie okresów — ostatnio wskazany, a bez niego pierwszy do zapisania.
         current = Find(place, contactId) ?? (IsPeriods ? FirstToSettle(contactId) : null);
@@ -403,7 +407,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
             if (CurrentPeriod is not { } period) return Task.CompletedTask;
             historyPeriod = period;
         }
-        if (IsPeriods) periodPlace = current?.Place;
+        if (IsPeriods && target != Periods) periodPlace = current?.Place;
         adding = false;
         view = target;
         current = null;
