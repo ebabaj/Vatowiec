@@ -74,7 +74,9 @@ Wnioski:
 
 1. Faktura już w kartotece (np. z JPK_V7) jest **uzupełniana**: pozycje,
    adnotacje, powiązania, stopka VAT z JPK_FA zamiast wyliczonej z pól K.
-   Uzupełniamy tylko dokumenty bez pozycji (nie nadpisujemy ręcznych zmian);
+   Uzupełniamy tylko dokumenty bez pozycji (nie nadpisujemy ręcznych zmian;
+   od 2026-12-31 treść dokumentu z pozycjami zastępujemy po zgodzie użytkownika,
+   ADR-092 §11.30);
    wiersze rejestru VAT zostają. Kolejność importów JPK_V7 i JPK_FA nie ma
    więc znaczenia.
 

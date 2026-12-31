@@ -29,9 +29,16 @@ public sealed class FakturaXlDesktopTests
         await screen.Refresh();
         Assert.True(screen.HasPreview); Assert.True(screen.CanSave);
         Assert.Contains("Nowe: 1 · do uzupełnienia (są bez pozycji): 1", screen.PreviewText);
-        Assert.Contains("poprawione ręcznie w Vatowcu (zostają): 1", screen.PreviewText);
+        Assert.Contains("Są już w dokumentach i mają własną treść: 1", screen.PreviewText);
+        Assert.Contains("(zmieniony w VATowcu)", screen.Rows[1].Text);
         Assert.Contains("Koszt · FZ 9/2099 · Fikcyjny Dostawca", screen.Rows[2].Text);
+        // Pytanie o dokument, który już jest: rezygnacja niczego nie zapisuje, „Zostaw” zapisuje resztę, „Zastąp” wysyła zgodę.
+        var prompts = new Answers(null, 0); model.AdministrationPrompts = prompts;
         await screen.Save();
+        Assert.Null(api.FxlSaved); Assert.True(screen.HasPreview);
+        Assert.Contains("FV 2/10/2099 — Fikcyjny Nabywca: zmieniony w VATowcu", prompts.Text);
+        await screen.Save();
+        Assert.Equal(["zgoda-7"], api.FxlAgreements);
         Assert.Equal(started.Id, api.FxlSaved);
         Assert.Contains("Zapisano dokumenty z FakturaXL", model.Message);
         Assert.False(screen.HasPreview);
@@ -67,4 +74,15 @@ public sealed class FakturaXlDesktopTests
         await model.OpenFakturaXl();
         Assert.False(model.FakturaXl!.CanImport); Assert.False(model.FakturaXl.CanFetch);
     }
+}
+
+// Kolejne odpowiedzi na pytania programu; null — „Anuluj”.
+internal sealed class Answers(params int?[] answers) : IAdministrationPrompts
+{
+    private int next;
+    public string Text { get; private set; } = "";
+    public Task<bool> Confirm(string text) => Task.FromResult(true);
+    public Task<int?> Choose(string text, string[] options) { Text = text; return Task.FromResult(answers[next++]); }
+    public Task<TemporaryPasswordChoice?> ChooseTemporaryPassword(string action, string description) => Task.FromResult<TemporaryPasswordChoice?>(null);
+    public Task ShowTemporaryPassword(string login, string password, bool generated) => Task.CompletedTask;
 }

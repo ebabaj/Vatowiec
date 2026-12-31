@@ -84,6 +84,8 @@ public sealed partial class DocumentsViewModel
         text.AddRange(questions.Where(x => x.Code == DocumentQuestion.Sent).GroupBy(x => x.Message).Take(4).Select(x => $"{x.Key} (dotyczy: {DocumentBatchViewModel.Documents(x.Count())})"));
         if (questions.Any(x => x.Code == DocumentQuestion.NumberGap))
             text.Add("W numeracji zostaną luki. Program zaproponuje wolne numery przy następnych dokumentach. Żeby zamiast tego przenumerować następne, usuwaj te dokumenty pojedynczo.");
+        if (questions.Count(x => x.Code == DocumentQuestion.Imported) is > 0 and var issued)
+            text.Add($"Wśród nich są faktury sprzedaży z numerem KSeF ({issued}). Znikną tylko z VATowca — w KSeF zostają, a do dokumentów można je pobrać ponownie.");
         if (ready.Any(x => x.Row.KsefNumber is { Length: > 0 })) text.Add("Faktury pobrane z KSeF zostaną w „Fakturach z KSeF” i można je dodać ponownie.");
         if (kept.Count > 0) text.Add($"Nie da się usunąć: {kept.Count}." + Environment.NewLine + string.Join(Environment.NewLine, Reasons(kept).Take(5)));
         return string.Join(Environment.NewLine + Environment.NewLine, text);

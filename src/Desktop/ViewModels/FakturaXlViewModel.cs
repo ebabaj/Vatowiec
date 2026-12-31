@@ -10,7 +10,7 @@ public sealed record FakturaXlRow(FakturaXlPreviewRow Row)
 {
     public string Text => $"{(Row.IsCost ? "Koszt" : "Przychód")} · {Row.Number} · {Row.Counterparty} · {Row.Date:yyyy-MM-dd} · " +
         $"{Row.Gross?.ToString("#,##0.00", CultureInfo.GetCultureInfo("pl-PL"))} {Row.Currency} — {FakturaXlText.Action(Row.Action)}" +
-        (Row.Problem is { } p ? $" ({p})" : "");
+        (Row.Problem is { } p ? $" ({p})" : "") + (Row.Question is { } q ? $" ({q.Text})" : "");
 }
 
 // Faktura z KSeF czekająca w FakturaXL na dodanie do kosztów; rodzaj kosztu KPiR wybierany przy każdej.
@@ -43,12 +43,13 @@ public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, b
     private string ksefStatus = "";
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public Func<string, string[], Task<int?>>? Choose { get; init; }
     public bool CanImport { get; } = canImport;
     public string Month { get => month; set { month = value; Changed(); } }
     public bool IncludeReceipts { get => receipts; set { receipts = value; Changed(); } }
     public bool IsRunning => fetch?.Status == "Running";
     public bool CanFetch => CanImport && !IsRunning;
-    public bool CanSave => CanImport && preview != null && fetch?.Status == "Ready" && preview.Rows.Any(x => x.Action is "New" or "Fill" or "Update" or "Account");
+    public bool CanSave => CanImport && preview != null && fetch?.Status == "Ready" && preview.Rows.Any(x => x.Question is not null || x.Action is "New" or "Fill" or "Update" or "Account");
     public string FetchStatus => fetch is not { } f ? "" : f.Status switch
     {
         "Running" => f.Total == 0 ? "Pobieranie list dokumentów z FakturaXL…" : $"Pobieranie dokumentów: {f.Done} z {f.Total} (około sekundy na dokument)…",
@@ -61,10 +62,10 @@ public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         $"Miesiąc {Period(p.Period)}: przychody {p.Sales}, koszty {p.Costs}",
         $"Nowe: {p.Count("New")} · do uzupełnienia (są bez pozycji): {p.Count("Fill")} · zmienione w FakturaXL: {p.Count("Update")}",
-        $"Bez zmian: {p.Count("Same")} · dopisanie rachunku: {p.Count("Account")} · poprawione ręcznie w Vatowcu (zostają): {p.Count("Edited")} · są w kartotece (zostają): {p.Count("Present")}" +
-            (p.Count("Skip") > 0 ? $" · pominięte: {p.Count("Skip")}" : ""),
+        $"Bez zmian: {p.Count("Same")} · dopisanie rachunku: {p.Count("Account")}" + (p.Count("Skip") > 0 ? $" · pominięte: {p.Count("Skip")}" : ""),
+        ImportQuestions.Note(p.Rows.Count(x => x.Question is not null)),
         $"Nowi kontrahenci: {p.NewContractors}; adresy do dopisania (z datą „obowiązuje od”): {p.Addresses}",
-    }.Concat(p.Warnings.Select(w => "Uwaga: " + w)));
+    }.Where(x => x.Length > 0).Concat(p.Warnings.Select(w => "Uwaga: " + w)));
     public FakturaXlRow[] Rows => rows;
     public FakturaXlKsefRow[] Ksef => ksef;
     public string KsefStatus => ksefStatus;
@@ -124,9 +125,11 @@ public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, b
 
     public Task Save() => !CanSave ? Task.CompletedTask : run(async () =>
     {
-        var result = await api.SaveFakturaXlFetch(companyId, fetch!.Id);
+        ImportReplacement[] found = [.. preview!.Rows.Where(x => x.Question is not null).Select(x => new ImportReplacement(x.Number, x.Counterparty, x.Question!))];
+        if (await ImportQuestions.Ask(found, "z FakturaXL", Choose) is not { } agreements) { report("Nie zapisano dokumentów z FakturaXL — nic się nie zmieniło."); return; }
+        var result = await api.SaveFakturaXlFetch(companyId, fetch!.Id, agreements);
         report($"Zapisano dokumenty z FakturaXL: nowe {result.DocumentsCreated}, uzupełnione i zaktualizowane {result.DocumentsCompleted}, " +
-            $"nowi kontrahenci {result.ContractorsCreated}.");
+            $"nowi kontrahenci {result.ContractorsCreated}." + (found.Length > 0 && agreements.Length == 0 ? $" Bez zmian zostały dokumenty, które już były: {found.Length}." : ""));
         fetch = fetch with { Status = "Saved" }; preview = null; rows = [];
         ChangedAll();
     });

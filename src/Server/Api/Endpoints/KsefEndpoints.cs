@@ -434,7 +434,7 @@ public static class KsefEndpoints
     {
         await using var access = await Resolve(companyId, http, resolver, env, Edit);
         if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
-        var (plan, error) = await new KsefDocumentImporter(access.Context, accounts).Analyze(Ids(value), http.RequestAborted);
+        var (plan, error) = await new KsefDocumentImporter(access.Context, accounts).Analyze(Ids(value), http.RequestAborted, value?.Agreements);
         return plan is null ? Error(400, "ksef_documents_invalid", error!) : Results.Json(KsefDocumentImporter.Preview(plan), Json);
     }
 
@@ -458,7 +458,7 @@ public static class KsefEndpoints
             // §11: dokument z tym samym numerem KSeF jest powiązany zawsze, także gdy jego treści nie wolno zastąpić.
             await KsefDocumentLinks.LinkByNumber(db, ct);
             var importer = new KsefDocumentImporter(db, accounts);
-            var (plan, error) = await importer.Analyze(Ids(value), ct);
+            var (plan, error) = await importer.Analyze(Ids(value), ct, value.Agreements);
             if (plan is null) return Error(400, "ksef_documents_invalid", error!);
             var now = clock.GetUtcNow();
             var firstDate = plan.Items.Select(x => x.Cost ? (x.Row.AcquisitionAtUtc is { } a ? PolishTime.Date(a) : x.Row.IssueDate) : x.Row.IssueDate)

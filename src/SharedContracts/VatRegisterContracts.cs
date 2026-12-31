@@ -4,7 +4,7 @@ namespace Vatowiec.SharedContracts;
 // SHA-256 liczony przez serwer dotyczył dokładnie bajtów pliku. ADR-069 §9: PlanToken z podglądu i decyzje
 // w konfliktach (dokument z wierszami Vatowca, który plik też zawiera) — bez decyzji import się nie wykonuje.
 public sealed record VatImportRequest(string FileName, string ContentBase64, bool EnrichFromGus = false, Guid? OperationId = null,
-    string? PlanToken = null, VatImportDecision[]? Decisions = null);
+    string? PlanToken = null, VatImportDecision[]? Decisions = null, string[]? Agreements = null);
 
 // Replace = true — „zastąp wierszem z pliku”, false — „zostaw wiersz z Vatowca”.
 public sealed record VatImportDecision(string Key, bool Replace);
@@ -28,6 +28,8 @@ public sealed record VatImportPreview(int Period, string FormCode, byte? Purpose
     public int DocumentsToComplete { get; init; }
     public int Lines { get; init; }
     public int Addresses { get; init; }
+    // ADR-092 §11.30 (JPK_FA): faktury, których dokument już ma treść — zastąpi się ją tylko po zgodzie (Agreements w żądaniu importu).
+    public ImportReplacement[] Replacements { get; init; } = [];
     public DateOnly? DateFrom { get; init; }
     public DateOnly? DateTo { get; init; }
     // ADR-069 §9: grupy wierszy z Vatowca przy ponownym imporcie (konflikty do decyzji i wiersze zostawione) i odcisk planu.

@@ -126,7 +126,9 @@ oferta, noty) też są na liście.
    z FakturaXL, jeśli zmieniły się w FakturaXL, a w Vatowcu nikt ich nie
    edytował (historia zmian dokumentu). Dokument poprawiony ręcznie
    w Vatowcu albo ujęty w ewidencji VAT, w księdze lub w ewidencji przychodów
-   zostaje bez zmian, a podgląd go wskazuje. Przy dokumencie
+   zostaje bez zmian, a podgląd go wskazuje. Od 2026-12-31 program pyta, czy
+   zastąpić treść takiego dokumentu, a dokument bez pozycji uzupełnia od razu,
+   także ujęty w ewidencji (ADR-092 §11.30). Przy dokumencie
    zapamiętujemy id dokumentu FakturaXL i skrót pobranej treści.
 
 6. **Faktury z KSeF czekające na dodanie do kosztów** (zmienia decyzję 1 —

@@ -8,8 +8,9 @@ using static Vatowiec.Core.Infrastructure.Documents.DocumentStore;
 
 namespace Vatowiec.Core.Infrastructure.Documents;
 
-// ADR-092 §11.24 (właściciel 2026-12-26): usunięcie dokumentu razem z jego wpisami w ewidencjach — po zgodzie, w jednej transakcji. Sprzedaży z KSeF
-// i z wysłanego JPK nie usuwa się nigdy (korekta do zera); przy zakupie z wysłanego JPK program ostrzega o korekcie pliku (§11.29).
+// ADR-092 §11.24 (właściciel 2026-12-26): usunięcie dokumentu razem z jego wpisami w ewidencjach — po zgodzie, w jednej transakcji. Rozstrzyga
+// pochodzenie (§11.30): sprzedaży wystawionej w VATowcu, która jest w KSeF albo w wysłanym JPK, nie usuwa się nigdy (korekta do zera); przy zakupie
+// i przy sprzedaży z importu, którą można pobrać ponownie, program ostrzega o korekcie pliku.
 public sealed partial class DocumentWriter
 {
     /// <summary>ask — pytanie także o dokument, którego nie ma w żadnej ewidencji. many — usuwanie wielu naraz (§11.29): luki w numeracji zostają, a zgoda nie zależy
@@ -44,6 +45,8 @@ public sealed partial class DocumentWriter
         var ksef = await db.KsefInvoices.AsNoTracking().AnyAsync(x => x.DocumentId == documentId, ct) ? " Faktura zostanie w „Fakturach z KSeF” i można ją dodać ponownie." : "";
         var questions = new List<DocumentQuestion>();
         if (sent is not null) questions.Add(new(DocumentQuestion.Sent, $"Dokument jest w wysłanym pliku {sent}. Po usunięciu trzeba będzie wysłać korektę tego pliku, chyba że dodasz dokument ponownie z tą samą treścią."));
+        if (await Direction(document.DocumentKindId, ct) == DocumentDirection.Sale && document.KsefNumber is { Length: > 0 } number)
+            questions.Add(new(DocumentQuestion.Imported, $"Faktura sprzedaży ma numer KSeF {number}. Usunięcie dotyczy tylko VATowca — w KSeF faktura zostaje. Dokument pochodzi z importu, więc można go pobrać ponownie."));
         if (places.Count > 0) questions.Add(new("document_removal", $"{name} jest {string.Join(places.Count > 2 ? ", " : " i ", places)}. Usunąć dokument razem z {(places.Count == 1 && vat.Length + kpir.Length + revenue.Length == 1 ? "tym wpisem" : "tymi wpisami")}?{ksef}") { InRegisters = true });
         else if (ask) questions.Add(new("document_removal", $"Usunąć {name}?{ksef}"));
         var numbers = await NumberQuestions(documentId, data.Header, null, ct);
@@ -74,7 +77,7 @@ public sealed partial class DocumentWriter
         await transaction.CommitAsync(ct);
     }
 
-    // Wynik: wysłany plik JPK, w którym jest dokument inny niż sprzedaż — wymaga zgody użytkownika.
+    // Wynik: wysłany plik JPK, w którym jest dokument — usunięcie wymaga wtedy zgody użytkownika.
     private async Task<string?> EnsureRemovable(Document document, IReadOnlySet<int>? together, CancellationToken ct)
     {
         var id = document.Id;
@@ -93,10 +96,10 @@ public sealed partial class DocumentWriter
         if (await KsefSubmissions.IsLocked(db, id, ct))
             throw Error(409, "document_sending", "Tej faktury nie da się usunąć — jest w KSeF albo jest właśnie wysyłana. Poczekaj na wynik wysyłki.");
         var sale = await Direction(document.DocumentKindId, ct) == DocumentDirection.Sale;
-        if (sale && !string.IsNullOrWhiteSpace(document.KsefNumber))
-            throw Error(409, "document_in_ksef", "Tej faktury nie da się usunąć — ma numer KSeF. Wystaw do niej fakturę korygującą do zera.");
         var file = (await _sent.Find([id], ct)).GetValueOrDefault(id);
-        if (sale && file is not null) throw Error(409, "document_in_sent_jpk", $"Tego dokumentu nie da się usunąć — jest w wysłanym pliku {file}. Wystaw do niego korektę do zera.");
-        return file;
+        if (!sale || string.IsNullOrWhiteSpace(document.KsefNumber) && file is null || await DocumentOrigin.IsImported(db, id, ct)) return file;
+        if (!string.IsNullOrWhiteSpace(document.KsefNumber))
+            throw Error(409, "document_in_ksef", "Tej faktury nie da się usunąć — ma numer KSeF i nie pochodzi z importu. Wystaw do niej fakturę korygującą do zera.");
+        throw Error(409, "document_in_sent_jpk", $"Tego dokumentu nie da się usunąć — jest w wysłanym pliku {file} i nie pochodzi z importu. Wystaw do niego korektę do zera.");
     }
 }

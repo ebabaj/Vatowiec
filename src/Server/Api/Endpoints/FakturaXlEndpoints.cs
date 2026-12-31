@@ -155,7 +155,7 @@ public static class FakturaXlEndpoints
         return Results.Json(FakturaXlImporter.Preview(fetchId, fetch.Period, plan, await importer.CompanyNip(ct)), Json);
     }
 
-    private static async Task<IResult> Save(Guid companyId, Guid fetchId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
+    private static async Task<IResult> Save(Guid companyId, Guid fetchId, FakturaXlSaveRequest? value, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
         IAntiforgery csrf, SystemDbContext system, TimeProvider clock, VatRegisterGusQueue gus, IBankAccountValidator accounts)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Rights);
@@ -176,7 +176,7 @@ public static class FakturaXlEndpoints
             if (fetch is null) return Error(404, "fakturaxl_fetch_missing", "Nie znaleziono pobrania.");
             if (fetch.Status != FakturaXlFetchStatus.Ready) return Error(409, "fakturaxl_fetch_not_ready", "To pobranie nie czeka na zapis (trwa, ma błąd albo jest już zapisane).");
             var staged = await Staged(db, fetchId, ct);
-            var (plan, error) = await new FakturaXlImporter(db, accounts).Analyze(staged, ct);
+            var (plan, error) = await new FakturaXlImporter(db, accounts).Analyze(staged, ct, value?.Agreements);
             if (plan is null) return Error(400, "fakturaxl_invalid", error!);
             var import = NewImport(fetch.Period, plan, http.UserId(), issuer, actorName);
             db.VatRegisterImports.Add(import);

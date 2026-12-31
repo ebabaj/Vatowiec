@@ -754,8 +754,9 @@ powinna usuwać dokument z ewidencji”; „wysłany JPK, KSeF to brak możliwo�
 | nie ma go w ewidencjach | pyta „Usunąć …?”; pusty wiersz z listy usuwa od razu |
 | jest w rejestrze VAT, księdze albo ewidencji przychodów | wymienia te miejsca z miesiącami; po zgodzie usuwa dokument razem z wpisami |
 | ewidencja jest w zamkniętym miesiącu | odmowa `period_closed` |
-| sprzedaż z numerem KSeF | odmowa `document_in_ksef` — tylko korekta do zera |
-| sprzedaż z wysłanego JPK, także już wycofana z ewidencji | odmowa `document_in_sent_jpk` — tylko korekta do zera |
+| sprzedaż z numerem KSeF, wpisana w VATowcu | odmowa `document_in_ksef` — tylko korekta do zera |
+| sprzedaż z wysłanego JPK, także już wycofana z ewidencji, wpisana w VATowcu | odmowa `document_in_sent_jpk` — tylko korekta do zera |
+| sprzedaż z importu, z numerem KSeF albo z wysłanego JPK | ostrzega i po zgodzie usuwa razem z wpisami (zmiana z 2026-12-31, §11.30; wcześniej odmowa) |
 | zakup z wysłanego JPK | ostrzega o korekcie pliku i po zgodzie usuwa razem z wpisami (zmiana z 2026-12-31, §11.29; wcześniej odmowa) |
 | zakup z KSeF, którego nie ma w wysłanym JPK | można usunąć; faktura zostaje w „Fakturach z KSeF” |
 
@@ -875,7 +876,8 @@ pojedynczo, bo mam najpierw wycofywać z ewidencji. Miało się wycofywać autom
 - **Zakup z wysłanego JPK** (i dokument wewnętrzny) usuwa się jak każdy inny: jedno pytanie, a wpisy ewidencji znikają razem z dokumentem. Pytanie
   zaczyna się od ostrzeżenia (`document_sent`), że trzeba będzie wysłać korektę pliku, chyba że dokument wróci z tą samą treścią. Zgadza się to z zasadą
   §4.4: zmiana wysłanego miesiąca pyta, nigdy nie blokuje. Plik w Deklaracjach zostaje, a o różnicy przypomina kalendarz terminów („Sprawdź korektę”).
-- **Bez zmian** zostaje zakaz usuwania sprzedaży z numerem KSeF albo z wysłanego JPK (tylko korekta do zera) oraz pozostałe odmowy z §11.24.
+- **Bez zmian** zostaje zakaz usuwania sprzedaży z numerem KSeF albo z wysłanego JPK (tylko korekta do zera) oraz pozostałe odmowy z §11.24. Zakaz
+  zawęża §11.30: dotyczy tylko sprzedaży wpisanej w VATowcu.
 - **Wiele naraz:** „Usuń dokument” działa dla wszystkich zaznaczonych (Shift, Ctrl, Ctrl+A). Program najpierw sprawdza je bez zapisu, a potem pyta raz
   o całość: ile dokumentów, ile z wpisami w ewidencjach, które wysłane pliki będą wymagały korekty i czego usunąć się nie da. Te ostatnie zostają na liście
   zaznaczone, z powodem na pasku. Każdy dokument usuwa się w osobnej transakcji, więc odmowa jednego nie zatrzymuje pozostałych.
@@ -884,3 +886,33 @@ pojedynczo, bo mam najpierw wycofywać z ewidencji. Miało się wycofywać autom
 
 Serwer: `POST …/documents/removal` (najwyżej 50, `Preview` niczego nie usuwa, `Together` — wszystkie usuwane razem), usuwa wyłącznie `DocumentWriter.Delete`.
 Zgoda dotyczy dokumentu, jego wersji i wpisów; gdy zmieniły się od sprawdzenia, dokument zostaje. Klient: `DocumentsViewModel.Removal`.
+
+### 11.30 Pochodzenie dokumentu: ponowny import i usuwanie (2026-12-31)
+
+Właściciel 2026-12-31: „program powinien rozróżniać skąd pochodzi dokument. Jeśli jest to dokument zaimportowany, to powinien przynajmniej pozwalać
+zaimportować go ponownie. Może się pytać, czy nadpisać, bo np. był edytowany ręcznie, ale żeby można było”.
+
+**Skąd problem.** Dokumenty założone przez import JPK_V7 nie mają pozycji ani stawek, bo tych danych nie ma w takim pliku — ich kwoty są tylko
+w ewidencji VAT. Późniejsze pobranie z FakturaXL albo KSeF ma je uzupełnić, ale odrzucało każdy dokument, który był już w ewidencji. Import JPK_V7 wpisuje
+tam wszystkie swoje dokumenty, więc nie dało się uzupełnić żadnego.
+
+**Pochodzenie** rozstrzyga wyłącznie `DocumentOrigin`, z historii zmian: importy znakują swoje zapisy, a dokument z FakturaXL ma też powiązanie. Pierwsze
+importy nie znakowały historii — dokument założony w chwili importu tego samego użytkownika też uznajemy za zaimportowany. Nowej kolumny w bazie nie ma.
+
+**Ponowny import** (FakturaXL, KSeF, JPK_FA). Co zrobić z istniejącym dokumentem, rozstrzyga wyłącznie `ImportTargets`:
+
+| Dokument | Co robi import |
+| --- | --- |
+| bez pozycji i bez zmian wpisanych ręcznie, także ujęty w ewidencji | uzupełnia od razu |
+| zmieniony albo wpisany w VATowcu; z treścią z KSeF, gdy import jest z innego źródła; z pozycjami i z wpisem w rejestrze VAT, księdze lub ewidencji przychodów | pyta, z podaniem powodu |
+| faktura wysłana albo wysyłana do KSeF z VATowca | odmowa: jej treść jest już u odbiorcy |
+
+- Program pyta raz o cały import („Zastąp ich treść”, „Zostaw bez zmian”, „Anuluj”). Pozostałe faktury zapisują się niezależnie od odpowiedzi, a „Anuluj”
+  nie zapisuje niczego. Bez zgody dokument zostaje bez zmian, więc dawny klient niczego nie nadpisze.
+- Zgoda dotyczy dokumentu, jego wersji i pokazanych powodów. Gdy coś się zmieniło, trzeba zapytać jeszcze raz.
+- Po zastąpieniu wpisy ewidencji zostają takie, jakie były. Gdy kwoty są inne, lista pokazuje ⚠, tak jak po zwykłej zmianie dokumentu. Zostają też wartości
+  pól własnych oraz towar i kategoria księgowa tej samej pozycji (`KeptAssignments`). Poprzednia treść jest w historii zmian.
+
+**Usuwanie.** Sprzedaż z importu można usunąć także wtedy, gdy ma numer KSeF albo jest w wysłanym JPK: oryginał jest poza VATowcem i da się go pobrać
+ponownie. Program uprzedza, że w KSeF faktura zostaje (`document_imported`) i że może być potrzebna korekta pliku (`document_sent`). Sprzedaży wpisanej
+w VATowcu dalej się w takim przypadku nie usuwa — tylko korekta do zera.

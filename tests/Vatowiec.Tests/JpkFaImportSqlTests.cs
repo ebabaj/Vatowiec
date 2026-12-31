@@ -98,7 +98,10 @@ public sealed class JpkFaImportSqlTests
         Assert.True(preview.IsInvoiceFile);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(root + "/preview", Request(JpkFaTests.Sample(companyNip, invoiceTotal: "1.00")))).StatusCode);
 
-        // Po podglądzie inny operator ujął dokument w ewidencji. Cały import ma pozostać bez skutku.
+        var question = Assert.Single(preview.Replacements);
+        Assert.Equal(("FV/2/2099", "nie wiadomo, skąd pochodzi jego treść"), (question.Number, question.Question.Text));
+
+        // Dokument bez pozycji ujęty w ewidencji: uzupełnia się, a wpis zostaje (ADR-092 §11.30).
         var registered = new VatRegisterEntry
         {
             DocumentId = fromV7.Id,
@@ -108,20 +111,12 @@ public sealed class JpkFaImportSqlTests
         };
         db.VatRegisterEntries.Add(registered);
         await db.SaveChangesAsync();
-        using (var blocked = await client.PostAsJsonAsync(root, Request(xml)))
-        {
-            Assert.False(blocked.IsSuccessStatusCode);
-            Assert.Contains("ewidencji VAT", await blocked.Content.ReadAsStringAsync());
-            Assert.False(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromV7.Id));
-            Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
-        }
-        db.VatRegisterEntries.Remove(registered);
-        await db.SaveChangesAsync();
 
         using var imported = await client.PostAsJsonAsync(root, Request(xml));
         Assert.Equal(HttpStatusCode.Created, imported.StatusCode);
         var import = (await imported.Content.ReadFromJsonAsync<VatImportItem>(Web))!;
         Assert.Equal((2, 1, 1, new DateOnly(2099, 4, 1)), (import.DocumentsCreated, import.DocumentsCompleted, import.ContractorsCreated, import.DateFrom!.Value));
+        Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
         Assert.False(await db.VatRegisterEntries.AnyAsync(x => x.ImportId == import.Id)); // JPK_FA nie tworzy rejestru VAT
         Assert.Equal(contractorsBefore + 1, await db.Contractors.CountAsync());
 
@@ -166,6 +161,18 @@ public sealed class JpkFaImportSqlTests
         Assert.Equal((0, 0, 0), (second.DocumentsCreated, second.DocumentsCompleted, second.ContractorsCreated));
         Assert.Equal(2, await db.ContractorAddresses.CountAsync(x => x.ContractorId == buyer.Id));
         Assert.Null((await db.VatRegisterImports.SingleAsync(x => x.Id == import.Id)).ReplacedByImportId);
+
+        // Dokument z pozycjami: po zgodzie treść z pliku zastępuje ręczną, a dane, których plik nie podaje, zostają.
+        db.ChangeTracker.Clear();
+        using var asking = await client.PostAsJsonAsync(root + "/preview", Request(xml));
+        var agreements = (await asking.Content.ReadFromJsonAsync<VatImportPreview>(Web))!.Replacements;
+        Assert.Contains(agreements, x => x.Number == "FV/1/2099" && x.Question.Text.Contains("rejestrze VAT (12.2099)", StringComparison.Ordinal));
+        using var replaced = await client.PostAsJsonAsync(root, Request(xml) with { Agreements = [agreements.Single(x => x.Number == "FV/2/2099").Question.Agreement] });
+        Assert.Equal(HttpStatusCode.Created, replaced.StatusCode);
+        Assert.Equal((0, 1), await replaced.Content.ReadFromJsonAsync<VatImportItem>(Web) is { } third ? (third.DocumentsCreated, third.DocumentsCompleted) : default);
+        Assert.DoesNotContain("Pozycja ręczna", await db.DocumentLines.Where(x => x.DocumentId == manual.Id).Select(x => x.Name).ToListAsync());
+        Assert.True(await db.DocumentVatSummaries.AnyAsync(x => x.DocumentId == manual.Id));
+        Assert.Equal("ręcznie", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == manual.Id)).Notes);
     }
 
     // Lokalna próba na prawdziwych plikach właściciela (poza repozytorium), wycofywana:

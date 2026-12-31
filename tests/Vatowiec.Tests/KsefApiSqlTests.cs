@@ -256,7 +256,9 @@ public sealed class KsefApiSqlTests
                 preview.Rows.Single(x => x.InvoiceId == cost.Id).Action, preview.Rows.Single(x => x.InvoiceId == manual.Id).Action));
             Assert.Equal((1, 2), (preview.NewContractors, preview.Addresses)); // nabywca nowy; adres nabywcy i dostawcy
 
-            // Po podglądzie inny operator ujął dokument w ewidencji: ta faktura zostaje bez zmian, z wyjaśnieniem (§10).
+            // Po podglądzie inny operator ujął dokument z pozycjami w ewidencji: bez zgody ta faktura zostaje bez zmian (ADR-092 §11.30).
+            var typedLine = new DocumentLine { DocumentId = fromFxl.Id, LineNumber = 1, Name = "Pozycja z FakturaXL", NetAmount = 5m };
+            db.DocumentLines.Add(typedLine);
             var registered = new VatRegisterEntry
             {
                 DocumentId = fromFxl.Id,
@@ -269,12 +271,12 @@ public sealed class KsefApiSqlTests
             using (var blocked = await client.PostAsJsonAsync(root + "/ksef/documents", new KsefDocumentsRequest([cost.Id])))
             {
                 var skipped = (await blocked.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!;
-                Assert.Equal((0, 0, "Skip"), (skipped.Created, skipped.Replaced, skipped.Rows.Single().Action));
-                Assert.Contains("ewidencji VAT", skipped.Rows.Single().Problem);
-                Assert.False(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromFxl.Id));
+                Assert.Equal((0, 0, "Present"), (skipped.Created, skipped.Replaced, skipped.Rows.Single().Action));
+                Assert.Equal("jest w rejestrze VAT (12.2099)", skipped.Rows.Single().Question!.Text);
+                Assert.Equal("Pozycja z FakturaXL", await db.DocumentLines.Where(x => x.DocumentId == fromFxl.Id).Select(x => x.Name).SingleAsync());
                 Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
             }
-            db.VatRegisterEntries.Remove(registered);
+            db.VatRegisterEntries.Remove(registered); db.DocumentLines.Remove(typedLine);
             await db.SaveChangesAsync();
 
             using var addResponse = await client.PostAsJsonAsync(root + "/ksef/documents", request);
@@ -399,12 +401,12 @@ public sealed class KsefApiSqlTests
             }
             typedRow.KsefNumber = null; await db.SaveChangesAsync();
 
-            // ADR-092 §11.24: sprzedaży z numerem KSeF nie usuwa się — tylko korekta do zera.
+            // ADR-092 §11.30: sprzedaż pobrana z KSeF da się usunąć, ale po pytaniu, które mówi o numerze KSeF.
             var saleResponse = (await client.GetFromJsonAsync<DocumentResponse>($"{root}/documents/{saleDoc.Id}", Web))!;
             using (var deleted = await client.DeleteAsync($"{root}/documents/{saleDoc.Id}?rowVersion={Uri.EscapeDataString(saleResponse.RowVersion!)}"))
             {
                 Assert.Equal(HttpStatusCode.Conflict, deleted.StatusCode);
-                Assert.Contains("document_in_ksef", await deleted.Content.ReadAsStringAsync());
+                Assert.Contains("document_imported", await deleted.Content.ReadAsStringAsync());
             }
             Assert.Equal(saleDoc.Id, (await db.KsefInvoices.AsNoTracking().SingleAsync(x => x.Id == sale.Id)).DocumentId);
 
@@ -476,8 +478,15 @@ public sealed class KsefApiSqlTests
                 new DocumentWriteRequest(current.Data with { Header = current.Data.Header with { Attention = null } }, current.RowVersion)))
                 Assert.Equal(HttpStatusCode.OK, put.StatusCode);
             using (var response = await client.PostAsJsonAsync(root + "/ksef/documents", new KsefDocumentsRequest([broken.Id])))
-                Assert.Equal("Edited", (await response.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!.Rows.Single().Action);
-            Assert.Null(await db.Documents.Where(x => x.Id == current.Id).Select(x => x.Attention).SingleAsync());
+            {
+                var kept = (await response.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!;
+                Assert.Equal((0, "Edited", "zmieniony w VATowcu"), (kept.Replaced, kept.Rows.Single().Action, kept.Rows.Single().Question!.Text));
+                Assert.Null(await db.Documents.Where(x => x.Id == current.Id).Select(x => x.Attention).SingleAsync());
+                // Po zgodzie wraca treść z KSeF, razem z opisem do sprawdzenia.
+                using var agreed = await client.PostAsJsonAsync(root + "/ksef/documents", new KsefDocumentsRequest([broken.Id], [kept.Rows.Single().Question!.Agreement]));
+                Assert.Equal((1, "Replace"), await agreed.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web) is { } done ? (done.Replaced, done.Rows.Single().Action) : default);
+                Assert.NotNull(await db.Documents.Where(x => x.Id == current.Id).Select(x => x.Attention).SingleAsync());
+            }
 
             await Links(client, root, db, kinds["FS"], Faulty, Sale);
 
@@ -520,9 +529,9 @@ public sealed class KsefApiSqlTests
         Assert.Contains("kwota brutto", rows.Single(x => x.InvoiceId == different.Id).Problem);
         Assert.Equal((3, (int?)null), (rows.Length, await Linked(missing)));
 
-        // „Dodaj do dokumentów” nie zastępuje treści dokumentu z ewidencji i mówi, co zrobić.
+        // „Dodaj do dokumentów” nie zastępuje bez zgody treści dokumentu, który nie pochodzi z importu.
         using (var refused = await client.PostAsJsonAsync(root + "/ksef/documents", new KsefDocumentsRequest([missing.Id])))
-            Assert.Contains("Powiąż z dokumentami", (await refused.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!.Rows.Single().Problem);
+            Assert.NotNull((await refused.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!.Rows.Single().Question);
         // Każdy zapis z KSeF wiąże też faktury o numerze, który dokument już ma.
         Assert.Equal(exact.Id, await Linked(numbered));
 

@@ -118,9 +118,11 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
     private VatImportRow[] all = [], imports = [];
     private VatImportRow? selected;
     private Guid operationId = Guid.NewGuid();
+    private string[] sentAgreements = [];
     private bool closed, polling;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public Func<string, string[], Task<int?>>? Ask { get; init; }
     public bool CanImportRights { get; } = canImport;
     public bool CanGus { get; } = canImport && canGus;
     public string FileLabel => fileName ?? "Nie wybrano pliku.";
@@ -173,10 +175,11 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         $"Faktury sprzedaży (JPK_FA): {p.DateFrom:yyyy-MM-dd} – {p.DateTo:yyyy-MM-dd} · {p.FormCode} ({VatRegisterText.Purpose(p.Purpose)})",
         $"Faktury: {p.SaleRows}, pozycje: {p.Lines}",
-        $"Dokumenty: nowe {p.NewDocuments}, do uzupełnienia (są w kartotece bez pozycji) {p.DocumentsToComplete}, kompletne — bez zmian {p.ExistingDocuments}",
+        $"Dokumenty: nowe {p.NewDocuments}, do uzupełnienia (są w kartotece bez pozycji) {p.DocumentsToComplete}, bez zmian {p.ExistingDocuments}",
+        ImportQuestions.Note(p.Replacements.Length),
         $"Nowi kontrahenci: {p.NewContractors}; adresy z faktur do dopisania (z datą „obowiązuje od”): {p.Addresses}",
         "Ten import nie tworzy wierszy rejestru VAT — rejestr pochodzi z JPK_V7.",
-    }.Concat(p.Warnings.Select(w => "Uwaga: " + w)));
+    }.Where(x => x.Length > 0).Concat(p.Warnings.Select(w => "Uwaga: " + w)));
 
     public VatImportRow[] Imports => imports;
     public VatImportRow? Selected
@@ -270,7 +273,10 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
     public Task Import() => !CanImport ? Task.CompletedTask : run(async () =>
     {
         VatImportItem result;
-        try { result = await api.ImportVatRegister(companyId, Request()); }
+        if (await ImportQuestions.Ask(preview!.Replacements, "z pliku JPK_FA", Ask) is not { } agreements) { report("Nie zaimportowano pliku — nic się nie zmieniło."); return; }
+        // Inna odpowiedź na pytanie to inne żądanie, więc dostaje nowy klucz operacji.
+        if (!agreements.SequenceEqual(sentAgreements)) (sentAgreements, operationId) = (agreements, Guid.NewGuid());
+        try { result = await api.ImportVatRegister(companyId, Request() with { Agreements = agreements.Length > 0 ? agreements : null }); }
         catch (ApiException error) when (error.StatusCode == 409 && error.Code == "vat_import_stale")
         {
             // ADR-069 §9: decyzje z nieaktualnego podglądu nie są stosowane — nowy podgląd z zachowaniem wyborów.

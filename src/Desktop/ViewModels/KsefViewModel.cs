@@ -85,6 +85,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     private KsefPending pending = new(0, 0);
     private KsefLinkRow[] unclear = [];
     public Func<string, Task<bool>>? Confirm { get; init; }
+    public Func<string, string[], Task<int?>>? Choose { get; init; }
     public Action<KsefPending>? PendingRead { get; init; }
     public bool CanLink => CanImport && pending.Known > 0;
     public string LinkStatus => pending.Known == 0 ? "" : $"Faktury, które są już w dokumentach, ale bez powiązania (sprzedaż i koszty, wszystkie miesiące): {pending.Known}. Wybierz „Powiąż z dokumentami”.";
@@ -188,11 +189,11 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     public bool HasPreview => preview != null;
     public string PreviewText => preview is not { } p ? "" : string.Join(Environment.NewLine, new[]
     {
-        $"Nowe dokumenty: {p.Count("New")} · zastąpi treść dokumentu: {p.Count("Replace")} · poprawione ręcznie w Vatowcu (zostają): {p.Count("Edited")}" +
-            (p.Count("Skip") > 0 ? $" · pominięte: {p.Count("Skip")}" : ""),
+        $"Nowe dokumenty: {p.Count("New")} · zastąpi treść dokumentu: {p.Count("Replace")}" + (p.Count("Skip") > 0 ? $" · pominięte: {p.Count("Skip")}" : ""),
+        ImportQuestions.Note(p.Rows.Count(x => x.Question is not null)),
         $"Nowi kontrahenci: {p.NewContractors}; adresy do dopisania (z datą „obowiązuje od”): {p.Addresses}"
-    }.Concat(p.Warnings.Select(w => "Uwaga: " + w)).Concat(p.Rows.Where(x => x.Attention != null).Select(x => $"{x.Number} — zapisze się z oznaczeniem „Wymaga uwagi”: {x.Attention}"))
-        .Concat(p.Rows.Where(x => x.Problem != null).Select(x => $"{x.Number}: {x.Problem}")));
+    }.Where(x => x.Length > 0).Concat(p.Warnings.Select(w => "Uwaga: " + w)).Concat(p.Rows.Where(x => x.Attention != null).Select(x => $"{x.Number} — zapisze się z oznaczeniem „Wymaga uwagi”: {x.Attention}"))
+        .Concat(p.Rows.Where(x => x.Question != null).Select(x => $"{x.Number}: {x.Question!.Text}")).Concat(p.Rows.Where(x => x.Problem != null).Select(x => $"{x.Number}: {x.Problem}")));
     public string Xml => xml;
     public bool HasXml => xml.Length > 0;
 
@@ -295,12 +296,17 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
 
     public Task Add() => !CanAdd ? Task.CompletedTask : run(async () =>
     {
-        var result = await api.AddKsefDocuments(companyId, Selected());
+        // Podgląd od nowa: zgoda dotyczy bieżącego stanu dokumentów.
+        ImportReplacement[] found = [.. (await api.PreviewKsefDocuments(companyId, Selected())).Rows.Where(x => x.Question is not null)
+            .Select(x => new ImportReplacement(x.Number, x.Counterparty, x.Question!))];
+        if (await ImportQuestions.Ask(found, "z KSeF", Choose) is not { } agreements) { report("Nie dodano faktur do dokumentów — nic się nie zmieniło."); return; }
+        var result = await api.AddKsefDocuments(companyId, Selected() with { Agreements = agreements });
         var attention = result.Rows.Where(x => x.Attention != null).Select(x => x.Number ?? x.KsefNumber).ToList();
         var problems = result.Rows.Where(x => x.Problem != null).Select(x => $"{x.Number}: {x.Problem}").ToList();
         report($"Dodano do dokumentów: nowe {result.Created}, zastąpione {result.Replaced}" +
-            (result.Rows.Count(x => x.Action == "Edited") is > 0 and var edited ? $", poprawione ręcznie (bez zmian) {edited}" : "") +
+            (result.Rows.Count(x => x.Action is "Edited" or "Present") is > 0 and var kept ? $", zostawione bez zmian {kept}" : "") +
             (problems.Count > 0 ? ". Pominięte: " + string.Join("; ", problems) : ".") +
+            (CanLink && result.Rows.Any(x => x.Action is "Edited" or "Present") ? " Sam numer KSeF, bez zmiany treści, dopisze „Powiąż z dokumentami”." : "") +
             (attention.Count > 0 ? $" Wymagają uwagi ({attention.Count}): {string.Join(", ", attention.Take(5))}{(attention.Count > 5 ? "…" : "")} — otwórz je w Dokumentach (znak ⚠) i popraw." : ""));
         await ReadInvoices(0);
         ChangedAll();

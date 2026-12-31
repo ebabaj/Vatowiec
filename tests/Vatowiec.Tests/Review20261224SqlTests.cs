@@ -108,7 +108,7 @@ public sealed class Review20261224SqlTests
         Assert.Equal((500m, 500m), (preview.Total, preview.Income!.Revenue));
     }
 
-    // B6: dokument z importu ujęty w księdze albo ewidencji przychodów nie jest po cichu zastępowany przez ponowny import.
+    // B6: dokument z importu ujęty w księdze albo ewidencji przychodów nie jest po cichu zastępowany przez ponowny import (ADR-092 §11.30: pytanie).
     [PreservedVatSqlFact]
     public async Task B6_DocumentInLedger_IsNotReplacedByImport()
     {
@@ -119,6 +119,7 @@ public sealed class Review20261224SqlTests
             f.Db.Documents.Add(row);
             await f.Db.SaveChangesAsync();
             f.Db.DocumentChanges.Add(new DocumentChange("Document", row.Id, f.Owner.Id, Guid.NewGuid(), "import", DateTimeOffset.UtcNow, "fakturaxl-test", null, "{}"));
+            f.Db.DocumentLines.Add(new DocumentLine { DocumentId = row.Id, LineNumber = 1, Name = "Fikcyjna", NetAmount = 1 });
             await f.Db.SaveChangesAsync();
             return row.Id;
         }
@@ -126,9 +127,13 @@ public sealed class Review20261224SqlTests
         f.Db.KpirEntries.Add(new KpirEntry { DocumentId = kpir, Period = 209903, EventDate = new(2099, 3, 5), SalesRevenue = 1000 });
         f.Db.RevenueEntries.Add(new RevenueEntry { DocumentId = revenue, Period = 209903, EntryDate = new(2099, 3, 5), RevenueDate = new(2099, 3, 5) });
         await f.Db.SaveChangesAsync();
-        Assert.Null(await VatRegisterImporter.ReplacementConflict(f.Db, [free], false, default));
-        Assert.NotNull(await VatRegisterImporter.ReplacementConflict(f.Db, [kpir], false, default));
-        Assert.NotNull(await VatRegisterImporter.ReplacementConflict(f.Db, [revenue], false, default));
+        var targets = await ImportTargets.Load(f.Db, [free, kpir, revenue], false, default);
+        Assert.Empty(targets[free].Reasons);
+        Assert.Equal(["jest w księdze (03.2099)"], targets[kpir].Reasons);
+        Assert.Equal(["jest w ewidencji przychodów (03.2099)"], targets[revenue].Reasons);
+        // Bez pozycji nie ma treści do stracenia — import uzupełnia dokument od razu.
+        await f.Db.DocumentLines.Where(x => x.DocumentId == kpir).ExecuteDeleteAsync();
+        Assert.Empty((await ImportTargets.Load(f.Db, [kpir], false, default))[kpir].Reasons);
     }
 
     // Faktura kosztowa FA(3) w skrzynce i dokument zapisany z niej importem.

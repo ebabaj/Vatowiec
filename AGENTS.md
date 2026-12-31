@@ -188,12 +188,15 @@ Kwoty pozycji liczy wyłącznie `DocumentAmounts.Follow` (formularz, lista, „P
 osobnej „Nowej sprzedaży”. Przy zakupie rejestru VAT i kategorii księgowej program **nigdy nie wybiera sam**. Numer dokumentu i numer ewidencyjny mają osobne serie wybierane przy rodzaju
 dokumentu, a wzór definiuje użytkownik w „Seriach numeracji”; następny numer dokumentu liczy wyłącznie `DocumentNumbering.Next`, a bez serii (tylko FS) `DocumentNumberSequence`.
 Wiersz tabeli odświeżony po zapisie podmienia w kliencie wyłącznie `TableRows.Replace` (inaczej ginie kursor i pisany tekst). Nie zmieniaj szerokości kolumn — ustawia je użytkownik.
-**Usuwanie dokumentu i ciągłość numerów (właściciel 2026-12-26: „wdrażaj”, ADR-092 §11.24):** dokument usuwa się razem z wpisami ewidencji po jednym pytaniu. Sprzedaży z numerem KSeF albo
-z wysłanego JPK nie usuwa się nigdy (tylko korekta do zera), zakup z wysłanego JPK — po zgodzie, z ostrzeżeniem o korekcie pliku (właściciel 2026-12-31: „Miało się wycofywać automatycznie”, §11.29); „Usuń dokument” usuwa wszystkie zaznaczone po jednym pytaniu
+**Usuwanie dokumentu i ciągłość numerów (właściciel 2026-12-26: „wdrażaj”, ADR-092 §11.24):** dokument usuwa się razem z wpisami ewidencji po jednym pytaniu. Sprzedaży wpisanej w VATowcu, która ma numer KSeF albo
+jest w wysłanym JPK, nie usuwa się nigdy (tylko korekta do zera), a zaimportowaną — po ostrzeżeniu (§11.30); zakup z wysłanego JPK — po zgodzie, z ostrzeżeniem o korekcie pliku (właściciel 2026-12-31: „Miało się wycofywać automatycznie”, §11.29); „Usuń dokument” usuwa wszystkie zaznaczone po jednym pytaniu
 (`POST …/documents/removal`, klient `DocumentsViewModel.Removal`), a tych, których się nie da, nie pomija bez powodu. Zakupu z KSeF nie trzeba ujmować w żadnej ewidencji. Co jest w wysłanym pliku,
 rozstrzyga wyłącznie `SentDocuments`. Ciągłość kontroluje tylko seria z ptaszkiem „Kontroluj ciągłość numerów”: o luce pyta serwer (`number_gap`, reguły w `DocumentSeries`), a klient wyłącznie przez
 `DocumentNumberQuestions` („Zostaw lukę”, „Przenumeruj następne”, „Anuluj”) — program sam nie numeruje od nowa. Przy zakupie stawkę podpowiada kartoteka towarów i usług, a bez niej ustawienie firmy;
 termin i formę zapłaty — tylko warunki na karcie kontrahenta, nigdy wcześniejsze faktury. Nowe klasy testów SQL oznaczaj `[Collection("LocalSql")]`, bo uruchomione równolegle blokują się nawzajem.
+**Pochodzenie dokumentu (właściciel 2026-12-31: „program powinien rozróżniać skąd pochodzi dokument […] Może się pytać, czy nadpisać […] ale żeby można było”, ADR-092 §11.30):** czy dokument pochodzi z importu,
+rozstrzyga wyłącznie `DocumentOrigin`, a co import robi z dokumentem, który już jest — `ImportTargets`: bez pozycji i ręcznych zmian uzupełnia od razu (także ujęty w ewidencji), a własną treść zastępuje po zgodzie
+(`ImportQuestion.Agreement`, klient: `ImportQuestions.Ask`). Nowy import robi tak samo i nie odmawia bez wyjścia. Wpisów ewidencji import nie zmienia; towar i kategorię księgową pozycji zachowuje `KeptAssignments`.
 **Słowniki, listy i pytanie o korektę (właściciel 2026-12-26: „wdrażaj, commituj, pushuj”, ADR-092 §11.25):** wpis słownika dokumentów, towar i grupę można usunąć, gdy nic ich nie używa —
 miejsca użycia i wpisy programu rozstrzyga wyłącznie `DictionaryUsage`; używany program proponuje wyłączyć. **Każda lista z polem „Aktywny” pokazuje domyślnie tylko aktywne**, reszta pod ptaszkiem
 „Pokaż nieaktywne” (`ActiveRows.Hides`) — nowa lista ma robić tak samo. O wysłaną ewidencję (`vat_sent`) program pyta tylko wtedy, gdy wiersze po zmianie różnią się od wysłanego pliku
@@ -543,7 +546,7 @@ pomija z powodem — nowa ewidencja i nowy import faktur mają robić tak samo (
 `2026-11-04 15:03:44`) to **czas polski** (data zgodna z datą w numerze KSeF we wszystkich 40 sprawdzonych dokumentach); godzina
 podwójna/nieistniejąca przy zmianie czasu albo tekst nieczytelny — dokument zapisuje się bez tej daty, z uwagą. **Problem
 jednego dokumentu nie zatrzymuje pobrania** („import nie może się zatrzymać”): uwaga albo pominięcie z wyjaśnieniem przy tym
-dokumencie (konflikt z dokumentem w ewidencji VAT, z KSeF, poprawionym ręcznie, zdublowany kontrahent), reszta się zapisuje;
+dokumencie (np. zdublowany kontrahent; o dokument, który już ma własną treść, program pyta — ADR-092 §11.30), reszta się zapisuje;
 całość wstrzymuje tylko brak konfiguracji firmy (np. rodzajów dokumentów). Komunikaty wskazują fakturę jej numerem, nie
 identyfikatorem FakturaXL ani Id dokumentu Vatowca. Korekta z FakturaXL ma pozycje w `faktura_pozycje_bylo` (zapis jako stan przed
 korektą, `IsBeforeCorrection`) i `faktura_pozycje_powinno_byc`; stopka VAT korekty = różnica „po − przed” (jak P_13 w FA(3)).
@@ -561,7 +564,7 @@ pobrania: eksport paczek wg daty trwałego zapisu i punktu kontrolnego MF (HWM),
 (Subject1) i koszty (Subject2); harmonogram w `ops.KsefSchedules`. Oryginał XML w `ksef.Invoices`
 jest niezmienny (wyzwalacz). Dodanie do dokumentów — ręcznie (DOKUMENTY → Faktury z KSeF), FA(3)
 według XSD MF i słownika `ref.VatFaMappings`; treść z KSeF zastępuje dokument (np. z FakturaXL),
-chyba że poprawiony ręcznie. Importy znakują zmiany w historii dokumentu (`ksef-`, `fakturaxl-`,
+a poprawiony ręcznie albo ujęty w ewidencji — po zgodzie (ADR-092 §11.30). Importy znakują zmiany w historii dokumentu (`ksef-`, `fakturaxl-`,
 `vat-import-`, `jpk-`) — nowe importy też muszą. Testy automatyczne na atrapie MF; środowisko TEST MF
 (certyfikat samopodpisany, losowy NIP) — właściciel zgodził się 2026-11-30, ale uruchomienie
 programu próbnego zablokowały zabezpieczenia agenta.

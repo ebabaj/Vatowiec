@@ -719,11 +719,13 @@ internal class WorkspaceTestApi : IVatowiecApiClient
         return invoiceId == 11 ? throw new ApiException(422, "generator fikcyjny") : Task.FromResult("%PDF-fikcyjny"u8.ToArray());
     }
     public Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) => Task.FromResult(new KsefDocumentsPreview(
-        [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", "New", null, null) { Attention = KsefAttention })], 0, 0, []));
+        [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", KsefQuestion is null ? "New" : "Present", null, null) { Attention = KsefAttention, Question = KsefQuestion })], 0, 0, []));
     public string? KsefAttention;
+    public ImportQuestion? KsefQuestion;
+    public string[]? KsefAgreements;
     public Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value)
     {
-        KsefAdded.Add(value.InvoiceIds);
+        KsefAdded.Add(value.InvoiceIds); KsefAgreements = value.Agreements;
         return Task.FromResult(new KsefDocumentsResult(value.InvoiceIds.Length, 0,
             [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", "New", 99, null) { Attention = KsefAttention })]));
     }
@@ -731,6 +733,7 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     public List<FakturaXlFetchItem> FxlFetches = [];
     public List<(long Id, int Kpir)> FxlAdded = [];
     public Guid? FxlSaved;
+    public string[] FxlAgreements = [];
     public Task<FakturaXlFetchItem[]> FakturaXlFetches(Guid companyId) => Task.FromResult(FxlFetches.ToArray());
     public Task<FakturaXlFetchItem> StartFakturaXlFetch(Guid companyId, FakturaXlFetchRequest value)
     {
@@ -740,9 +743,9 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     }
     public Task<FakturaXlPreview> FakturaXlPreview(Guid companyId, Guid fetchId) => Task.FromResult(new FakturaXlPreview(fetchId, 209910, 2, 1,
         [new(101, "FV 1/10/2099", false, "Fikcyjny Nabywca", new(2099, 10, 5), 123m, "PLN", "New", null, null),
-         new(102, "FV 2/10/2099", false, "Fikcyjny Nabywca", new(2099, 10, 6), 49.2m, "PLN", "Edited", 7, null),
+         new(102, "FV 2/10/2099", false, "Fikcyjny Nabywca", new(2099, 10, 6), 49.2m, "PLN", "Edited", 7, null) { Question = new("zmieniony w VATowcu", "zgoda-7") },
          new(201, "FZ 9/2099", true, "Fikcyjny Dostawca", new(2099, 10, 8), 369m, "PLN", "Fill", 8, null)], 1, 1, []));
-    public Task<VatImportItem> SaveFakturaXlFetch(Guid companyId, Guid fetchId) { FxlSaved = fetchId; return Task.FromResult(ImportItem(9, false, 0) with { FormCode = "FAKTURAXL", DocumentsCreated = 1, DocumentsCompleted = 1 }); }
+    public Task<VatImportItem> SaveFakturaXlFetch(Guid companyId, Guid fetchId, string[] agreements) { FxlSaved = fetchId; FxlAgreements = agreements; return Task.FromResult(ImportItem(9, false, 0) with { FormCode = "FAKTURAXL", DocumentsCreated = 1, DocumentsCompleted = 1 }); }
     public Task<FakturaXlKsefInvoice[]> FakturaXlKsef(Guid companyId, int period) => Task.FromResult<FakturaXlKsefInvoice[]>(
         [new(900, "5555555555-20991012-AAAA1111BBBB-01", "KSEF/1/2099", "VAT", "Dostawca z KSeF", "5555555555", new(2099, 10, 12), 50m, 11.5m, 61.5m, "PLN")]);
     public Task<FakturaXlAddToCostsResponse> AddFakturaXlToCosts(Guid companyId, long ksefId, FakturaXlAddToCostsRequest value)

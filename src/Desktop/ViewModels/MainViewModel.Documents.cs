@@ -30,7 +30,8 @@ public sealed partial class MainViewModel
         var canImport = CanEditDocuments && CanEditContractors;
         var canGus = selectedCompany.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal);
         Show(ActiveScreen.DocumentArea);
-        vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report, () => VatImportSort, () => VatImportFilters, RefuseBusyChange, BackgroundSessionLost);
+        vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report, () => VatImportSort, () => VatImportFilters, RefuseBusyChange, BackgroundSessionLost)
+        { Ask = (text, answers) => AdministrationPrompts?.Choose(text, answers) ?? Task.FromResult<int?>(null) };
         var opened = vatImport;
         WatchScreen(opened, () => vatImport == opened, nameof(VatImportOperations));
         ChangedAll();
@@ -265,7 +266,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Wybierz plik JPK…", "VatImportChoose", () => Fire(() => ChooseVatImportFile(v)), () => v.CanImportRights && FilePicker != null,
             hint: v.CanImportRights ? "JPK_V7M / JPK_V7K (rejestr VAT) albo JPK_FA (faktury sprzedaży) — najpierw podgląd" : "Import wymaga praw do edycji dokumentów i kontrahentów."),
         DocumentOperation("Importuj", "VatImportRun", () => Fire(v.Import), () => v.CanImport,
-            hint: "Zapisuje plik z podglądu. Ponowny import JPK_V7 tego samego miesiąca zastępuje wiersze rejestru; JPK_FA uzupełnia faktury bez pozycji."),
+            hint: "Zapisuje plik z podglądu. Ponowny import JPK_V7 tego samego miesiąca zastępuje wiersze rejestru; JPK_FA uzupełnia faktury bez pozycji, a treść pozostałych zastępuje tylko po zgodzie."),
         DocumentOperation("Zostaw wszystkie z Vatowca", "VatImportKeepAll", () => v.DecideAll(false), () => v.HasOpenConflicts, gap: true,
             hint: "Konflikty z wierszami ewidencji z Vatowca — zostaw wiersze z Vatowca"),
         DocumentOperation("Zastąp wszystkie z pliku", "VatImportReplaceAll", () => v.DecideAll(true), () => v.HasOpenConflicts,

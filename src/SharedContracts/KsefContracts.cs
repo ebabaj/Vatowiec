@@ -57,7 +57,8 @@ public sealed record KsefColumnValuesRequest(KsefInvoiceSearchRequest Table, str
     public override string ToString() => $"KsefColumnValuesRequest {Column} (filtry chronione)";
 }
 
-public sealed record KsefDocumentsRequest(int[] InvoiceIds);
+// Agreements — zgody (ImportQuestion.Agreement) na zastąpienie treści dokumentów, które już są.
+public sealed record KsefDocumentsRequest(int[] InvoiceIds, string[]? Agreements = null);
 
 // Żółta liczba w menu (ADR-055 §11). Missing — faktury ze skrzynki bez dokumentu; Known — te z nich, które dokument już mają, ale bez powiązania.
 public sealed record KsefPending(int Missing, int Known);
@@ -85,6 +86,8 @@ public sealed record KsefDocumentPreviewRow(int InvoiceId, string KsefNumber, st
 {
     // §10: faktura zapisze się (zapisała się) w dokumentach, ale z oznaczeniem „Wymaga uwagi” — opis, co sprawdzić i poprawić.
     public string? Attention { get; init; }
+    // ADR-092 §11.30: treść dokumentu zastąpi się tylko po zgodzie, a bez niej dokument zostaje bez zmian.
+    public ImportQuestion? Question { get; init; }
 }
 
 public sealed record KsefDocumentsPreview(KsefDocumentPreviewRow[] Rows, int NewContractors, int Addresses, string[] Warnings)
@@ -133,7 +136,8 @@ public static class KsefText
     {
         "New" => "nowy dokument",
         "Replace" => "zastąpi treść dokumentu",
-        "Edited" => "dokument poprawiony ręcznie — bez zmian",
+        "Edited" => "dokument poprawiony w VATowcu — program zapyta, czy zastąpić",
+        "Present" => "jest już w dokumentach — program zapyta, czy zastąpić",
         "Skip" => "pominięta",
         _ => value ?? ""
     };

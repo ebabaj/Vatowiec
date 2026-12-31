@@ -66,7 +66,7 @@ public static class VatRegisterEndpoints
             // ADR-052: JPK_FA — faktury sprzedaży.
             var (invoices, invoiceBytes) = JpkFaImporter.Read(value);
             if (invoices.File is null) return Rejected(invoices.Errors);
-            var (invoicePlan, invoiceErrors) = await new JpkFaImporter(db).Analyze(invoices.File, invoiceBytes!, ct);
+            var (invoicePlan, invoiceErrors) = await new JpkFaImporter(db).Analyze(invoices.File, invoiceBytes!, ct, value.Agreements);
             return invoicePlan is null ? Rejected(invoiceErrors) : Results.Json(JpkFaImporter.Preview(invoicePlan, invoices.Warnings), Json);
         }
         var (parsed, bytes) = VatRegisterImporter.Read(value);
@@ -96,7 +96,7 @@ public static class VatRegisterEndpoints
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Import jest zablokowany.");
         var actor = http.UserId();
-        var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { value.FileName, value.ContentBase64, value.EnrichFromGus, value.PlanToken, value.Decisions }, Json));
+        var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { value.FileName, value.ContentBase64, value.EnrichFromGus, value.PlanToken, value.Decisions, value.Agreements }, Json));
         var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
             x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == OperationKind && x.OperationId == operation, ct);
         if (previous is not null)
@@ -114,7 +114,7 @@ public static class VatRegisterEndpoints
                 await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
                 if (invoices?.File is { } invoiceData)
                 {
-                    var (invoicePlan, invoiceErrors) = await new JpkFaImporter(db).Analyze(invoiceData, invoiceBytes!, ct);
+                    var (invoicePlan, invoiceErrors) = await new JpkFaImporter(db).Analyze(invoiceData, invoiceBytes!, ct, value.Agreements);
                     if (invoicePlan is null) return Rejected(invoiceErrors);
                     // ADR-055: znacznik importu w historii zmian (odróżnia import od ręcznej poprawki).
                     import = await new JpkFaImporter(db).Execute(invoicePlan, new ExchangeRateReader(system), value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,

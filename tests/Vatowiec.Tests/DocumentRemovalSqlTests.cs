@@ -107,6 +107,44 @@ public sealed class DocumentRemovalSqlTests
         await Refused(await Delete(f, ksef), "document_in_ksef");
     }
 
+    // §11.30: o usunięciu sprzedaży rozstrzyga pochodzenie — zaimportowaną można usunąć i pobrać ponownie, także z numerem KSeF i z wysłanego JPK.
+    [PreservedVatSqlFact]
+    public async Task ImportedSale_IsRemovedAfterConsent_EvenFromKsefAndSentJpk()
+    {
+        await using var f = await Fixture.Open();
+        async Task<int> Imported(string correlation, DateTimeOffset at)
+        {
+            var row = new Document
+            {
+                DocumentKindId = f.Sale,
+                AuthorContractorId = Contractor.OwnCompanyId,
+                Number = "IMP/" + Guid.NewGuid().ToString("N")[..8],
+                IssueDate = Today,
+                KsefNumber = "1111111111-20261201-0123456789AB-01"
+            };
+            f.Db.Documents.Add(row); await f.Db.SaveChangesAsync();
+            f.Db.DocumentChanges.Add(new DocumentChange("Document", row.Id, f.Owner.Id, Guid.NewGuid(), "import", at, correlation, null, "{}"));
+            f.Db.VatRegisterEntries.Add(new() { DocumentId = row.Id, Register = VatRegisterKind.Sale, VatRegisterId = VatRegister.SaleId, Period = Period, SaleDate = Today });
+            await f.Db.SaveChangesAsync();
+            return row.Id;
+        }
+        var id = await Imported("fakturaxl-test", DateTimeOffset.UtcNow);
+        await Declare(f, DeclarationStatus.Accepted);
+        var asked = (await Asked(f, id)).Questions;
+        Assert.Equal([DocumentQuestion.Sent, DocumentQuestion.Imported, "document_removal"], asked.Select(x => x.Code));
+        Assert.Contains("w KSeF faktura zostaje", asked[1].Message);
+        await Agree(f, id);
+        Assert.False(await f.Db.Documents.AnyAsync(x => x.Id == id)); Assert.Empty(await f.Entries(id));
+
+        // Pierwsze importy nie znakowały historii: rozpoznaje je chwila importu tego samego użytkownika. Bez niej to dokument wpisany ręcznie.
+        var old = await Imported("0HNTEST:00000001", DateTimeOffset.UtcNow.AddDays(-30));
+        await Refused(await Delete(f, old), "document_in_ksef");
+        f.Db.DocumentChanges.Add(new DocumentChange("Document", old, f.Owner.Id, Guid.NewGuid(), "import", DateTimeOffset.UtcNow, "0HNTEST:00000002", null, "{}"));
+        f.Db.VatRegisterImports.Add(new VatRegisterImport { Period = Period, FormCode = "JPK_FA (4)", FileName = "a.xml", FileHash = new string('A', 64), ActorId = f.Owner.Id, ActorIssuerId = Guid.NewGuid(), ActorName = "Fikcyjny" });
+        await f.Db.SaveChangesAsync();
+        Assert.Equal(DocumentQuestion.Imported, (await Asked(f, old)).Questions.Single(x => x.Code == DocumentQuestion.Imported).Code);
+    }
+
     // §11.29: wiele dokumentów naraz — sprawdzenie niczego nie usuwa, odmowa jednego nie zatrzymuje pozostałych.
     [PreservedVatSqlFact]
     public async Task ManyDocuments_AreRemovedWithEntries_AndRefusedOnesStay()

@@ -405,6 +405,8 @@ numer, **data wystawienia i kwota brutto**. Wcześniej faktura „1” z 2026 r.
 zastąpić fakturę „1” z 2025 r.
 
 - Przy różnicy powstaje osobny dokument, a „Wymaga uwagi” podaje datę i kwotę tamtego.
+- Dokument z własną treścią (poprawiony ręcznie, ujęty w ewidencji) program zastępuje
+  po zgodzie użytkownika (od 2026-12-31, ADR-092 §11.30).
 - Brak daty albo kwoty w dokumencie nie jest różnicą. Bez kwoty w nagłówku program
   porównuje sumę stopki VAT. Stopki w złotych nie porównuje z fakturą walutową.
 - Gdy nagłówek ma kwotę, rozstrzyga nagłówek: dokument na 246 zł ze stopką 123 zł nie jest

@@ -777,7 +777,7 @@ public sealed partial class DocumentsViewModel(IVatowiecApiClient api, Guid comp
 
     // Usunięcie zaznaczonych dokumentów z listy (kilka — DocumentsViewModel.Removal); jednego pustego wiersza — bez pytania.
     public bool CanRemove => CanEdit && editor is null && (selected is not null || IsMany);
-    public const string RemovalRules = "Dokument z ewidencji program usuwa razem z jej wpisami, po jednym pytaniu. Nie usuwa się sprzedaży, która jest w KSeF albo w wysłanym JPK — taką fakturę koryguje się do zera.";
+    public const string RemovalRules = "Dokument z ewidencji program usuwa razem z jej wpisami, po jednym pytaniu. Dokument z importu można potem pobrać ponownie. Nie usuwa się tylko sprzedaży wystawionej w VATowcu, która jest w KSeF albo w wysłanym JPK — taką fakturę koryguje się do zera.";
     public string RemoveHint => (IsMany ? $"Usuwa zaznaczone: {DocumentBatchViewModel.Documents(marked.Count)}." : "Usuwa zaznaczony dokument. Kilka naraz: Shift+strzałki, Ctrl+kliknięcie albo Ctrl+A (wszystkie z listy).") +
         " Historia zmian zostaje. " + RemovalRules;
     public Task Remove() => IsMany ? RemoveMarked() : run(async () =>

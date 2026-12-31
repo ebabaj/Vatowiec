@@ -12,7 +12,7 @@ using static Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter;
 namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-052: import faktur sprzedaży z JPK_FA. Faktura nowa — pełny dokument; faktura już w kartotece
-// bez pozycji (np. z JPK_V7) — uzupełnienie; z pozycjami — bez zmian. Adres nabywcy z datą
+// bez pozycji (np. z JPK_V7) — uzupełnienie; z pozycjami — zastąpienie tylko po zgodzie (ADR-092 §11.30). Adres nabywcy z datą
 // „obowiązuje od” tylko dla kontrahentów bez adresu rejestrowego. Wierszy rejestru VAT nie tworzymy.
 public sealed class JpkFaImporter(CompanyDbContext db)
 {
@@ -25,8 +25,13 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         public JpkFaInvoice Invoice { get; } = invoice;
         public PlannedContractor? Buyer { get; } = buyer;
         public int? ExistingId { get; } = existingId;
-        // Dokument już ma pozycje — pomijamy, żeby nie nadpisać ręcznych zmian.
+        // Dokument już ma pozycje — bez zgody zostaje bez zmian, żeby nie nadpisać ręcznych poprawek.
         public bool Complete { get; } = complete;
+        public ImportQuestion? Question { get; set; }
+        public bool Agreed { get; set; }
+        // Powód, dla którego faktura nie zmieni dokumentu mimo zgody.
+        public bool Refused { get; set; }
+        public bool Writes => !Refused && (Agreed || !Complete && Question is null);
         public Document? Created { get; set; }
         public int Id => ExistingId ?? Created!.Id;
     }
@@ -42,8 +47,8 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         public List<PlannedInvoice> Invoices { get; } = [];
         public List<PlannedAddress> Addresses { get; } = [];
         public int New => Invoices.Count(x => x.ExistingId is null);
-        public int ToComplete => Invoices.Count(x => x.ExistingId is not null && !x.Complete);
-        public int Skipped => Invoices.Count(x => x.Complete);
+        public int ToComplete => Invoices.Count(x => x.ExistingId is not null && x.Writes);
+        public int Skipped => Invoices.Count(x => !x.Writes);
     }
 
     public static (JpkFaParseResult Parsed, byte[]? Bytes) Read(VatImportRequest? value)
@@ -55,7 +60,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         return (JpkFaParser.Parse(stream), bytes);
     }
 
-    public async Task<(Plan? Plan, string[] Errors)> Analyze(JpkFaFile file, byte[] bytes, CancellationToken ct)
+    public async Task<(Plan? Plan, string[] Errors)> Analyze(JpkFaFile file, byte[] bytes, CancellationToken ct, IReadOnlyCollection<string>? agreements = null)
     {
         var plan = new Plan { File = file, Hash = Convert.ToHexString(SHA256.HashData(bytes)) };
         if (await CheckCompany(db, file.TaxId, plan.Warnings, ct) is { } wrong) return (null, [wrong]);
@@ -95,7 +100,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             if (found is { AuthorContractorId: null })
             {
                 plan.Warnings.Add($"Faktura {invoice.Number} jest już w dokumentach, ale bez wystawcy — nie zmieniono jej. Wpisz wystawcę w dokumencie{(found.Lines ? "" : " i powtórz import, żeby uzupełnić pozycje")}.");
-                plan.Invoices.Add(new PlannedInvoice(invoice, buyer, found.Id, true));
+                plan.Invoices.Add(new PlannedInvoice(invoice, buyer, found.Id, true) { Refused = true });
                 continue;
             }
             if (found?.Lines != true && Unclear(invoice) is not null)
@@ -105,8 +110,27 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         if (index.Planned.Any(x => x.Ambiguous)) return (null, ["Konflikt importu — kilku kontrahentów ma ten sam identyfikator."]);
         plan.Contractors.AddRange(index.Planned);
 
-        var replacements = plan.Invoices.Where(x => !x.Complete).Select(x => x.ExistingId).OfType<int>();
-        if (await ReplacementConflict(db, replacements, false, ct) is { } conflict) return (null, [conflict]);
+        // Problem jednej faktury nie zatrzymuje pliku (ADR-092 §11.30).
+        var existingDocuments = plan.Invoices.Where(x => x.ExistingId is not null && !x.Refused).ToList();
+        foreach (var same in existingDocuments.GroupBy(x => x.ExistingId).Where(x => x.Count() > 1))
+        {
+            plan.Warnings.Add($"Kilka faktur z pliku ({string.Join(", ", same.Select(x => x.Invoice.Number))}) wskazuje ten sam dokument — nie zmieniono go, sprawdź je.");
+            foreach (var x in same) x.Refused = true;
+        }
+        var targets = await ImportTargets.Load(db, [.. existingDocuments.Select(x => x.ExistingId!.Value)], false, ct);
+        foreach (var x in existingDocuments.Where(x => !x.Refused))
+        {
+            var target = targets[x.ExistingId!.Value];
+            if (target.IsSent)
+            {
+                x.Refused = true;
+                if (!x.Complete) plan.Warnings.Add($"Faktura {x.Invoice.Number}: {ImportTargets.Sent}");
+                continue;
+            }
+            if (!x.Complete && target.Reasons.Length == 0) continue;
+            x.Question = target.Ask();
+            x.Agreed = agreements?.Contains(x.Question.Agreement) == true;
+        }
 
         // Adresy z faktur: tylko dla kontrahentów bez adresu rejestrowego; każdy inny adres — kolejna wersja.
         var existingIds = plan.Contractors.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).ToList();
@@ -148,7 +172,8 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         Lines = plan.File.Invoices.Sum(x => x.Lines.Count),
         Addresses = plan.Addresses.Count,
         DateFrom = plan.File.DateFrom,
-        DateTo = plan.File.DateTo
+        DateTo = plan.File.DateTo,
+        Replacements = [.. plan.Invoices.Where(x => x.Question is not null && !x.Refused).Select(x => new ImportReplacement(x.Invoice.Number, x.Buyer?.Name ?? x.Invoice.BuyerName, x.Question!))]
     };
 
     public async Task<VatRegisterImport> Execute(Plan plan, IExchangeRateReader tables, string fileName, bool enrich, Guid actor, Guid issuer, string actorName,
@@ -239,20 +264,32 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         }
         await db.SaveChangesAsync(ct);
 
-        // Uzupełnienie dokumentów bez pozycji (ADR-052 decyzja 1).
-        foreach (var planned in plan.Invoices.Where(x => x.ExistingId is not null && !x.Complete))
+        // Uzupełnienie dokumentów bez pozycji (ADR-052 decyzja 1), a po zgodzie — zastąpienie treści.
+        foreach (var planned in plan.Invoices.Where(x => x.ExistingId is not null && x.Writes))
         {
             var invoice = planned.Invoice;
             var before = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, planned.Id, ct))!.Data, Json);
             var document = await db.Documents.SingleAsync(x => x.Id == planned.Id, ct);
             document.DocumentKindId = kinds[JpkFaMapping.KindSymbol(invoice)];
+            // Zgoda na zastąpienie treści: dane z pliku, a to, czego plik nie podaje, zostaje.
+            if (planned.Agreed) (document.IssueDate, document.SaleDate, document.CurrencyCode, document.TotalAmount) = (invoice.IssueDate ?? document.IssueDate, invoice.SaleDate ?? document.SaleDate,
+                invoice.Currency is { } known && currencies.Contains(known) ? known : document.CurrencyCode, invoice.Amounts.TryGetValue("P_15", out var gross) ? gross : document.TotalAmount);
             document.IssueDate ??= invoice.IssueDate;
             document.SaleDate ??= invoice.SaleDate;
             document.CurrencyCode ??= invoice.Currency is { } c && currencies.Contains(c) ? c : null;
             if (Unclear(invoice) is { } unclear) Note(document, unclear);
             document.TotalAmount ??= invoice.Amounts.TryGetValue("P_15", out var total) ? total : null;
             db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
-            await AddChildren(planned, document, lookups, byNumber, replaceSummary: true, ct);
+            // Pozycje powstają od nowa: pola własne, towar i kategoria wracają do tej samej pozycji.
+            var own = await OwnLineValues.Keep(db, [planned.Id], ct);
+            var kept = await KeptAssignments.Load(db, planned.Id, ct);
+            await db.DocumentLines.Where(x => x.DocumentId == planned.Id).ExecuteDeleteAsync(ct);
+            var lines = await AddChildren(planned, document, lookups, byNumber, replaceSummary: true, ct);
+            foreach (var line in lines) (line.ProductId, line.AccountingCategoryId) = kept.Of(line.LineNumber, line.Name);
+            await db.SaveChangesAsync(ct);
+            own.Attach(db, planned.Id, [.. lines.Select(x => new DocumentLineData(x.LineNumber, Name: x.Name))], lines);
+            own.Audit(db, (record, id, was, next) => new(record, id, actor, issuer, actorName, now, correlation, was, next));
+            document.Attention = own.Attention(planned.Id, document.Attention);
             await db.SaveChangesAsync(ct);
             await RelatedPartyMarker.ApplyStored(db, planned.Id, ct);
             await rates.AssignStored(planned.Id, ct);
@@ -286,10 +323,10 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             await db.DocumentRelationKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct));
     }
 
-    private async Task AddChildren(PlannedInvoice planned, Document document, Lookups lookups, ILookup<string, int> byNumber, bool replaceSummary, CancellationToken ct)
+    private async Task<List<DocumentLine>> AddChildren(PlannedInvoice planned, Document document, Lookups lookups, ILookup<string, int> byNumber, bool replaceSummary, CancellationToken ct)
     {
         var id = planned.Id; var invoice = planned.Invoice;
-        db.DocumentLines.AddRange(invoice.Lines.Select(x => new DocumentLine
+        List<DocumentLine> lines = [.. invoice.Lines.Select(x => new DocumentLine
         {
             DocumentId = id,
             LineNumber = x.LineNumber,
@@ -302,7 +339,8 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             NetAmount = x.Net,
             GrossAmount = x.Gross,
             VatRateId = JpkFaMapping.RateCode(x.Rate) is { } r && lookups.Rates.TryGetValue(r, out var rate) ? rate : null
-        }));
+        })];
+        db.DocumentLines.AddRange(lines);
         if (replaceSummary) await db.DocumentVatSummaries.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
         foreach (var line in JpkFaMapping.Summary(invoice))
             if (lookups.Categories.TryGetValue(line.Category, out var category))
@@ -354,6 +392,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             db.DocumentParties.Add(new DocumentParty { DocumentId = id, PartyRoleId = SellerRole, ContractorId = Contractor.OwnCompanyId });
             if (planned.Buyer?.Id is { } buyer) db.DocumentParties.Add(new DocumentParty { DocumentId = id, PartyRoleId = BuyerRole, ContractorId = buyer });
         }
+        return lines;
     }
 
     private static string? BuyerNote(PlannedInvoice planned) => planned.Buyer is null && (planned.Invoice.BuyerName ?? planned.Invoice.BuyerAddress) is not null

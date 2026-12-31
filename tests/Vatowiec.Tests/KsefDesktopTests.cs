@@ -188,6 +188,21 @@ public sealed class KsefScreenTests
         Assert.Contains("Wymagają uwagi (1): FZ 9/2099", model.Message);
         api.KsefAttention = null; api.KsefAdded.RemoveAt(1);
 
+        // ADR-092 §11.30: faktura, która ma już dokument z własną treścią — pytanie, a rezygnacja niczego nie dodaje.
+        api.KsefQuestion = new("jest w rejestrze VAT (10.2099)", "zgoda-9");
+        var prompts = new Answers(null, 1, 0); model.AdministrationPrompts = prompts;
+        screen.SelectMissing();
+        await screen.Preview();
+        Assert.Contains("FZ 9/2099: jest w rejestrze VAT (10.2099)", screen.PreviewText);
+        await screen.Add();
+        Assert.Single(api.KsefAdded); Assert.Contains("treścią z KSeF", prompts.Text);
+        await screen.Add();
+        Assert.Empty(api.KsefAgreements!);
+        screen.SelectMissing();
+        await screen.Add();
+        Assert.Equal(["zgoda-9"], api.KsefAgreements!);
+        api.KsefQuestion = null; api.KsefAdded.RemoveRange(1, 2);
+
         Assert.False(screen.CanShowXml);
         screen.Current = screen.Rows[1];
         await screen.ShowXml();

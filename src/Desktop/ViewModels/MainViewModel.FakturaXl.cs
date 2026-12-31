@@ -18,7 +18,8 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenFakturaXl(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        fakturaXl = new FakturaXlViewModel(api, selectedCompany.CompanyId, CanEditDocuments && CanEditContractors, Run, Report, BackgroundSessionLost);
+        fakturaXl = new FakturaXlViewModel(api, selectedCompany.CompanyId, CanEditDocuments && CanEditContractors, Run, Report, BackgroundSessionLost)
+        { Choose = (text, answers) => AdministrationPrompts?.Choose(text, answers) ?? Task.FromResult<int?>(null) };
         ChangedAll();
         return fakturaXl.Load();
     }

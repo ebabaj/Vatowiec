@@ -18,11 +18,14 @@ public sealed record FakturaXlFetchItem(Guid Id, int Period, bool IncludeReceipt
     DateTimeOffset CreatedAtUtc, string ActorName, int? ImportId);
 
 // Action: New — nowy; Fill — jest w kartotece bez pozycji (np. z JPK_V7), zostanie uzupełniony;
-// Update — zmieniony w FakturaXL, zostanie nadpisany; Same — bez zmian; Edited — zmieniony w FakturaXL,
-// ale poprawiony ręcznie w Vatowcu (zostaje); Present — jest w kartotece z pozycjami, bez powiązania
-// (zostaje); Skip — odrzucony (przyczyna w Problem).
+// Update — zmieniony w FakturaXL, zostanie nadpisany; Same — bez zmian; Edited — poprawiony ręcznie w VATowcu;
+// Present — jest w dokumentach z własną treścią albo ujęty w ewidencji; Skip — odrzucony (przyczyna w Problem).
+// Question (ADR-092 §11.30) — treść dokumentu zastąpi się tylko po zgodzie, a bez niej dokument zostaje bez zmian.
 public sealed record FakturaXlPreviewRow(long ExternalId, string? Number, bool IsCost, string Counterparty, DateOnly? Date, decimal? Gross,
-    string? Currency, string Action, int? DocumentId, string? Problem);
+    string? Currency, string Action, int? DocumentId, string? Problem)
+{
+    public ImportQuestion? Question { get; init; }
+}
 
 public sealed record FakturaXlPreview(Guid FetchId, int Period, int Sales, int Costs, FakturaXlPreviewRow[] Rows, int NewContractors,
     int Addresses, string[] Warnings)
@@ -47,8 +50,8 @@ public static class FakturaXlText
         "Update" => "aktualizacja (zmieniony w FakturaXL)",
         "Account" => "dopisanie rachunku bankowego (treść bez zmian)",
         "Same" => "bez zmian",
-        "Edited" => "poprawiony ręcznie w Vatowcu — zostaje",
-        "Present" => "jest w kartotece — zostaje",
+        "Edited" => "poprawiony w VATowcu — program zapyta, czy zastąpić",
+        "Present" => "jest już w dokumentach — program zapyta, czy zastąpić",
         "Skip" => "pominięty",
         _ => action
     };

@@ -13,8 +13,8 @@ using static Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter;
 namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-053: zapis dokumentów pobranych z FakturaXL. Dokument nowy — pełny zapis; jest w kartotece bez
-// pozycji — uzupełnienie; pobrany wcześniej i zmieniony w FakturaXL — nadpisanie, chyba że ktoś go
-// poprawił w Vatowcu (decyzja 5). Wierszy rejestru VAT nie zmieniamy.
+// pozycji — uzupełnienie; pobrany wcześniej i zmieniony w FakturaXL — nadpisanie. Dokument poprawiony w VATowcu, ujęty
+// w ewidencji albo z innego źródła zastępuje się tylko po zgodzie (ADR-092 §11.30). Wierszy rejestru VAT nie zmieniamy.
 public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator accounts)
 {
     public const string FormCode = "FAKTURAXL";
@@ -32,6 +32,8 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         public FakturaXlDocumentLink? Link { get; set; }
         // Problem — dokument pominięty (zapis zmieniłby albo zdublował dane firmy); reszta pobrania zapisuje się dalej.
         public string? Problem { get; set; }
+        // Dokument już jest i jego treść zastępuje się dopiero po zgodzie; po niej Action zmienia się na „Update”.
+        public ImportQuestion? Question { get; set; }
         // Opis do pola „Wymaga uwagi” nowego dokumentu.
         public string? Attention { get; set; }
         // Rachunek sprzedawcy z faktury (numer poprawny według wspólnego walidatora) — do kartoteki i dokumentu.
@@ -53,7 +55,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
 
     public static string Hash(string xml) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(xml)));
 
-    public async Task<(Plan? Plan, string? Error)> Analyze(IReadOnlyList<Staged> staged, CancellationToken ct)
+    public async Task<(Plan? Plan, string? Error)> Analyze(IReadOnlyList<Staged> staged, CancellationToken ct, IReadOnlyCollection<string>? agreements = null)
     {
         var plan = new Plan();
         var companyNip = await CompanyNip(ct);
@@ -121,20 +123,17 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             })
             .ToListAsync(ct);
         var linkedIds = await db.FakturaXlDocumentLinks.Select(x => x.DocumentId).ToListAsync(ct);
-        var sending = await KsefSubmissions.Locked(db, linkedDocs, ct);
         var linkedNumbers = await db.Documents.AsNoTracking().Where(x => linkedDocs.Contains(x.Id) && x.KsefNumber != null).ToDictionaryAsync(x => x.Id, x => x.KsefNumber!, ct);
         foreach (var item in plan.Items.Where(x => x.Problem is null))
         {
             if (links.TryGetValue(item.Staged.ExternalId, out var link))
             {
                 item.Link = link; item.DocumentId = link.DocumentId;
-                item.Action = link.ContentHash == item.Staged.Hash && !(item.Doc.Lines.Count > 0 && emptyDocs.Contains(link.DocumentId)) ? "Same"
-                    : edits.TryGetValue(link.DocumentId, out var edited) && edited > link.UpdatedAtUtc ? "Edited" : "Update";
-                if (item.Action == "Update" && sending.Contains(link.DocumentId))
-                { item.Problem = "Faktura jest w trakcie wysyłania do KSeF z VATowca — nie zmieniono jej."; continue; }
-                if (item.Action == "Update" && item.Doc.KsefNumber is { } newer && linkedNumbers.TryGetValue(link.DocumentId, out var older) && newer != older)
+                var changed = edits.TryGetValue(link.DocumentId, out var edited) && edited > link.UpdatedAtUtc;
+                item.Action = changed ? "Edited" : link.ContentHash == item.Staged.Hash && !(item.Doc.Lines.Count > 0 && emptyDocs.Contains(link.DocumentId)) ? "Same" : "Update";
+                if (item.Action != "Same" && item.Doc.KsefNumber is { } newer && linkedNumbers.TryGetValue(link.DocumentId, out var older) && newer != older)
                 { item.Problem = $"Dokument ma w Vatowcu numer KSeF {older}, a w FakturaXL {newer} — nie zmieniono go, sprawdź, który jest właściwy."; continue; }
-                if (item.Action == "Same" && item.Account is not null && !withAccount.Contains(link.DocumentId)) item.Action = "Account";
+                if (link.ContentHash == item.Staged.Hash && item.Action != "Update" && item.Account is not null && !withAccount.Contains(link.DocumentId)) item.Action = "Account";
                 continue;
             }
             int? author = item.Doc.IsCost ? item.Contractor?.ExistingId : Contractor.OwnCompanyId;
@@ -167,12 +166,25 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             if (found is not null) { item.DocumentId = found.Id; item.Action = found.Lines ? "Present" : "Fill"; }
         }
 
-        // Zastąpienie treści istniejącego dokumentu — sprawdzane osobno dla każdego (ewidencja VAT, KSeF, zmiany ręczne).
-        foreach (var same in plan.Items.Where(x => x.Saves && x.DocumentId is not null).GroupBy(x => x.DocumentId!.Value).Where(x => x.Count() > 1))
+        foreach (var same in plan.Items.Where(x => x.Problem is null && x.DocumentId is not null).GroupBy(x => x.DocumentId!.Value).Where(x => x.Count() > 1))
             foreach (var item in same) item.Problem = $"Kilka faktur z FakturaXL ({string.Join(", ", same.Select(x => x.Doc.Number))}) wskazuje ten sam dokument w Vatowcu — sprawdź je.";
-        foreach (var item in plan.Items.Where(x => x.Replaces && x.DocumentId is not null))
-            if (await ReplacementConflict(db, [item.DocumentId!.Value], false, ct) is { } conflict)
-                item.Problem = conflict.Replace($"dokument {item.DocumentId} ", "dokument ", StringComparison.Ordinal); // numer faktury jest w wierszu
+        // Zastąpienie treści istniejącego dokumentu — sprawdzane osobno dla każdego (ADR-092 §11.30).
+        var targets = await ImportTargets.Load(db, [.. plan.Items.Where(x => x.Problem is null).Select(x => x.DocumentId).OfType<int>()], false, ct);
+        foreach (var item in plan.Items.Where(x => x.Problem is null && x.Action != "Same" && x.DocumentId is not null))
+        {
+            var target = targets[item.DocumentId!.Value];
+            var edited = item.Link is { } link && edits.TryGetValue(link.DocumentId, out var at) && at > link.UpdatedAtUtc;
+            if (item.Action == "Account" && !edited) continue;
+            if (target.IsSent)
+            {
+                if (item.Action != "Account") item.Problem = ImportTargets.Sent;
+                continue;
+            }
+            if (item.Action is "Fill" or "Update" && target.Reasons.Length == 0) continue;
+            item.Question = target.Ask();
+            if (agreements?.Contains(item.Question.Agreement) == true) item.Action = "Update";
+            else if (item.Action != "Account") item.Action = target.Manual ? "Edited" : "Present";
+        }
         // Kontrahenci do założenia — tylko dla dokumentów bez problemu (pominięty dokument nie zakłada nikogo).
         plan.Contractors.AddRange(index.Planned.Where(c => !c.Ambiguous && plan.Items.Any(x => x.Problem is null && x.Contractor == c)));
 
@@ -206,7 +218,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         [.. plan.Items.OrderBy(x => x.Doc.IsCost).ThenBy(x => x.Doc.IsCost ? x.Doc.ReceivedDate ?? x.Doc.IssueDate : x.Doc.IssueDate).ThenBy(x => x.Doc.Number)
             .Select(x => new FakturaXlPreviewRow(x.Staged.ExternalId, x.Doc.Number, x.Doc.IsCost, Party(x.Doc, companyNip).Name ?? "(brak kontrahenta)",
                 x.Doc.IsCost ? x.Doc.ReceivedDate ?? x.Doc.IssueDate : x.Doc.IssueDate, x.Doc.Gross, x.Doc.Currency, x.Problem is null ? x.Action : "Skip", x.DocumentId,
-                x.Problem ?? (x.Saves ? x.Attention ?? x.Doc.Remark : null)))],
+                x.Problem ?? (x.Saves ? x.Attention ?? x.Doc.Remark : null)) { Question = x.Question })],
         plan.Contractors.Count(x => x.ExistingId is null), plan.Addresses.Count, [.. plan.Warnings]);
 
     public async Task<string?> CompanyNip(CancellationToken ct)
@@ -283,6 +295,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             else
             {
                 before = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, item.DocumentId!.Value, ct))!.Data, Json);
+                data = (await KeptAssignments.Load(db, item.DocumentId.Value, ct)).Apply(data);
                 document = await db.Documents.SingleAsync(x => x.Id == item.DocumentId, ct);
                 db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
             }

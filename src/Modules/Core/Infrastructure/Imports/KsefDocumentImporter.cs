@@ -12,13 +12,12 @@ using static Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter;
 namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-055 decyzja 7: faktura ze skrzynki KSeF → dokument Vatowca. Dokument już jest (np. z FakturaXL albo JPK) —
-// treść z KSeF go zastępuje, chyba że był poprawiany ręcznie w Vatowcu po ostatnim zapisie z importu.
+// treść z KSeF go zastępuje; dokument poprawiony w VATowcu albo ujęty w ewidencji — tylko po zgodzie użytkownika (ADR-092 §11.30).
 // §10 (decyzja właściciela 2026-12-20): jedna faktura nie zatrzymuje reszty, a błędna nie ginie — zapisuje się to, co da się
 // odczytać, z opisem w polu „Wymaga uwagi”. Pominięta (Problem) jest tylko faktura, która już ma swój dokument w Vatowcu.
 public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValidator accounts)
 {
     public const string FormCode = "KSEF";
-    public static readonly string[] ImportPrefixes = ["ksef-", "fakturaxl-", "vat-import-", "jpk-", "legacy-"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public sealed class Item(KsefInvoice row, KsefFaInvoice? fa, PlannedContractor? contractor, FxlParty? party)
@@ -31,6 +30,8 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         public string Action { get; set; } = "New";
         public int? DocumentId { get; set; }
         public string? Problem { get; set; }
+        // Dokument już jest i jego treść zastępuje się dopiero po zgodzie; po niej Action wraca do „Replace”.
+        public ImportQuestion? Question { get; set; }
         // Co użytkownik ma sprawdzić albo poprawić w zapisanym dokumencie (pole „Wymaga uwagi”).
         public List<string> Issues { get; } = [];
         public string? Attention => Issues.Count == 0 ? null : Clip(string.Join(" ", Issues), DocumentValidation.AttentionLength);
@@ -47,7 +48,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         public List<string> Warnings { get; } = [];
     }
 
-    public async Task<(Plan? Plan, string? Error)> Analyze(IReadOnlyCollection<int> ids, CancellationToken ct)
+    public async Task<(Plan? Plan, string? Error)> Analyze(IReadOnlyCollection<int> ids, CancellationToken ct, IReadOnlyCollection<string>? agreements = null)
     {
         var plan = new Plan();
         if (await MissingKinds(db, ["FS", "FZ"], ct) is { } missing) return (null, missing);
@@ -152,23 +153,16 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             if (same.Count > 0) item.Issues.Add("W dokumentach jest już inny dokument tego wystawcy o tym samym numerze — sprawdź, czy to nie duplikat.");
             if (item.DocumentId is { } target) { item.Action = "Replace"; taken.Add(target); }
         }
-        var documentIds = plan.Items.Select(x => x.DocumentId).OfType<int>().ToList();
-        var changes = await db.DocumentChanges.AsNoTracking()
-            .Where(x => x.RecordType == "Document" && documentIds.Contains(x.RecordId))
-            .Select(x => new { x.RecordId, x.OccurredAtUtc, x.CorrelationId }).ToListAsync(ct);
-        foreach (var item in plan.Items.Where(x => x.Action == "Replace"))
-        {
-            var history = changes.Where(x => x.RecordId == item.DocumentId).ToList();
-            var imported = history.Where(x => IsImport(x.CorrelationId)).Select(x => (DateTimeOffset?)x.OccurredAtUtc).Max();
-            var manual = history.Where(x => !IsImport(x.CorrelationId)).Select(x => (DateTimeOffset?)x.OccurredAtUtc).Max();
-            if (manual is not null && (imported is null || manual >= imported)) item.Action = "Edited";
-        }
-
+        // Treść istniejącego dokumentu: bez pozycji i niezmieniana — od razu, każda inna po zgodzie (ADR-092 §11.30).
+        var targets = await ImportTargets.Load(db, [.. plan.Items.Select(x => x.DocumentId).OfType<int>()], true, ct);
         foreach (var item in plan.Items.Where(x => x.Action == "Replace" && x.Problem is null))
-            if (await ReplacementConflict(db, [item.DocumentId!.Value], true, ct) is { } conflict)
-                item.Problem = "Faktura jest już w dokumentach — nie zmieniono jej. " +
-                    conflict.Replace($"dokument {item.DocumentId} ", "dokument ", StringComparison.Ordinal) + // numer faktury jest w wierszu
-                    (item.Row.DocumentId is null ? " Numer KSeF bez zmiany treści dopisze „Powiąż z dokumentami”." : "");
+        {
+            var target = targets[item.DocumentId!.Value];
+            if (target.IsSent) { item.Problem = ImportTargets.Sent; continue; }
+            if (target.Reasons.Length == 0) continue;
+            item.Question = target.Ask();
+            if (agreements?.Contains(item.Question.Agreement) != true) item.Action = target.Manual ? "Edited" : "Present";
+        }
 
         var lookups = await Lookups.Load(db, ct);
         foreach (var item in plan.Items.Where(x => x.Writes)) item.Issues.AddRange(Unclear(item, lookups));
@@ -195,16 +189,14 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         return (plan, null);
     }
 
-    public static bool IsImport(string? correlation) =>
-        correlation is not null && ImportPrefixes.Any(p => correlation.StartsWith(p, StringComparison.Ordinal));
-
     public static KsefDocumentsPreview Preview(Plan plan) => new(
         [.. plan.Items.Select(Row)], plan.Contractors.Count(x => x.ExistingId is null), plan.Addresses.Count, [.. plan.Warnings]);
 
     public static KsefDocumentPreviewRow Row(Item x) => new(x.Row.Id, x.Row.KsefNumber, x.Fa?.Number ?? x.Row.InvoiceNumber, x.Row.Role,
         x.Party?.Name ?? (x.Cost ? x.Row.SellerName : x.Row.BuyerName), x.Problem is null ? x.Action : "Skip", x.DocumentId, x.Problem)
     {
-        Attention = x.Writes ? x.Attention : null
+        Attention = x.Writes ? x.Attention : null,
+        Question = x.Question
     };
 
     private static readonly System.Globalization.CultureInfo Polish = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
@@ -324,6 +316,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             else
             {
                 before = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, item.DocumentId!.Value, ct))!.Data, Json);
+                data = (await KeptAssignments.Load(db, item.DocumentId.Value, ct)).Apply(data);
                 document = await db.Documents.SingleAsync(x => x.Id == item.DocumentId, ct);
                 db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
             }

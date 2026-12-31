@@ -82,7 +82,7 @@ public sealed record DocumentBatchResult(int DocumentId, DocumentFieldsResponse?
 // bez zmian), vat_out (dokument wypada z ewidencji), vat_recalculated, ledger_period, ledger_left, ledger_out, mixed_values, document_removal, document_sent, number_gap.
 public sealed record DocumentQuestion(string Code, string Message)
 {
-    public const string NumberGap = "number_gap", Sent = "document_sent";
+    public const string NumberGap = "number_gap", Sent = "document_sent", Imported = "document_imported";
     // Tylko document_removal: z dokumentem znikną jego wpisy w rejestrze VAT, księdze albo ewidencji przychodów.
     public bool InRegisters { get; init; }
     // ADR-092 §11.24, tylko number_gap: numer, którego dotyczy luka, i zmiany, które ją usuną (null — nie da się albo nie ma czego przenumerować).

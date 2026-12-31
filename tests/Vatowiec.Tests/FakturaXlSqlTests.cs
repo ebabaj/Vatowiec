@@ -146,8 +146,7 @@ public sealed class FakturaXlSqlTests
         Assert.Equal("New", unreadable.Action);
         Assert.Contains("nieczytelna", unreadable.Problem);
         Assert.Contains(preview.Warnings, x => x.Contains("KOR 1/2099", StringComparison.Ordinal));
-        // Po podglądzie inny operator ujął dokument w ewidencji. Polecenie właściciela 2026-12-13: pobranie się nie zatrzymuje —
-        // ten dokument zostaje pominięty z wyjaśnieniem (treść i wpis bez zmian), pozostałe się zapisują.
+        // Dokument z JPK_V7 jest już w ewidencji VAT, ale bez pozycji: uzupełnia się mimo to, a wpis zostaje (ADR-092 §11.30).
         var registered = new VatRegisterEntry
         {
             DocumentId = fromV7.Id,
@@ -157,29 +156,27 @@ public sealed class FakturaXlSqlTests
         };
         db.VatRegisterEntries.Add(registered);
         await db.SaveChangesAsync();
-        var skipped = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch1.Id}/preview", Web))!.Rows.Single(x => x.ExternalId == 102);
-        Assert.Equal("Skip", skipped.Action);
-        Assert.Contains("ewidencji VAT", skipped.Problem);
+        var waiting = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch1.Id}/preview", Web))!.Rows.Single(x => x.ExternalId == 102);
+        Assert.Equal(("Fill", null, null), (waiting.Action, waiting.Problem, waiting.Question));
         using var save1 = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1.Id}/save", null);
         Assert.Equal(HttpStatusCode.OK, save1.StatusCode);
         var import1 = (await save1.Content.ReadFromJsonAsync<VatImportItem>(Web))!;
-        Assert.Equal(("FAKTURAXL", 3, 0, 2), (import1.FormCode, import1.DocumentsCreated, import1.DocumentsCompleted, import1.ContractorsCreated));
-        Assert.False(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromV7.Id));
-        Assert.False(await db.FakturaXlDocumentLinks.AnyAsync(x => x.ExternalId == 102));
+        Assert.Equal(("FAKTURAXL", 3, 1, 2), (import1.FormCode, import1.DocumentsCreated, import1.DocumentsCompleted, import1.ContractorsCreated));
+        Assert.True(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromV7.Id));
         Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
         Assert.False(await db.FakturaXlFetchDocuments.AnyAsync(x => x.FetchId == fetch1.Id));
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1.Id}/save", null)).StatusCode);
-        db.VatRegisterEntries.Remove(registered);
-        await db.SaveChangesAsync();
 
-        // Kolejne pobranie uzupełnia pominiętą fakturę; zapisane wcześniej — bez zmian.
+        // Kolejne pobranie tej samej treści: bez zmian i bez pytań.
         var fetch1b = await Fetch();
         var preview1b = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch1b.Id}/preview", Web))!;
-        Assert.Equal(("Fill", 3), (preview1b.Rows.Single(x => x.ExternalId == 102).Action, preview1b.Count("Same")));
+        Assert.Equal((4, 0), (preview1b.Count("Same"), preview1b.Rows.Count(x => x.Question is not null)));
         using var save1b = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1b.Id}/save", null);
         Assert.Equal(HttpStatusCode.OK, save1b.StatusCode);
         var import1b = (await save1b.Content.ReadFromJsonAsync<VatImportItem>(Web))!;
-        Assert.Equal((0, 1, 0), (import1b.DocumentsCreated, import1b.DocumentsCompleted, import1b.ContractorsCreated));
+        Assert.Equal((0, 0, 0), (import1b.DocumentsCreated, import1b.DocumentsCompleted, import1b.ContractorsCreated));
+        db.VatRegisterEntries.Remove(registered);
+        await db.SaveChangesAsync();
 
         // Koszt: dostawca z <nabywca> jako wystawca i sprzedawca, firma jako nabywca; data wpływu z listy.
         var kinds = await db.DocumentKinds.ToDictionaryAsync(x => x.Id, x => x.Symbol);
@@ -245,6 +242,31 @@ public sealed class FakturaXlSqlTests
         Assert.Equal((2, -30m), (await db.DocumentLines.CountAsync(x => x.DocumentId == correction.Id),
             (await db.DocumentVatSummaries.SingleAsync(x => x.DocumentId == correction.Id)).NetAmount!.Value));
         Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordId == sale101 && x.Operation == "Update" && x.CorrelationId.StartsWith("fakturaxl")));
+
+        // ADR-092 §11.30: ta sama treść z FakturaXL przywraca dokument poprawiony ręcznie i ujęty w ewidencji — po zgodzie; wpis i kategoria pozycji zostają.
+        var category = await db.AccountingCategories.Select(x => x.Id).FirstAsync();
+        await db.DocumentLines.Where(x => x.DocumentId == fromV7.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.AccountingCategoryId, category));
+        db.ChangeTracker.Clear();
+        db.VatRegisterEntries.Add(new() { DocumentId = fromV7.Id, Register = VatRegisterKind.Sale, VatRegisterId = VatRegister.SaleId, Period = 209912 });
+        await db.SaveChangesAsync();
+        async Task<FakturaXlPreviewRow> Row(Guid fetch) => (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch}/preview", Web))!.Rows.Single(x => x.ExternalId == 102);
+        var fetch3 = await Fetch();
+        var asked = await Row(fetch3.Id);
+        Assert.Equal(("Edited", "zmieniony w VATowcu, jest w rejestrze VAT (12.2099)"), (asked.Action, asked.Question!.Text));
+        async Task<int> Again(Guid fetch, params string[] agreements)
+        {
+            using var response = await client.PostAsJsonAsync($"{root}/fakturaxl/fetches/{fetch}/save", new FakturaXlSaveRequest(agreements));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<VatImportItem>(Web))!.DocumentsCompleted;
+        }
+        Assert.Equal(0, await Again(fetch3.Id, "zgoda na coś innego"));
+        Assert.Equal("poprawka ręczna", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == fromV7.Id)).Notes);
+        var fetch4 = await Fetch();
+        Assert.Equal(1, await Again(fetch4.Id, (await Row(fetch4.Id)).Question!.Agreement));
+        var restored = await db.Documents.AsNoTracking().SingleAsync(x => x.Id == fromV7.Id);
+        Assert.NotEqual("poprawka ręczna", restored.Notes);
+        Assert.Equal((41m, category), await db.DocumentLines.Where(x => x.DocumentId == fromV7.Id).Select(x => ValueTuple.Create(x.NetAmount!.Value, x.AccountingCategoryId!.Value)).SingleAsync());
+        Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == fromV7.Id && x.Period == 209912));
 
         // Faktura z KSeF: lista czekających i dodanie do kosztów z rodzajem KPiR.
         var ksef = (await client.GetFromJsonAsync<FakturaXlKsefInvoice[]>($"{root}/fakturaxl/ksef?period=209910", Web))!;

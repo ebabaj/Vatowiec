@@ -494,34 +494,4 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
 
     private static string[] Unclear(JpkVatRow row) => row.Register != VatRegisterKind.Sale ? []
         : [.. JpkVatMapping.SaleSummary(row).Where(x => x.RateCode is null).Select(x => JpkVatMapping.RateUnclear(x.Net, x.Vat))];
-
-    // Plan zapisu jest ponownie sprawdzany po uzyskaniu blokad DocumentCreate i VatRegister.
-    public static async Task<string?> ReplacementConflict(CompanyDbContext db, IEnumerable<int> targets, bool fromKsef, CancellationToken ct)
-    {
-        var ids = targets.ToList();
-        if (ids.Count == 0) return null;
-        if (ids.Distinct().Count() != ids.Count)
-            return "Konflikt importu — kilka faktur wskazuje ten sam dokument.";
-        if (!fromKsef && (await Documents.KsefSubmissions.Locked(db, ids, ct)).Order().FirstOrDefault() is > 0 and var sending)
-            return $"Konflikt importu — dokument {sending} jest właśnie wysyłany do KSeF.";
-        var registered = await db.VatRegisterEntries.Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.DocumentId)
-            .Select(x => new { x.DocumentId, x.Period }).FirstOrDefaultAsync(ct);
-        if (registered is not null)
-            return $"Konflikt importu — dokument {registered.DocumentId} jest w ewidencji VAT za {registered.Period}. Sprawdź dokument i wpis przed zastąpieniem treści.";
-        if (await db.KpirEntries.Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.DocumentId).Select(x => new { x.DocumentId, x.Period }).FirstOrDefaultAsync(ct) is { } booked)
-            return $"Konflikt importu — dokument {booked.DocumentId} jest w księdze za {ClosedPeriodAreas.Month(booked.Period)}. Sprawdź dokument i wpis przed zastąpieniem treści.";
-        if (await db.RevenueEntries.Where(x => x.DocumentId != null && ids.Contains(x.DocumentId.Value)).OrderBy(x => x.DocumentId).Select(x => new { x.DocumentId, x.Period }).FirstOrDefaultAsync(ct) is { } recorded)
-            return $"Konflikt importu — dokument {recorded.DocumentId} jest w ewidencji przychodów za {ClosedPeriodAreas.Month(recorded.Period)}. Sprawdź dokument i wpis przed zastąpieniem treści.";
-        var history = (await db.DocumentChanges.AsNoTracking().Where(x => x.RecordType == "Document" && ids.Contains(x.RecordId))
-            .Select(x => new { x.RecordId, x.CorrelationId }).ToListAsync(ct)).ToLookup(x => x.RecordId, x => x.CorrelationId);
-        foreach (var id in ids)
-        {
-            if (!history[id].Any() || history[id].Any(x => !KsefDocumentImporter.IsImport(x)))
-                return $"Konflikt importu — dokument {id} zawiera dane ręczne lub nie można potwierdzić ich źródła.";
-            // Samo powiązanie ze skrzynką (ADR-055 §11) nie oznacza, że treść jest z KSeF — świadczy o tym historia dokumentu.
-            if (!fromKsef && history[id].Any(x => x.StartsWith("ksef-", StringComparison.Ordinal)))
-                return $"Konflikt importu — dokument {id} pochodzi z KSeF.";
-        }
-        return null;
-    }
 }

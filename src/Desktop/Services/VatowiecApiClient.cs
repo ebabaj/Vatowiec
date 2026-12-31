@@ -390,7 +390,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<FakturaXlFetchItem[]> FakturaXlFetches(Guid companyId) => throw new NotSupportedException();
     Task<FakturaXlFetchItem> StartFakturaXlFetch(Guid companyId, FakturaXlFetchRequest value) => throw new NotSupportedException();
     Task<FakturaXlPreview> FakturaXlPreview(Guid companyId, Guid fetchId) => throw new NotSupportedException();
-    Task<VatImportItem> SaveFakturaXlFetch(Guid companyId, Guid fetchId) => throw new NotSupportedException();
+    Task<VatImportItem> SaveFakturaXlFetch(Guid companyId, Guid fetchId, string[] agreements) => throw new NotSupportedException();
     Task<FakturaXlKsefInvoice[]> FakturaXlKsef(Guid companyId, int period) => throw new NotSupportedException();
     Task<FakturaXlAddToCostsResponse> AddFakturaXlToCosts(Guid companyId, long ksefId, FakturaXlAddToCostsRequest value) => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> ExchangeRateAdministration() => throw new NotSupportedException();
@@ -932,7 +932,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<FakturaXlFetchItem[]> FakturaXlFetches(Guid companyId) => Get<FakturaXlFetchItem[]>($"api/v1/companies/{companyId}/fakturaxl/fetches");
     public Task<FakturaXlFetchItem> StartFakturaXlFetch(Guid companyId, FakturaXlFetchRequest value) => Write<FakturaXlFetchItem>($"api/v1/companies/{companyId}/fakturaxl/fetches", value, false);
     public Task<FakturaXlPreview> FakturaXlPreview(Guid companyId, Guid fetchId) => Get<FakturaXlPreview>($"api/v1/companies/{companyId}/fakturaxl/fetches/{fetchId}/preview");
-    public Task<VatImportItem> SaveFakturaXlFetch(Guid companyId, Guid fetchId) => Write<VatImportItem>($"api/v1/companies/{companyId}/fakturaxl/fetches/{fetchId}/save", new { }, false);
+    public Task<VatImportItem> SaveFakturaXlFetch(Guid companyId, Guid fetchId, string[] agreements) =>
+        Write<VatImportItem>($"api/v1/companies/{companyId}/fakturaxl/fetches/{fetchId}/save", new FakturaXlSaveRequest(agreements), false);
     public Task<FakturaXlKsefInvoice[]> FakturaXlKsef(Guid companyId, int period) => Get<FakturaXlKsefInvoice[]>($"api/v1/companies/{companyId}/fakturaxl/ksef?period={period}");
     public Task<FakturaXlAddToCostsResponse> AddFakturaXlToCosts(Guid companyId, long ksefId, FakturaXlAddToCostsRequest value) =>
         Write<FakturaXlAddToCostsResponse>($"api/v1/companies/{companyId}/fakturaxl/ksef/{ksefId}/costs", value, false);
