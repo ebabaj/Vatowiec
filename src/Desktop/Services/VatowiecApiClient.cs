@@ -96,6 +96,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<string> RevenuePrint(Guid companyId, int from, int to) => throw new NotSupportedException();
     Task<string> LumpSumPrint(Guid companyId, int year, int contactId) => throw new NotSupportedException();
     Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) => throw new NotSupportedException();
+    Task<LumpSumYearResponse[]> LumpSumEveryone(Guid companyId, int year) => throw new NotSupportedException();
     Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) => throw new NotSupportedException();
     Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) => throw new NotSupportedException();
     Task SaveLumpSumItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => throw new NotSupportedException();
@@ -1122,6 +1123,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Encoding.UTF8.GetString(await GetBytes($"api/v1/companies/{companyId}/lump-sum/{year}/print?contactId={contactId}"));
     public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) =>
         Get<LumpSumYearResponse>($"api/v1/companies/{companyId}/lump-sum/{year}" + (contactId is { } id ? $"?contactId={id}" : ""));
+    public Task<LumpSumYearResponse[]> LumpSumEveryone(Guid companyId, int year) =>
+        Get<LumpSumYearResponse[]>($"api/v1/companies/{companyId}/lump-sum/{year}/all");
     public Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) =>
         Get<LumpSumSaved[]>($"api/v1/companies/{companyId}/lump-sum/calculations?contactId={contactId}&period={period}");
     public Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) =>

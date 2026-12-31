@@ -176,6 +176,7 @@ public sealed class LumpSumApiSqlTests
         await db.SaveChangesAsync();
         var year = await Year();
         Assert.Null(year.Problem);
+        Assert.Equal(JsonSerializer.Serialize(year), JsonSerializer.Serialize(Assert.Single(await Ok<LumpSumYearResponse[]>(read.GetAsync(ryc + "/2027/all"))))); // §5.1: ta sama odpowiedź w odczycie wszystkich
         Assert.Equal([1_525m, 150m], year.Periods.Select(x => x.Values.Due!.Value));
         Assert.Equal((AdvancePaymentModes.Monthly, "RYC-2027-1"), (year.Mode, year.RulesVersion));
 

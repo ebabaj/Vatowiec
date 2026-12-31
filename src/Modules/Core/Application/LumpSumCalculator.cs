@@ -91,6 +91,30 @@ public static class LumpSumCalculator
         }
     }
 
+    // Działalność według stawek: udział w ewidencji (zaokrąglany raz na stawkę), przychody spoza firmy, dane otwarcia.
+    private static LumpSumAmount[] BusinessAmounts(LumpSumInput input, IEnumerable<LumpSumAdjustmentAmount> adjustments, int since, int to) =>
+        LumpSumAmount.Sum(input.Months.Where(x => x.Period / 100 == input.Year && x.Period % 100 >= since && x.Period % 100 <= to)
+            .SelectMany(m => m.Amounts.Select(a => (a.Rate, m.ShareNumerator, m.ShareDenominator, a.Amount)))
+            .GroupBy(x => x.Rate)
+            .Select(g => new LumpSumAmount(g.Key, Cents(g.GroupBy(x => (x.ShareNumerator, x.ShareDenominator))
+                .Sum(s => s.Sum(x => x.Amount) * s.Key.ShareNumerator / s.Key.ShareDenominator))))
+            .Concat(adjustments.Where(x => LumpSumAdjustmentKinds.NeedsRate(x.Kind) && x.Period % 100 >= since && x.Period % 100 <= to).Select(x => new LumpSumAmount(x.Rate ?? 0, x.Amount))));
+
+    // Przychody samego okresu — tylko do pokazania i sumowania (ADR-085 §5.1), nie wchodzą do obliczenia. Działalność to różnica sum od początku roku,
+    // więc okresy razem dają dokładnie kwotę roku, bez groszy z zaokrąglania udziału.
+    public static LumpSumPeriodRevenue RevenueOf(LumpSumInput input, int period)
+    {
+        var to = period % 100;
+        var since = input.Mode == AdvancePaymentModes.Quarterly ? to - 2 : to;
+        var adjustments = input.Adjustments.Where(x => x.Period / 100 == input.Year).ToArray();
+        decimal Business(int month) => BusinessAmounts(input, adjustments, 1, month).Sum(x => x.Amount);
+        bool In(int month) => month >= since && month <= to;
+        return new(Business(to) - Business(since - 1),
+            adjustments.Where(x => x.Kind == LumpSumAdjustmentKinds.OpeningRent && In(x.Period % 100)).Sum(x => x.Amount)
+                + input.Rents.Where(x => x.ReceivedOn.Year == input.Year && In(x.ReceivedOn.Month)).Sum(x => x.Amount),
+            [.. input.Months.Where(x => x.Period / 100 == input.Year && In(x.Period % 100)).OrderBy(x => x.Period).Select(x => new LumpSumShare(x.ShareNumerator, x.ShareDenominator)).Distinct()]);
+    }
+
     private static LumpSumPeriod Calculate(LumpSumInput input, TaxRuleSet rules, int period, State state, int? blocked)
     {
         var blocking = new List<string>();
@@ -105,13 +129,7 @@ public static class LumpSumCalculator
         decimal Paid(string kind, int since, int to) =>
             input.Contributions.Where(x => x.Kind == kind && x.PaidOn.Year == input.Year && x.PaidOn.Month >= since && x.PaidOn.Month <= to).Sum(x => x.Amount);
 
-        // Działalność według stawek: udział w ewidencji (zaokrąglany raz na stawkę), przychody spoza firmy, dane otwarcia.
-        LumpSumAmount[] Business(int since, int to) => LumpSumAmount.Sum(input.Months.Where(x => x.Period / 100 == input.Year && x.Period % 100 >= since && x.Period % 100 <= to)
-            .SelectMany(m => m.Amounts.Select(a => (a.Rate, m.ShareNumerator, m.ShareDenominator, a.Amount)))
-            .GroupBy(x => x.Rate)
-            .Select(g => new LumpSumAmount(g.Key, Cents(g.GroupBy(x => (x.ShareNumerator, x.ShareDenominator))
-                .Sum(s => s.Sum(x => x.Amount) * s.Key.ShareNumerator / s.Key.ShareDenominator))))
-            .Concat(adjustments.Where(x => LumpSumAdjustmentKinds.NeedsRate(x.Kind) && x.Period % 100 >= since && x.Period % 100 <= to).Select(x => new LumpSumAmount(x.Rate ?? 0, x.Amount))));
+        LumpSumAmount[] Business(int since, int to) => BusinessAmounts(input, adjustments, since, to);
         decimal RentIn(int since, int to) => Adjustment(LumpSumAdjustmentKinds.OpeningRent, since, to)
             + input.Rents.Where(x => x.ReceivedOn.Year == input.Year && x.ReceivedOn.Month >= since && x.ReceivedOn.Month <= to).Sum(x => x.Amount);
 

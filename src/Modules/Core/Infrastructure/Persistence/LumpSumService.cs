@@ -21,16 +21,29 @@ public sealed class LumpSumService(CompanyDbContext db, TimeProvider clock, TaxR
         List<LumpSumAdjustment> Adjustments, List<LumpSumPayment> Payments, List<PrivateRentRevenue> Rents, List<LumpSumCalculation> Saved,
         TaxOwnValueItem[] Own);
 
-    private async Task<Loaded> Load(int year, int? contactId, CancellationToken ct)
+    // Dane firmy wspólne dla wszystkich właścicieli roku — czytane raz, więc każdy jest liczony z tej samej ewidencji (§5.1).
+    private sealed record FirmYear(int Year, IncomeTaxOwner[] Owners, LumpSumMonth[] Records, IncomeTaxFirmTerms[] Terms, IncomeTaxOwnedContribution[] Contributions);
+
+    private async Task<FirmYear> Firm(int year, int? contactId, CancellationToken ct)
     {
         var owners = await _store.Owners(ct);
-        if (TaxItemStore.Taxpayer(year, contactId, owners) is not { } id)
-            return new(owners, null, "Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null, [], null, [], [], [], [], []);
+        if (TaxItemStore.Taxpayer(year, contactId, owners) is null) return new(year, owners, [], [], []);
         var (january, december) = (year * 100 + 1, year * 100 + 12);
         var records = (await db.RevenueEntries.AsNoTracking().Where(x => x.Period >= january && x.Period <= december)
                 .SelectMany(x => x.Amounts, (x, a) => new { x.Period, a.Rate, a.Amount })
                 .GroupBy(x => new { x.Period, x.Rate }).Select(g => new { g.Key.Period, g.Key.Rate, Amount = g.Sum(x => x.Amount) }).ToListAsync(ct))
             .GroupBy(x => x.Period).Select(g => new LumpSumMonth(g.Key, [.. g.Select(x => new LumpSumAmount(x.Rate, x.Amount))])).ToArray();
+        return new(year, owners, records, await _store.Firm(ct), await _store.Contributions(year, ct));
+    }
+
+    private async Task<Loaded> Load(int year, int? contactId, CancellationToken ct) => await Load(await Firm(year, contactId, ct), contactId, ct);
+
+    private async Task<Loaded> Load(FirmYear firm, int? contactId, CancellationToken ct)
+    {
+        var (year, owners, records) = (firm.Year, firm.Owners, firm.Records);
+        if (TaxItemStore.Taxpayer(year, contactId, owners) is not { } id)
+            return new(owners, null, "Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null, [], null, [], [], [], [], []);
+        var (january, december) = (year * 100 + 1, year * 100 + 12);
         var (from, to) = (new DateOnly(year, 1, 1), new DateOnly(year, 12, 31));
         var rents = await db.PrivateRentRevenues.AsNoTracking().Where(x => x.ContactId == id && x.ReceivedOn >= from && x.ReceivedOn <= to)
             .OrderBy(x => x.ReceivedOn).ThenBy(x => x.Id).ToListAsync(ct);
@@ -44,8 +57,8 @@ public sealed class LumpSumService(CompanyDbContext db, TimeProvider clock, TaxR
             .OrderBy(x => x.Period).ThenByDescending(x => x.Version).ToListAsync(ct);
         var last = _store.LastPeriod(year, records.Select(x => x.Period).Concat(adjustments.Select(x => x.Period)).Concat(rents.Select(x => x.ReceivedOn.Year * 100 + x.ReceivedOn.Month)));
         var own = await _store.OwnValues(id, year, ct);
-        var (problem, input) = LumpSumSetup.Build(book, new(year, last, id, owners, await _store.Firm(ct), records,
-            [.. rents.Select(x => new LumpSumRent(x.ReceivedOn, x.Amount, x.RelatedParty))], await _store.Contributions(year, ct),
+        var (problem, input) = LumpSumSetup.Build(book, new(year, last, id, owners, firm.Terms, records,
+            [.. rents.Select(x => new LumpSumRent(x.ReceivedOn, x.Amount, x.RelatedParty))], firm.Contributions,
             [.. adjustments.Select(x => new LumpSumAdjustmentAmount(x.Period, x.Kind, x.Amount, x.Rate))], [.. payments.Select(x => new IncomeTaxPaymentAmount(x.Period, x.Amount))],
             losses.SelectMany(x => x.Deductions).Where(x => x.Year == year).Sum(x => x.Amount), choice?.Mode, choice?.JointRent ?? false, choice?.Method, TaxItemStore.Amounts(own)));
         return new(owners, id, problem, input, input is null ? [] : LumpSumCalculator.Calculate(book, input), choice, adjustments, payments, rents, saved, own);
@@ -72,15 +85,29 @@ public sealed class LumpSumService(CompanyDbContext db, TimeProvider clock, TaxR
             rows, [], [], rows.Sum(r => r.Tax), TaxStepResult.TaxDeduction(steps), steps), x.ActorName, x.SavedAtUtc, x.Method);
     }
 
-    public async Task<LumpSumYearResponse> Year(int year, int? contactId, CancellationToken ct)
+    public async Task<LumpSumYearResponse> Year(int year, int? contactId, CancellationToken ct) =>
+        await Response(year, await Load(year, contactId, ct), await _store.ClosedPeriods(year, ct), ct);
+
+    // §5.1: rozliczenia wszystkich właścicieli — każde dokładnie takie samo jak odczytane osobno (Year), w kolejności właścicieli.
+    // Bez podatnika — jedna odpowiedź z przyczyną.
+    public async Task<LumpSumYearResponse[]> Everyone(int year, CancellationToken ct)
     {
-        var data = await Load(year, contactId, ct);
+        var firm = await Firm(year, null, ct);
         var closed = await _store.ClosedPeriods(year, ct);
+        var result = new List<LumpSumYearResponse>();
+        foreach (var contactId in firm.Owners.Length == 0 ? [null] : firm.Owners.Select(x => (int?)x.ContactId))
+            result.Add(await Response(year, await Load(firm, contactId, ct), closed, ct));
+        return [.. result];
+    }
+
+    private async Task<LumpSumYearResponse> Response(int year, Loaded data, HashSet<int> closed, CancellationToken ct)
+    {
         var numbers = await _store.DocumentNumbers(data.Adjustments.Select(x => x.DocumentId), ct);
         var rows = data.Periods.Select(x =>
         {
             var saved = data.Saved.FirstOrDefault(s => s.Period == x.Period) is { } row ? Saved(row) : null;
-            return new LumpSumPeriodRow(x, Token(data.Input!, x), saved, saved is not null && Key(saved.Mode, saved.Method, saved.Values) != Key(data.Input!.Mode, data.Input.Method, x), closed.Contains(x.Period));
+            return new LumpSumPeriodRow(x, Token(data.Input!, x), saved, saved is not null && Key(saved.Mode, saved.Method, saved.Values) != Key(data.Input!.Mode, data.Input.Method, x), closed.Contains(x.Period))
+            { PeriodRevenue = LumpSumCalculator.RevenueOf(data.Input!, x.Period) };
         }).ToArray();
         var rules = TaxItemStore.Rules(book, IncomeTaxForms.LumpSum, year);
         // Zeznanie liczy się zawsze od początku roku, także gdy okresy rozlicza się każdy osobno.

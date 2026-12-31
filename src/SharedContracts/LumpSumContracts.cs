@@ -163,7 +163,15 @@ public static class LumpSumItems
 public sealed record LumpSumSaved(int Id, int Version, string Mode, string RulesVersion, LumpSumPeriod Values, string ActorName, DateTimeOffset SavedAtUtc,
     string? Method = null);
 
-public sealed record LumpSumPeriodRow(LumpSumPeriod Values, string Token, LumpSumSaved? Saved, bool ChangedAfterSave, bool IsClosed);
+// Przychody samego okresu, bez wcześniejszych miesięcy i niezależnie od sposobu liczenia; Shares — udziały w firmie w miesiącach okresu, po kolei.
+public sealed record LumpSumShare(int Numerator, int Denominator);
+
+public sealed record LumpSumPeriodRevenue(decimal Business, decimal Rent, LumpSumShare[] Shares);
+
+public sealed record LumpSumPeriodRow(LumpSumPeriod Values, string Token, LumpSumSaved? Saved, bool ChangedAfterSave, bool IsClosed)
+{
+    public LumpSumPeriodRevenue? PeriodRevenue { get; init; }
+}
 
 public sealed record LumpSumYearResponse(int Year, IncomeTaxOwner[] Owners, int? ContactId, string? Mode, string? RulesVersion, string? RulesSource,
     LumpSumPeriodRow[] Periods, string? Problem, LumpSumYearItem? Choice, LumpSumAdjustmentItem[] Adjustments, IncomeTaxPaymentItem[] Payments, PrivateRentItem[] Rents)

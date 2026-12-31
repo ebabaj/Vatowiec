@@ -54,6 +54,9 @@ public static class RevenueEndpoints
         var root = companies.MapGroup("/{companyId:guid}/lump-sum").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         root.MapGet("/{year:int}", (Guid companyId, int year, int? contactId, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Read(companyId, http, s, (db, rules, ct) => Box(new LumpSumService(db, s.Clock, rules).Year(year, contactId, ct))));
+        // §5.1: wszyscy właściciele naraz — do jednej tabeli.
+        root.MapGet("/{year:int}/all", (Guid companyId, int year, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Read(companyId, http, s, (db, rules, ct) => Box(new LumpSumService(db, s.Clock, rules).Everyone(year, ct))));
         root.MapGet("/{year:int}/print", (Guid companyId, int year, int? contactId, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Print(companyId, http, s, PrintKindCodes.LumpSum, async (db, rules, ct) =>
             {
