@@ -4,7 +4,8 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Application;
 
-// ADR-075: plik JPK_V7M(3) / JPK_V7K(3) — model i sprawdzenia przed budową; pola pliku opisuje JpkDefinitionDefaults (ADR-089). Bez EF: dane z bazy składa API.
+// ADR-075: plik JPK_V7M / JPK_V7K — model i sprawdzenia przed budową; pola pliku opisuje JpkDefinitionDefaults (ADR-089). Bez EF: dane z bazy składa API.
+// Wzór (3) — okresy od lutego 2026, wzór (2) — 01.2022–01.2026, także w korektach składanych później (§13).
 // Kolejność elementów, pary pól i wzory — według XSD crd.gov.pl/wzor/2025/12/19/14090 (V7M) i …/14089 (V7K) oraz broszury
 // MF „JPK_VAT z deklaracją od 1 lutego 2026 r.” (s. 4–6, 14–15, 42, 49–67, 69–75).
 public static class JpkV7Forms
@@ -20,7 +21,7 @@ public sealed record JpkV7Subject(string? TaxId, bool IsNaturalPerson, string? F
     DateOnly? BirthDate, string? Email, string? Phone);
 
 // Wiersz pliku (SprzedazWiersz / ZakupWiersz) — po złożeniu wierszy ewidencji o wspólnej Lp. KsefMarker: numer KSeF
-// albo OFF / BFK / DI. SecondDate: DataSprzedazy (sprzedaż) albo DataWplywu (zakup) — pomijana, gdy równa dacie wystawienia.
+// albo OFF / BFK / DI (pusty — tylko przed lutym 2026, bo wzór (2) ich nie ma). SecondDate: DataSprzedazy (sprzedaż) albo DataWplywu (zakup) — pomijana, gdy równa dacie wystawienia.
 public sealed record JpkV7Row(string Register, int Lp, string? CountryCode, string Number, string Name, string DocumentNumber,
     DateOnly IssueDate, DateOnly? SecondDate, string KsefMarker, IReadOnlySet<string> Markers, IReadOnlyDictionary<string, decimal> Amounts,
     DateOnly? PaymentDueDate, DateOnly? PaidDate, IReadOnlyList<int> EntryIds, int? ContractorId = null)
@@ -59,8 +60,9 @@ public static class JpkV7Writer
     {
         var errors = new List<string>();
         if (!JpkV7Forms.IsKnown(file.Form)) errors.Add("Forma JPK firmy nie jest ustawiona (Ustawienia firmy → Podatki: JPK_V7M albo JPK_V7K).");
-        if (file.Year * 100 + file.Month < JpkV7Fields.FirstPeriod)
-            errors.Add("Wzór JPK_V7(3) dotyczy okresów od lutego 2026; wcześniejszych okresów program nie wytwarza.");
+        var period = file.Year * 100 + file.Month;
+        if (period < JpkV7Fields.FirstFilePeriod)
+            errors.Add("Program wytwarza JPK_VAT za okresy od stycznia 2022 (wzory JPK_V7(2) i JPK_V7(3)). Plik za wcześniejszy okres złóż w innym programie.");
         if (file.Purpose is not (1 or 2)) errors.Add("Nieznany cel złożenia.");
         if (file.TaxOfficeCode is not { Length: 4 } office || !office.All(char.IsAsciiDigit))
             errors.Add("Brak kodu urzędu skarbowego (VAT) w parametrach firmy.");
@@ -68,17 +70,24 @@ public static class JpkV7Writer
         if (file.Form == JpkV7Forms.Quarterly && file.Declaration is not null && file.Month % 3 != 0)
             errors.Add("W JPK_V7K deklaracja za kwartał jest tylko w pliku za trzeci miesiąc kwartału.");
         errors.AddRange(JpkSubject.Errors(file.Subject, emailRequired: true));
+        // Kwoty i zaznaczenia, na które wzór tego okresu nie ma miejsca, wstrzymują plik — nigdy nie znikają po cichu.
+        var known = period >= JpkV7Fields.FirstFilePeriod;
+        if (known && file.Declaration is { } declared)
+            errors.AddRange(declared.Amounts.Where(x => x.Value != 0).Select(x => x.Key).Concat(declared.Flags).Select(x => JpkV7Fields.MissingField(x, period)).OfType<string>());
+        var nameLength = JpkV7Fields.MaxNameLength(period);
         foreach (var row in (file.Sales ?? []).Concat(file.Purchases ?? []))
         {
             var label = $"Wiersz {row.Lp} ({Side(row)})";
             if (string.IsNullOrWhiteSpace(row.DocumentNumber)) errors.Add($"{label} — brak numeru dowodu.");
             else if (row.DocumentNumber.Length > 256) errors.Add($"{label} — numer dowodu ma więcej niż 256 znaków.");
             if (row.Number.Length > 50) errors.Add($"{label} — numer podatkowy kontrahenta przekracza 50 znaków.");
-            if (row.Name.Length > 512) errors.Add($"{label} — nazwa kontrahenta przekracza 512 znaków.");
+            if (row.Name.Length > nameLength) errors.Add($"{label} — nazwa kontrahenta przekracza {nameLength} znaków.");
             if (row.Amounts.Values.Any(x => decimal.Round(x, 2) != x)) errors.Add($"{label} — kwota ma więcej niż dwa miejsca dziesiętne.");
             if (row.Register == VatRegisterKind.Sale && ReliefError(row.Markers.Contains(JpkV7Fields.BasisCorrection),
                 row.PaymentDueDate, row.PaidDate, row.Amounts.Values) is { } problem) errors.Add($"{label} — {problem}");
-            if (string.IsNullOrEmpty(row.KsefMarker)) errors.Add($"Wiersz {row.Lp} ({Side(row)}): brak numeru KSeF albo oznaczenia OFF / BFK / DI.");
+            if (known) errors.AddRange(row.Amounts.Where(x => x.Value != 0).Select(x => JpkV7Fields.MissingField(x.Key, period))
+                .Concat(row.Markers.Select(x => JpkV7Fields.MissingMarker(x, period))).OfType<string>().Select(x => $"{label} — {x}"));
+            if (JpkV7Fields.HasKsefMarkers(period) && string.IsNullOrEmpty(row.KsefMarker)) errors.Add($"Wiersz {row.Lp} ({Side(row)}): brak numeru KSeF albo oznaczenia OFF / BFK / DI.");
         }
         return errors;
     }

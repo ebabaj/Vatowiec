@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Vatowiec.Tests;
 
-// ADR-075: plik JPK_V7M(3) / JPK_V7K(3) — budowa, oficjalny XSD, wzory deklaracji, wiersze pliku. Dane fikcyjne.
+// ADR-075: plik JPK_V7M(3) / JPK_V7K(3) (wzór (2): JpkV7SecondVersionTests) — budowa, oficjalny XSD, wzory deklaracji, wiersze pliku. Dane fikcyjne.
 public sealed class JpkV7Tests
 {
     private const string Ksef = "1234563218-20260310-ABCDEF123456-01";
@@ -70,7 +70,7 @@ public sealed class JpkV7Tests
         var sales = new[] { Sale(1, 1000m, 230m) };
         var purchases = new[] { Purchase(1, 800m, 184m) };
         var text = Text(File(form, month, JpkV7DeclarationCalculator.Calculate(sales, purchases, new()).Declaration, sales, purchases));
-        var target = JpkV7Schema.Namespace(form);
+        var target = JpkV7Schema.Namespace(form, 202600 + month);
         Assert.Contains($"<JPK xmlns=\"{target}\"", text, StringComparison.Ordinal);
         Assert.Contains("<Naglowek>", text, StringComparison.Ordinal);
         Assert.Contains("<WariantFormularza>3</WariantFormularza>", text, StringComparison.Ordinal);
@@ -250,7 +250,6 @@ public sealed class JpkV7Tests
         Assert.Null(Value(xml, "Telefon"));
         var errors = JpkV7Writer.Check(File(JpkV7Forms.Monthly, 3, null, [], [], subject: person with { Email = null, BirthDate = null }) with { TaxOfficeCode = null });
         Assert.Equal(3, errors.Count);
-        Assert.Contains(JpkV7Writer.Check(new(JpkV7Forms.Monthly, 1, "1210", 2026, 1, Created, null, Company, null, [], [])), x => x.Contains("lutego 2026", StringComparison.Ordinal));
     }
 
     [Fact]

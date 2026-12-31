@@ -130,10 +130,10 @@ public static class JpkDataCatalog
     };
 }
 
-// Pola deklaracji VAT-7/VAT-7K. Kwoty i zaznaczenia mają w pliku inny rodzaj wartości.
+// Pola deklaracji VAT-7/VAT-7K (obu wzorów JPK_V7; P_57 tylko w (2), P_360 tylko w (3)). Kwoty i zaznaczenia mają w pliku inny rodzaj wartości.
 public static class JpkVatNames
 {
-    public static readonly string[] Flags = ["P_540", "P_55", "P_56", "P_560", "P_58", "P_59", "P_63", "P_64", "P_65", "P_66", "P_660", "P_67"];
+    public static readonly string[] Flags = ["P_540", "P_55", "P_56", "P_560", "P_57", "P_58", "P_59", "P_63", "P_64", "P_65", "P_66", "P_660", "P_67"];
     public static readonly string[] Amounts =
     [
         .. Enumerable.Range(10, 27).Select(x => $"P_{x}"), "P_360", .. Enumerable.Range(37, 18).Select(x => $"P_{x}"), "P_60", "P_62", "P_68", "P_69"

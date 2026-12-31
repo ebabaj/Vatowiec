@@ -737,7 +737,7 @@ i terminy ryczałtu, skali i podatku liniowego są w zestawach reguł z formuła
 | VAT-002 | Okres podatkowy, daty obowiązku, odliczenia, oznaczenia i procedury | P0 |
 | VAT-003 | Obsługa transakcji krajowych i wybranych zagranicznych, po uprzednim zdefiniowaniu zakresu | P1 |
 | VAT-004 | Weryfikacja i zestawienie naliczonego/należnego VAT, kwot do zapłaty/przeniesienia/zwrotu — zestawienie roczne wdrożone: [ADR-108](docs/adr/ADR-108-zestawienie-roczne-vat.md), [instrukcja](docs/zestawienie-roczne-vat.md) | P1 |
-| VAT-005 | `JPK_V7M(3)` / `JPK_V7K(3)` według wersji i daty, walidacja XSD i reguł merytorycznych | P1 |
+| VAT-005 | `JPK_V7M` / `JPK_V7K` według wersji i miesiąca pliku ((3) od 02.2026, (2) za 01.2022–01.2026, także korekty), walidacja XSD i reguł merytorycznych | P1 |
 | VAT-006 | Korekty JPK/deklaracji, powiązanie ze złożoną wersją i przyczyną | P1 |
 | VAT-007 | `JPK_PKPIR(3)`, `JPK_EWP(4)`, `JPK_ST(1)` tam, gdzie dotyczą podatnika i okresu — wdrożone, także na żądanie urzędu (ADR-088); definiowanie nowych plików JPK przez administratora — wdrożone (ADR-089, [instrukcja](docs/definicje-plikow-jpk.md)) | P1 |
 | VAT-008 | Rejestr wysyłek, identyfikatory, statusy, UPO, pobieranie i archiwizacja | P1 |
@@ -1023,7 +1023,7 @@ Ważne jest odróżnienie **daty zmiany przepisów** od **daty wydania aktualiza
 
 ### 9.3. Źródła aktualnych standardów — stan rozpoznania 2026-10-21
 
-- JPK_V7M(3), JPK_V7K(3): [MF — pliki do pobrania JPK_VAT](https://www.podatki.gov.pl/podatki-firmowe/jednolity-plik-kontrolny/jpk_vat-z-deklaracja/pliki-do-pobrania) — od 1.02.2026.
+- JPK_V7M(3), JPK_V7K(3): [MF — pliki do pobrania JPK_VAT](https://www.podatki.gov.pl/podatki-firmowe/jednolity-plik-kontrolny/jpk_vat-z-deklaracja/pliki-do-pobrania) — od 1.02.2026. Wzór (2) — okresy 01.2022–01.2026: [JPK_V7M](http://crd.gov.pl/wzor/2021/12/27/11148/schemat.xsd), [JPK_V7K](http://crd.gov.pl/wzor/2021/12/27/11149/schemat.xsd).
 - JPK_PKPIR(3), JPK_EWP(4), JPK_ST(1): [MF — JPK_PD](https://podatki.gov.pl/podatki-firmowe/jednolity-plik-kontrolny/jpk_pd/pliki-do-pobrania-jpk_pd). Obowiązek dla danego podatnika i okresu należy sprawdzić osobno.
 - KSeF 2.0: [MF — wsparcie dla integratorów](https://ksef.podatki.gov.pl/ksef-na-okres-obligatoryjny/wsparcie-dla-integratorow/) — OpenAPI oraz środowiska integracyjne/demo/produkcyjne.
 - e-Deklaracje, XML i UPO: [MF — informacje podstawowe](https://www.podatki.gov.pl/e-deklaracje/informacje-podstawowe) — system FK może w odpowiednim trybie generować i wysyłać XML.

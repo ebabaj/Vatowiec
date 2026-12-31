@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -27,8 +28,9 @@ public sealed record JpkVatRefundTerm(string? Code, string Label)
 public sealed class JpkVatFileViewModel : INotifyPropertyChanged
 {
     public static readonly string[] FlagCodes = ["P_63", "P_64", "P_65", "P_66", "P_660", "P_67"];
-    public static readonly JpkVatRefundTerm[] RefundTerms =
-        [new(null, "—"), .. new[] { "P_540", "P_55", "P_56", "P_560", "P_58" }.Select(x => new JpkVatRefundTerm(x, JpkVatDeclarationFields.FlagLabel(x)))];
+    private static readonly JpkVatRefundTerm NoTerm = new(null, "—");
+    private static JpkVatRefundTerm[] Terms(int period) =>
+        [NoTerm, .. JpkVatDeclarationFields.RefundTermsFor(period).Select(x => new JpkVatRefundTerm(x, JpkVatDeclarationFields.FlagLabel(x)))];
 
     private readonly IVatowiecApiClient api;
     private readonly Guid companyId;
@@ -38,6 +40,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
     private readonly Action<string> report;
     private JpkVatPreviewResponse? preview;
     private string month;
+    private JpkVatRefundTerm refundTerm = NoTerm;
     private bool includeRecords = true, includeDeclaration = true, instructionsAccepted, confirmReplace;
     private Guid? operation;
     private string? resultText, htmlPath;
@@ -53,7 +56,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
     }
 
     // Miesiąc pliku (RRRR-MM); zmiana czyści podgląd — „Przelicz” liczy go od nowa z podpowiedziami.
-    public string Month { get => month; set { month = value; preview = null; Suppliers.Hide(); ChangedAll(); } }
+    public string Month { get => month; set { month = value; preview = null; Suppliers.Hide(); ShowRefundTerms(); ChangedAll(); } }
 
     // Uwaga właściciela 2026-12-13: status VAT dostawców miesiąca pliku — przed wytworzeniem JPK albo w trakcie.
     public VatSupplierCheckViewModel Suppliers { get; }
@@ -68,7 +71,17 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
     public string CashRegisterRelief { get; set; } = "";
     public string Abandoned { get; set; } = "";
     public string Refund { get; set; } = "";
-    public JpkVatRefundTerm RefundTerm { get; set; } = RefundTerms[0];
+    // Terminy według wzoru miesiąca pliku (60 dni tylko do stycznia 2026). Lista jest jedna, a zmieniają się jej pozycje: podmieniona gubiłaby na ekranie
+    // zaznaczenie. Usunięcie wybranej pozycji podaje na chwilę brak wyboru — pomijamy go.
+    public ObservableCollection<JpkVatRefundTerm> RefundTerms { get; } = [.. Terms(JpkV7Fields.FirstPeriod)];
+    private void ShowRefundTerms()
+    {
+        var wanted = Terms(TryPeriod() ?? JpkV7Fields.FirstPeriod);
+        if (!wanted.Contains(refundTerm)) { refundTerm = NoTerm; Changed(nameof(RefundTerm)); }
+        foreach (var gone in RefundTerms.Except(wanted).ToArray()) RefundTerms.Remove(gone);
+        for (var i = 0; i < wanted.Length; i++) if (!RefundTerms.Contains(wanted[i])) RefundTerms.Insert(i, wanted[i]);
+    }
+    public JpkVatRefundTerm RefundTerm { get => refundTerm; set { if (value is not null) refundTerm = value; } }
     public string RefundOffset { get; set; } = "";
     public string RefundOffsetTaxKind { get; set; } = "";
     public string Justification { get; set; } = "";
@@ -116,11 +129,13 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
     private static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
     private static string Money(decimal value) => value.ToString("N2", Pl) + " zł";
 
+    private int? TryPeriod() =>
+        DateTime.TryParseExact((month ?? "").Trim(), ["yyyy-MM", "yyyyMM", "MM.yyyy", "MM/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            ? at.Year * 100 + at.Month : null;
+
     private int? Period()
     {
-        var text = (month ?? "").Trim();
-        if (DateTime.TryParseExact(text, ["yyyy-MM", "yyyyMM", "MM.yyyy", "MM/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
-            return at.Year * 100 + at.Month;
+        if (TryPeriod() is { } period) return period;
         report("Miesiąc w postaci RRRR-MM, np. 2026-10.");
         return null;
     }
@@ -190,7 +205,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         CashRegisterRelief = Text(input.CashRegisterRelief);
         Abandoned = Text(input.Abandoned);
         Refund = Text(input.Refund);
-        RefundTerm = RefundTerms.FirstOrDefault(x => x.Code == input.RefundTerm) ?? RefundTerms[0];
+        RefundTerm = RefundTerms.FirstOrDefault(x => x.Code == input.RefundTerm) ?? NoTerm;
         RefundOffset = Text(input.RefundOffset);
         RefundOffsetTaxKind = input.RefundOffsetTaxKind ?? "";
         Justification = input.Justification ?? "";

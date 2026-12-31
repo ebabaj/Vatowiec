@@ -8,17 +8,19 @@ public sealed record JpkReadyDefinition(JpkDefinition Definition, JpkSchema Sche
     public JpkLedgerBuild Build(JpkFileData data, IReadOnlyList<OwnField>? own = null) => JpkDefinitionWriter.Build(Definition, Schema, data, own);
 }
 
-// ADR-089: definicje programu dla wzorów obowiązujących od 2026 r. — w tym samym formacie co definicje instalacji. Wzory sprzed 2026 r. są w kodzie
-// (JpkLedgerWriters), bo już się nie zmienią.
+// ADR-089: definicje programu dla wzorów obowiązujących od 2026 r. oraz JPK_V7(2) — w tym samym formacie co definicje instalacji. Wzory JPK_PKPIR i JPK_EWP
+// sprzed 2026 r. są w kodzie (JpkLedgerWriters), bo już się nie zmienią.
 public static class JpkDefinitionDefaults
 {
     private static readonly Lazy<JpkReadyDefinition> KpirFile = new(() => Kpir(JpkSchema.BuiltIn("http://jpk.mf.gov.pl/wzor/2024/10/30/10302/", "JPK_PKPIR_3.xsd")));
     private static readonly Lazy<JpkReadyDefinition> RevenueFile = new(() => Revenue(JpkSchema.BuiltIn("http://jpk.mf.gov.pl/wzor/2024/10/30/10301/", "JPK_EWP_4.xsd")));
     private static readonly Lazy<JpkReadyDefinition> AssetsFile = new(() => Assets(JpkSchema.BuiltIn("http://jpk.mf.gov.pl/wzor/2024/11/26/11262/", "JPK_ST_1.xsd")));
-    private static readonly Lazy<JpkReadyDefinition> MonthlyFile = new(() => Vat(JpkSchema.BuiltIn(JpkV7Schema.MonthlyNamespace, "JPK_V7M_3.xsd"), quarterly: false));
-    private static readonly Lazy<JpkReadyDefinition> QuarterlyFile = new(() => Vat(JpkSchema.BuiltIn(JpkV7Schema.QuarterlyNamespace, "JPK_V7K_3.xsd"), quarterly: true));
+    private static readonly Lazy<JpkReadyDefinition> MonthlyFile = new(() => Vat(JpkSchema.BuiltIn(JpkV7Schema.MonthlyNamespace, "JPK_V7M_3.xsd"), quarterly: false, JpkV7Fields.FirstPeriod, JpkDefinition.NoEnd));
+    private static readonly Lazy<JpkReadyDefinition> QuarterlyFile = new(() => Vat(JpkSchema.BuiltIn(JpkV7Schema.QuarterlyNamespace, "JPK_V7K_3.xsd"), quarterly: true, JpkV7Fields.FirstPeriod, JpkDefinition.NoEnd));
+    private static readonly Lazy<JpkReadyDefinition> MonthlyFile2 = new(() => Vat(JpkSchema.BuiltIn(JpkV7Schema.MonthlyNamespace2, "JPK_V7M_2.xsd"), quarterly: false, JpkV7Fields.SecondVersionPeriod, JpkV7Fields.LastSecondVersionPeriod));
+    private static readonly Lazy<JpkReadyDefinition> QuarterlyFile2 = new(() => Vat(JpkSchema.BuiltIn(JpkV7Schema.QuarterlyNamespace2, "JPK_V7K_2.xsd"), quarterly: true, JpkV7Fields.SecondVersionPeriod, JpkV7Fields.LastSecondVersionPeriod));
 
-    public static JpkReadyDefinition[] All => [KpirFile.Value, RevenueFile.Value, AssetsFile.Value, MonthlyFile.Value, QuarterlyFile.Value];
+    public static JpkReadyDefinition[] All => [KpirFile.Value, RevenueFile.Value, AssetsFile.Value, MonthlyFile.Value, QuarterlyFile.Value, MonthlyFile2.Value, QuarterlyFile2.Value];
 
     // Plik schematu wbudowany w program, z którego powstała definicja.
     public static string SchemaFile(string systemCode) => systemCode switch
@@ -28,13 +30,15 @@ public static class JpkDefinitionDefaults
         "JPK_ST (1)" => "JPK_ST_1.xsd",
         "JPK_V7M (3)" => "JPK_V7M_3.xsd",
         "JPK_V7K (3)" => "JPK_V7K_3.xsd",
+        "JPK_V7M (2)" => "JPK_V7M_2.xsd",
+        "JPK_V7K (2)" => "JPK_V7K_2.xsd",
         _ => throw new ArgumentOutOfRangeException(nameof(systemCode), systemCode, "Nieznana definicja programu.")
     };
 
-    private static JpkReadyDefinition New(JpkSchema schema, string name, int from, string[] modes, bool authData, JpkField[] fields, JpkCheck[] checks, int? yearlyFrom = null)
+    private static JpkReadyDefinition New(JpkSchema schema, string name, int from, string[] modes, bool authData, JpkField[] fields, JpkCheck[] checks, int? yearlyFrom = null, int to = JpkDefinition.NoEnd)
     {
         var x = schema.Info;
-        return new(new(x.FormCode, x.SystemCode, x.SchemaVersion, x.Variant, x.Namespace, name, from, JpkDefinition.NoEnd, modes, true, authData, fields, checks, [], YearlyFrom: yearlyFrom), schema);
+        return new(new(x.FormCode, x.SystemCode, x.SchemaVersion, x.Variant, x.Namespace, name, from, to, modes, true, authData, fields, checks, [], YearlyFrom: yearlyFrom), schema);
     }
 
     private static JpkField F(string path, string value, string? condition = null) => new(path, value, Condition: condition);
@@ -161,35 +165,38 @@ public static class JpkDefinitionDefaults
         ], JpkLedgerKinds.FirstAnnualAssetsYear);
     }
 
-    // --- JPK_V7M (3) i JPK_V7K (3) ---
+    // --- JPK_V7M i JPK_V7K: wzór (3) od lutego 2026 i wzór (2) za okresy 01.2022–01.2026 ---
 
-    private static JpkReadyDefinition Vat(JpkSchema schema, bool quarterly)
+    // Wzory różnią się tylko polami, które wskazuje JpkV7Fields: oznaczenia KSeF, K_360, P_360 i P_57.
+    private static JpkReadyDefinition Vat(JpkSchema schema, bool quarterly, int from, int to)
     {
+        static JpkField[] Ksef(string path) => [F($"{path}/NrKSeF", "wiersz.numer_ksef"), F($"{path}/OFF", "wiersz.off"), F($"{path}/BFK", "wiersz.bfk"), F($"{path}/DI", "wiersz.di")];
+        IEnumerable<string> Known(IEnumerable<string> fields) => fields.Where(x => JpkV7Fields.MissingField(x, from) is null);
         static string Name(string field) => field.ToLowerInvariant();
-        static JpkField[] Row(string path, string source, string lp, string number, string name, string proof, string issued, string second, string secondValue) =>
+        JpkField[] Row(string path, string source, string lp, string number, string name, string proof, string issued, string second, string secondValue) =>
         [
             Rows(path, source), F($"{path}/{lp}", "wiersz.lp"), F($"{path}/KodKrajuNadaniaTIN", "wiersz.kraj"), new($"{path}/{number}", "wiersz.nip", JpkMissing.Constant, "BRAK"),
             new($"{path}/{name}", "wiersz.kontrahent", JpkMissing.Constant, "BRAK"), B($"{path}/{proof}", "wiersz.numer_dowodu", "Brak numeru dowodu."), F($"{path}/{issued}", "wiersz.data_wystawienia"),
-            F($"{path}/{second}", secondValue), F($"{path}/NrKSeF", "wiersz.numer_ksef"), F($"{path}/OFF", "wiersz.off"), F($"{path}/BFK", "wiersz.bfk"), F($"{path}/DI", "wiersz.di")
+            F($"{path}/{second}", secondValue), .. JpkV7Fields.HasKsefMarkers(from) ? Ksef(path) : []
         ];
         const string head = "Deklaracja/Naglowek", positions = "Deklaracja/PozycjeSzczegolowe", sale = "Ewidencja/SprzedazWiersz", purchase = "Ewidencja/ZakupWiersz";
-        return New(schema, quarterly ? "JPK_VAT z deklaracją kwartalną" : "JPK_VAT z deklaracją miesięczną", JpkV7Fields.FirstPeriod, [JpkModes.Monthly], true,
+        return New(schema, quarterly ? "JPK_VAT z deklaracją kwartalną" : "JPK_VAT z deklaracją miesięczną", from, [JpkModes.Monthly], true,
         [
             F("Naglowek/DataWytworzeniaJPK", "plik.wytworzono"), F("Naglowek/NazwaSystemu", "plik.system"), F("Naglowek/CelZlozenia", "plik.cel"),
             B("Naglowek/KodUrzedu", "firma.urzad_vat", "Brak kodu urzędu skarbowego (VAT) w parametrach firmy."), F("Naglowek/Rok", "okres.rok"), F("Naglowek/Miesiac", "okres.miesiac"),
             .. Subject(emailRequired: true),
             When("Deklaracja", "deklaracja.jest"), .. quarterly ? new[] { F($"{head}/Kwartal", "okres.kwartal") } : [],
-            .. JpkV7DeclarationCalculator.Order.Select(x => F($"{positions}/{x}", "deklaracja." + Name(x))), F("Deklaracja/Pouczenia", "1"),
+            .. Known(JpkV7DeclarationCalculator.Order).Select(x => F($"{positions}/{x}", "deklaracja." + Name(x))), F("Deklaracja/Pouczenia", "1"),
             When("Ewidencja", "ewidencja.jest"),
             .. Row(sale, "sprzedaz_vat", "LpSprzedazy", "NrKontrahenta", "NazwaKontrahenta", "DowodSprzedazy", "DataWystawienia", "DataSprzedazy", "wiersz.data_sprzedazy"),
             F($"{sale}/TypDokumentu", "wiersz.typ_dokumentu"), .. JpkV7Fields.Gtu.Concat(JpkV7Fields.SaleProcedures).Select(x => F($"{sale}/{x}", "wiersz." + Name(x))),
             F($"{sale}/{JpkV7Fields.BasisCorrection}", "wiersz.korekta_podstawy"), F($"{sale}/TerminPlatnosci", "wiersz.termin_platnosci"), F($"{sale}/DataZaplaty", "wiersz.data_zaplaty"),
-            .. JpkV7Fields.SaleAmounts.Select(x => F($"{sale}/{x}", x == JpkV7Fields.SaleMargin ? "wiersz.marza" : "wiersz." + Name(x))),
+            .. Known(JpkV7Fields.SaleAmounts).Select(x => F($"{sale}/{x}", x == JpkV7Fields.SaleMargin ? "wiersz.marza" : "wiersz." + Name(x))),
             F("Ewidencja/SprzedazCtrl/LiczbaWierszySprzedazy", "LICZBA(sprzedaz_vat)"), F("Ewidencja/SprzedazCtrl/PodatekNalezny", "ewidencja.podatek_nalezny"),
             .. Row(purchase, "zakup_vat", "LpZakupu", "NrDostawcy", "NazwaDostawcy", "DowodZakupu", "DataZakupu", "DataWplywu", "wiersz.data_wplywu"),
             F($"{purchase}/DokumentZakupu", "wiersz.typ_dokumentu"), F($"{purchase}/{JpkV7Fields.Import}", "wiersz.imp"),
             .. JpkV7Fields.PurchaseAmounts.Select(x => F($"{purchase}/{x}", x == JpkV7Fields.PurchaseMargin ? "wiersz.marza" : "wiersz." + Name(x))),
             F("Ewidencja/ZakupCtrl/LiczbaWierszyZakupow", "LICZBA(zakup_vat)"), F("Ewidencja/ZakupCtrl/PodatekNaliczony", "ewidencja.podatek_naliczony")
-        ], []);
+        ], [], to: to);
     }
 }

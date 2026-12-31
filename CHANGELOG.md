@@ -8,6 +8,9 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **JPK_VAT za styczeń 2026 i korekty starszych miesięcy.** Program wytwarza pliki za każdy miesiąc od stycznia 2022 i sam dobiera wzór: za okresy do stycznia 2026 JPK_V7M(2) albo
+  JPK_V7K(2), a od lutego 2026 wersję (3). Dotyczy to także korekt składanych dzisiaj. Przy rozliczeniu kwartalnym deklaracja za I kwartał 2026 w pliku za marzec obejmuje też styczeń. Jeżeli
+  plik za dawny miesiąc wysłał inny program, najpierw dodaj go w RAPORTY → Deklaracje. Dzięki temu powstanie korekta, a nie drugie złożenie.
 - **Czytelne ustawienia.** Zamiast jednego długiego ekranu jest lista działów po lewej, a obok tylko wybrany dział: tak samo w Ustawieniach instalacji i w Ustawieniach
   firmy. Stan połączeń (PRODUKCJA, TEST, brak klucza) widać od razu na liście. Przyciski są po prawej, jak wszędzie, a przed utratą niezapisanych zmian program pyta.
   Same ustawienia i zapisane dane się nie zmieniły.

@@ -5,7 +5,7 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Core.Application;
 
 // ADR-075 §6: dane wpisywane przez użytkownika w oknie generatora. Kwoty w pełnych złotych.
-// RefundTerm: P_540, P_55, P_56, P_560 albo P_58. Flags: zaznaczenia P_63, P_64, P_65, P_66, P_660, P_67.
+// RefundTerm: P_540, P_55, P_56, P_560, P_57 (tylko wzór (2)) albo P_58. Flags: zaznaczenia P_63, P_64, P_65, P_66, P_660, P_67.
 public sealed record JpkV7DeclarationInput(long? PreviousSurplus = null, long? CashRegisterRelief = null, long? Abandoned = null,
     long? Refund = null, string? RefundTerm = null, long? RefundOffset = null, string? RefundOffsetTaxKind = null,
     IReadOnlyCollection<string>? Flags = null, string? Justification = null);
@@ -18,15 +18,16 @@ public sealed record JpkV7DeclarationResult(JpkV7Declaration Declaration, IReadO
 // XSD, liczone z pól już zaokrąglonych.
 public static class JpkV7DeclarationCalculator
 {
-    public static readonly IReadOnlyList<string> RefundTerms = ["P_540", "P_55", "P_56", "P_560", "P_58"];
+    // Terminy obu wzorów. P_57 tylko do stycznia 2026 — późniejszy okres odrzuca JpkV7Writer.Check (JpkV7Fields.MissingField).
+    public static readonly IReadOnlyList<string> RefundTerms = JpkVatDeclarationFields.RefundTerms;
     public static readonly IReadOnlyList<string> Activities = ["P_63", "P_64", "P_65", "P_66", "P_660", "P_67"];
 
-    // Kolejność elementów PozycjeSzczegolowe w XSD.
+    // Kolejność elementów PozycjeSzczegolowe w XSD; pola obu wzorów (P_360 tylko w (3), P_57 tylko w (2)).
     public static readonly IReadOnlyList<string> Order =
         ["P_10", "P_11", "P_12", "P_13", "P_14", "P_15", "P_16", "P_17", "P_18", "P_19", "P_20", "P_21", "P_22", "P_23", "P_24", "P_25",
          "P_26", "P_27", "P_28", "P_29", "P_30", "P_31", "P_32", "P_33", "P_34", "P_35", "P_36", "P_360", "P_37", "P_38", "P_39", "P_40",
          "P_41", "P_42", "P_43", "P_44", "P_45", "P_46", "P_47", "P_48", "P_49", "P_50", "P_51", "P_52", "P_53", "P_54", "P_540", "P_55",
-         "P_56", "P_560", "P_58", "P_59", "P_60", "P_61", "P_62", "P_63", "P_64", "P_65", "P_66", "P_660", "P_67", "P_68", "P_69", "P_ORDZU"];
+         "P_56", "P_560", "P_57", "P_58", "P_59", "P_60", "P_61", "P_62", "P_63", "P_64", "P_65", "P_66", "P_660", "P_67", "P_68", "P_69", "P_ORDZU"];
 
     // Pary pól deklaracji (sekwencje w XSD): obie albo żadna; P_12 i P_14 tylko razem z P_11 i P_13.
     private static readonly (string, string)[] Pairs =

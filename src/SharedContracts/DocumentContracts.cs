@@ -647,23 +647,31 @@ public static class DocumentDictionaries
 public static class JpkV7Fields
 {
     public const string SchemaVersion = "JPK_V7(3)";
-    // Pierwszy okres wzoru (3) — plik JPK program wytwarza tylko według tego wzoru (ADR-075).
+    // Pierwszy okres wzoru (3). Plik JPK powstaje według wzoru obowiązującego w miesiącu pliku (ADR-075 §13): (3) od lutego 2026,
+    // a (2) od stycznia 2022 do stycznia 2026 — także korekty składane później. Starszych miesięcy program nie wytwarza.
     public const int FirstPeriod = 202602;
+    public const int FirstFilePeriod = SecondVersionPeriod, LastSecondVersionPeriod = 202601;
     // Ewidencja (decyzja właściciela 2026-12-13: „ewidencje VAT prowadzi się od lat, zmieniają się tylko numery pól”):
     // pola K_10–K_47 i kwoty marży mają to samo znaczenie we wzorach JPK_V7(1) (od 10.2020, crd.gov.pl/wzor/2020/05/08/9393),
     // (2) (od 01.2022, …/2021/12/27/11148) i (3) (od 02.2026) — porównanie opisów pól w XSD MF. Kalkulator ewidencji liczy
     // więc kwoty od pierwszego okresu JPK_V7(1); wcześniej (JPK_VAT z deklaracją VAT-7) numeracja pól była inna.
-    // Różnice wzorów: K_360 dopiero w (3); oznaczenia IED i WSTO_EE dopiero w (2), a NrKSeF/OFF/BFK/DI w (3).
+    // Różnice wzorów: K_360 i P_360 dopiero w (3); oznaczenia IED i WSTO_EE dopiero w (2), a NrKSeF/OFF/BFK/DI w (3); termin zwrotu
+    // P_57 (60 dni) tylko do wzoru (2); nazwa kontrahenta w (3) do 512 znaków, wcześniej do 256.
     public const int FirstEntryPeriod = 202010, SecondVersionPeriod = 202201;
-    public const string DepositTax = "K_360";
+    public const string DepositTax = "K_360", DeclaredDepositTax = "P_360", RefundIn60Days = "P_57";
     public static readonly IReadOnlySet<string> SinceSecondVersion = new HashSet<string>(StringComparer.Ordinal) { "IED", "WSTO_EE" };
 
     public static string SchemaFor(int period) => period >= FirstPeriod ? "JPK_V7(3)" : period >= SecondVersionPeriod ? "JPK_V7(2)"
         : period >= FirstEntryPeriod ? "JPK_V7(1)" : "JPK_VAT";
 
-    // Pole kwoty, którego nie ma we wzorze obowiązującym w danym miesiącu (null — pole istnieje).
-    public static string? MissingField(string field, int period) => field == DepositTax && period < FirstPeriod
-        ? $"Pola {DepositTax} (VAT od niezwróconej kaucji) nie ma we wzorze {SchemaFor(period)} — jest od lutego 2026." : null;
+    // Pole ewidencji (K_) albo deklaracji (P_), którego nie ma we wzorze obowiązującym w danym miesiącu (null — pole istnieje).
+    public static string? MissingField(string field, int period) =>
+        field is DepositTax or DeclaredDepositTax && period < FirstPeriod ? $"Pola {field} (VAT od niezwróconej kaucji) nie ma we wzorze {SchemaFor(period)} — jest od lutego 2026."
+        : field == RefundIn60Days && period >= FirstPeriod ? $"Terminu zwrotu 60 dni ({RefundIn60Days}) nie ma we wzorze {SchemaFor(period)} — był do stycznia 2026. Wybierz inny termin." : null;
+
+    // Oznaczenia KSeF (numer, OFF, BFK, DI) wiersza są w pliku dopiero od wzoru (3).
+    public static bool HasKsefMarkers(int period) => period >= FirstPeriod;
+    public static int MaxNameLength(int period) => period >= FirstPeriod ? 512 : 256;
 
     // Oznaczenie wiersza, którego nie ma we wzorze obowiązującym w danym miesiącu (null — oznaczenie istnieje).
     public static string? MissingMarker(string marker, int period) =>

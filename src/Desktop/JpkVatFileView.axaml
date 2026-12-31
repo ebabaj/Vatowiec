@@ -3,7 +3,7 @@
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.JpkVatFileView" x:DataType="vm:MainViewModel">
-  <!-- ADR-075: RAPORTY → „Plik JPK_VAT” — plik JPK_V7M(3)/V7K(3) z rejestrów VAT; działania w kolumnie po prawej. -->
+  <!-- ADR-075: RAPORTY → „Plik JPK_VAT” — plik JPK_V7M/V7K (wzór według miesiąca) z rejestrów VAT; działania w kolumnie po prawej. -->
   <Grid DataContext="{Binding JpkVat}" x:DataType="vm:JpkVatFileViewModel" ColumnDefinitions="*,Auto">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
       <StackPanel Spacing="10" Margin="0,0,16,8" MaxWidth="900" HorizontalAlignment="Left">
@@ -97,7 +97,7 @@
             <TextBlock Grid.Row="3" Classes="cardLabel" Text="Nadwyżka do zwrotu (P_54)" VerticalAlignment="Center"/>
             <TextBox Grid.Row="3" Grid.Column="1" Classes="cardNumber" Width="140" Text="{Binding Refund, Mode=TwoWay}" AutomationProperties.AutomationId="JpkVatP54"/>
             <TextBlock Grid.Row="4" Classes="cardLabel" Text="Termin zwrotu" VerticalAlignment="Center"/>
-            <ComboBox Grid.Row="4" Grid.Column="1" Width="360" ItemsSource="{x:Static vm:JpkVatFileViewModel.RefundTerms}" SelectedItem="{Binding RefundTerm, Mode=TwoWay}"/>
+            <ComboBox Grid.Row="4" Grid.Column="1" Width="360" ItemsSource="{Binding RefundTerms}" SelectedItem="{Binding RefundTerm, Mode=TwoWay}" AutomationProperties.AutomationId="JpkVatRefundTerm"/>
             <TextBlock Grid.Row="5" Classes="cardLabel" Text="Zwrot zaliczony na poczet zobowiązań (P_60)" VerticalAlignment="Center"/>
             <TextBox Grid.Row="5" Grid.Column="1" Classes="cardNumber" Width="140" Text="{Binding RefundOffset, Mode=TwoWay}"/>
             <TextBlock Grid.Row="6" Classes="cardLabel" Text="Rodzaj zobowiązania podatkowego (P_61)" VerticalAlignment="Center"/>

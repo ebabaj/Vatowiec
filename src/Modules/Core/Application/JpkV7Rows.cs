@@ -17,7 +17,7 @@ public static class JpkV7Rows
 {
     // Oznaczenie KSeF wiersza (ADR-069 §7.10 pkt 1–2): utrwalone (DI zmienia się na numer KSeF, gdy dokument go dostał);
     // inaczej ręczne BFK (faktura wystawiona poza KSeF i później przesłana); numer KSeF dokumentu; ręczne OFF / DI;
-    // domyślne oznaczenie rodzaju dokumentu. Null — brak oznaczenia (plik nie powstaje).
+    // domyślne oznaczenie rodzaju dokumentu. Null — brak oznaczenia (plik według wzoru (3) nie powstaje).
     public static string? KsefMarker(string? persisted, string? documentKsefNumber, IEnumerable<string> markers, string? kindDefault)
     {
         var number = string.IsNullOrWhiteSpace(documentKsefNumber) ? null : documentKsefNumber.Trim();
@@ -89,7 +89,8 @@ public static class JpkV7Rows
             }
             errors.AddRange(ReliefErrors(parts));
             var marker = markers[first.Id];
-            if (marker is null) errors.Add($"Wiersz {lp} ({side}, {first.DocumentNumber ?? "bez numeru"}): brak numeru KSeF albo oznaczenia OFF / BFK / DI.");
+            // Wzór (2) nie ma oznaczeń KSeF, więc ich brak nie wstrzymuje pliku.
+            if (marker is null && JpkV7Fields.HasKsefMarkers(first.Period)) errors.Add($"Wiersz {lp} ({side}, {first.DocumentNumber ?? "bez numeru"}): brak numeru KSeF albo oznaczenia OFF / BFK / DI.");
             var (country, number) = Counterparty(first.CountryCode, first.TaxId, first.VatEuId);
             var amounts = parts.SelectMany(x => x.Amounts).GroupBy(x => x.Key, StringComparer.Ordinal)
                 .ToDictionary(x => x.Key, x => x.Sum(y => y.Value), StringComparer.Ordinal);

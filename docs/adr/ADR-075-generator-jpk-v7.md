@@ -1,6 +1,7 @@
-# ADR-075: generator plików JPK_V7M(3) i JPK_V7K(3) — ewidencja i część deklaracyjna
+# ADR-075: generator plików JPK_V7M i JPK_V7K — ewidencja i część deklaracyjna
 
-Data: 2026-12-11. **Status: PRZYJĘTY i WDROŻONY** (akceptacja właściciela 2026-12-11: „Akceptuję wdrażaj”; wdrożenie — §12).
+Data: 2026-12-11. **Status: PRZYJĘTY i WDROŻONY** (akceptacja właściciela 2026-12-11: „Akceptuję wdrażaj”; wdrożenie — §12). Wzór (2) za okresy
+01.2022–01.2026 dodany 2026-12-31 — §13.
 
 Powiązane: ADR-067 §4–5 (krok 3: część deklaracyjna i generator), ADR-069 (ewidencja VAT: wiersze, Lp., oznaczenia,
 łączenie części, oznaczenia KSeF utrwalane przy złożeniu), ADR-072/073 (tabela deklaracji i baza plików), ADR-074
@@ -147,7 +148,7 @@ programu JpkViewer, i dopisujemy do tabeli deklaracji (RAPORTY → Deklaracje).
 - podpisu i wysyłki pliku do bramki MF (InitUploadSigned/Put Blob/FinishUpload) — osobny ADR; do tego czasu plik
   wysyła się innym programem (e-mikrofirma, Klient JPK), a numer referencyjny wpisuje w tabeli deklaracji, skąd
   status i UPO pobiera usługa Operations (ADR-074);
-- wzorów (1) i (2) dla okresów sprzed lutego 2026;
+- wzoru (1) dla okresów sprzed stycznia 2022 (wzór (2) — §13, dodany 2026-12-31);
 - VAT-UE, VAT-8/9M, VAT-12, OSS;
 - zamykania okresów (temat właściciela, osobny ADR) i korekt odliczenia z art. 90a–91 (następny ADR po ADR-069).
 
@@ -218,3 +219,50 @@ Kroki §11 wdrożone w czterech commitach `ADR-075: …`.
 
 Testy: `JpkV7Tests` (jednostkowe, dane fikcyjne), `JpkVatFileSqlTests` (cały przebieg na fikcyjnej firmie, wymaga
 `VATOWIEC_PROVISIONING_SQL=1`), `JpkVatDesktopTests` (ekran na atrapie API).
+
+## 13. Wzór (2) — okresy od stycznia 2022 do stycznia 2026 (polecenie właściciela 2026-12-31)
+
+Program wytwarzał pliki dopiero od lutego 2026, więc stycznia 2026 ani korekt starszych miesięcy nie dało się w nim złożyć. Zakres okazał się niewielki: ewidencja liczy kwoty
+od października 2020 (ADR-069 §14.6), a wzór (2) różni się od (3) kilkoma polami.
+
+### 13.1. Zasada doboru wzoru
+
+O wzorze decyduje **miesiąc, za który jest plik**, nie dzień wytworzenia ani cel. Źródło: broszura MF „JPK_VAT z deklaracją od 1 lutego 2026 r.” (s. 3): wzór (1) — 10.2020–12.2021,
+(2) — 01.2022–01.2026, (3) — od 02.2026. Korekta złożona dziś za styczeń 2026 powstaje więc według wzoru (2).
+
+| Miesiąc | JPK_V7M | JPK_V7K |
+|---|---|---|
+| styczeń 2026 | (2): ewidencja i deklaracja VAT-7 (22) | (2): sama ewidencja |
+| luty 2026 | (3): ewidencja i deklaracja VAT-7 (23) | (3): sama ewidencja |
+| marzec 2026 | (3): ewidencja i deklaracja VAT-7 (23) | (3): ewidencja marca i deklaracja VAT-7K (17) za cały kwartał, także ze stycznia |
+
+Podatek od niezwróconej kaucji za 2025 r. wykazuje się w ewidencji za luty 2026 (§ 2a rozporządzenia, Dz.U. 2025 poz. 1800), więc w styczniu pola K_360 nie brakuje.
+
+### 13.2. Różnice wzoru (2) względem (3)
+
+Porównano schematy MF (`…/2021/12/27/11148` i `…/11149` z `…/2025/12/19/14090` i `…/14089`); test sprawdza, że definicje różnią się dokładnie tak jak schematy.
+
+- Nie ma numeru KSeF ani oznaczeń OFF, BFK, DI. Ich brak nie wstrzymuje pliku.
+- Nie ma `K_360` i `P_360`.
+- Jest termin zwrotu 60 dni (`P_57`), którego nie ma we wzorze (3).
+- Nazwa kontrahenta ma najwyżej 256 znaków (we wzorze (3) — 512).
+
+### 13.3. Rozwiązanie
+
+1. **Dwie nowe definicje programu** (ADR-089): JPK_V7M (2) i JPK_V7K (2), od 202201 do 202601. Definicje (3) nadal zaczynają się od 202602 i dają te same pliki co do bajta. Obie
+   wersje tworzy jedna metoda `JpkDefinitionDefaults.Vat`, a różnice podaje wyłącznie `JpkV7Fields` (`MissingField`, `HasKsefMarkers`, `MaxNameLength`).
+2. **Nic nie znika po cichu.** Kwota albo termin zwrotu, na które wzór danego miesiąca nie ma pola (np. K_360 w styczniu, 60 dni w lutym), wstrzymuje plik z opisem. Ekran podaje tylko
+   terminy zwrotu dostępne w wybranym miesiącu. W katalogu danych definicji doszła nazwa `deklaracja.p_57`.
+3. **Oznaczenia KSeF.** `tax.DeclarationEntries.KsefMarker` pliku (2) jest puste, więc status „Przyjęty” nie utrwala w ewidencji oznaczenia, którego w pliku nie było.
+4. **Porównanie ze złożonym plikiem** używa wzoru miesiąca, którego dotyczy. Marzec 2026 porównuje styczeń z wzorem (2); wspólny wzór kwartału pokazywałby różnicę zawsze. Program
+   umie też teraz powiedzieć, czy ewidencja miesięcy 01.2022–01.2026 różni się od wysłanego pliku (ADR-092 §11.25, ADR-100).
+5. **Złożenie czy korekta** — bez zmian: rozstrzyga tabela deklaracji. Za miesiące wzoru (2) bez złożonego pliku w tabeli program uprzedza, że powstanie złożenie, i każe najpierw dodać
+   plik wysłany z innego programu (RAPORTY → Deklaracje). Uwaga nie wstrzymuje pliku.
+6. Okresy sprzed stycznia 2022 (wzór (1)) zostają poza programem: plik nie powstaje, a komunikat to wyjaśnia. Bez migracji bazy.
+
+### 13.4. Sprawdzenie
+
+`JpkV7SecondVersionTests`: styczeń, luty i marzec 2026 miesięcznie i kwartalnie, granice okresów, korekty z lat 2022–2026, różnice definicji i schematów; każdy plik przechodzi przez schemat
+MF swojego miesiąca. `JpkVatFileSqlTests`: cały I kwartał 2026 w JPK_V7K na bazie testowej, z korektą stycznia. `JpkVatFile_RefundTermFollowsMonth_InRealWindow`: terminy zwrotu na ekranie.
+Porównanie lokalne, poza repozytorium: ewidencje z trzech plików JPK_V7K właściciela (styczeń, luty, marzec 2026) zbudowane od nowa mają te same wiersze i sumy.
+Próby na bramce MF nie było. Specyfikacja usług JPK 5.8.0 wymienia JPK_V7M(2) i JPK_V7K(2) wśród przyjmowanych plików.

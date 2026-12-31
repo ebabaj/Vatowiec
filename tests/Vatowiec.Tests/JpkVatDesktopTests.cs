@@ -114,6 +114,25 @@ public sealed class JpkVatDesktopTests : IDisposable
         Assert.Contains("Usunięto z dysku", screen.ResultText, StringComparison.Ordinal);
     }
 
+    // ADR-075 §13: termin zwrotu 60 dni tylko dla miesięcy wzoru (2); po zmianie miesiąca na nowszy wybór znika, a chwilowy brak wyboru w liście go nie kasuje.
+    [Fact]
+    public async Task RefundTerms_FollowTheMonth()
+    {
+        var screen = Screen();
+        Assert.DoesNotContain(screen.RefundTerms, x => x.Code == "P_57");
+        screen.Month = "2026-01";
+        await screen.Load();
+        Assert.Equal(202601, api.Previews[^1].Period);
+        screen.Refund = "50";
+        screen.RefundTerm = screen.RefundTerms.Single(x => x.Code == "P_57");
+        screen.RefundTerm = null!;
+        await screen.Recalculate();
+        Assert.Equal((50L, "P_57"), (api.Previews[^1].Input!.Refund, api.Previews[^1].Input!.RefundTerm));
+        screen.Month = "2026-02";
+        Assert.Null(screen.RefundTerm.Code);
+        Assert.Equal([null, "P_540", "P_55", "P_56", "P_560", "P_58"], screen.RefundTerms.Select(x => x.Code));
+    }
+
     [Fact]
     public async Task WithoutEditRights_HintExplainsDisabledButton()
     {

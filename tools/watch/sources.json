@@ -198,9 +198,21 @@
  },
  {
   "kind": "file_hash",
+  "name": "wzór JPK_V7K_2",
+  "url": "http://crd.gov.pl/wzor/2021/12/27/11149/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/JPKV7/JPK_V7K_2.xsd`."
+ },
+ {
+  "kind": "file_hash",
   "name": "wzór JPK_V7K_3",
   "url": "http://crd.gov.pl/wzor/2025/12/19/14089/schemat.xsd",
   "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/JPKV7/JPK_V7K_3.xsd`."
+ },
+ {
+  "kind": "file_hash",
+  "name": "wzór JPK_V7M_2",
+  "url": "http://crd.gov.pl/wzor/2021/12/27/11148/schemat.xsd",
+  "check": "MF zmieniło plik wzoru pod tym samym adresem. Porównaj z kopią `src/Modules/Core/Application/Schemas/JPKV7/JPK_V7M_2.xsd`."
  },
  {
   "kind": "file_hash",

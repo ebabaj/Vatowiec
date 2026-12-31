@@ -220,3 +220,8 @@ kolumny przez `OwnColumns`.
 
 **Poza zakresem:** skrzynka faktur z KSeF, deklaracje, zaliczki i składki, bo ich wiersze są kopią cudzego pliku albo wynikiem obliczeń; słowniki konfiguracyjne (rodzaje dokumentów,
 stawki, kategorie, rejestry), waluty i użytkownicy, bo to ustawienia, a nie kartoteki; pozycje spisu z natury i wiersze podsumowania VAT, bo nie mają stałego numeru między zapisami.
+
+## 13. Definicje JPK_V7M (2) i JPK_V7K (2) (2026-12-31)
+
+Program ma też definicje wzoru JPK_V7(2) za okresy 01.2022–01.2026 — pierwsze definicje programu z ostatnim miesiącem obowiązywania. Definicje (3) się nie zmieniły. Do katalogu danych doszła
+jedna nazwa: `deklaracja.p_57` (zwrot w terminie 60 dni). Zasady i sprawdzenie: ADR-075 §13.

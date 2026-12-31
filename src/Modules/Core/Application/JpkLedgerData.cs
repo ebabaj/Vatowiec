@@ -221,7 +221,7 @@ public static class JpkVatData
             ["wiersz.numer_dowodu"] = x.DocumentNumber,
             ["wiersz.data_wystawienia"] = x.IssueDate,
             [sale ? "wiersz.data_sprzedazy" : "wiersz.data_wplywu"] = second,
-            ["wiersz.numer_ksef"] = ksef ? null : x.KsefMarker,
+            ["wiersz.numer_ksef"] = ksef || x.KsefMarker.Length == 0 ? null : x.KsefMarker,
             ["wiersz.off"] = x.KsefMarker == JpkV7Fields.KsefOffline,
             ["wiersz.bfk"] = x.KsefMarker == JpkV7Fields.KsefIssuedOutside,
             ["wiersz.di"] = x.KsefMarker == JpkV7Fields.KsefPending,

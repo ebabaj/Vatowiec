@@ -1429,7 +1429,7 @@ odsyłaczem do przepisu przy `K_36` i redakcją opisu `ZakupVAT_Marza`). Wdroże
 - Różnice wzorów w jednym miejscu (`JpkV7Fields.SchemaFor`, `MissingField`, `MissingMarker`): pola i oznaczenia, których
   wzór miesiąca wiersza nie ma (`K_360` przed 02.2026, `IED`/`WSTO_EE` przed 01.2022, oznaczenia KSeF przed 02.2026),
   kalkulator pomija z uwagą wstrzymującą (decyzja użytkownika), a `VatEntryRules` odrzuca przy ręcznym wpisie i poprawce.
-- Bez zmian: plik JPK program wytwarza tylko według wzoru (3) (`JpkV7Fields.FirstPeriod`, ADR-075); oznaczeń `SW`, `EE`,
+- Bez zmian: plik JPK program wytwarza tylko według wzoru (3) (`JpkV7Fields.FirstPeriod`, ADR-075; od 2026-12-31 także według wzoru (2) za okresy 01.2022–01.2026 — ADR-075 §13); oznaczeń `SW`, `EE`,
   `MPP` wzoru (1) program nie wylicza ani nie przyjmuje — okresy 2020–2021 wymagałyby osobnej decyzji. Zapisanych wierszy
   zmiana nie przelicza (wiersz zapisuje wyliczone kwoty, §4) — pusty wiersz sprzed zmiany poprawia się w komórkach albo
   wycofuje i wpisuje ponownie.

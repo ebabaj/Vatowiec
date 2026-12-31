@@ -1,7 +1,8 @@
 # Pliki JPK — jak dodać nowy wzór i własne pola (dla administratora instalacji)
 
 Pliki JPK od 2026 r. program buduje według **definicji**. Definicja mówi, skąd wziąć wartość każdego pola pliku. Program ma gotowe definicje
-JPK_V7M(3), JPK_V7K(3), JPK_PKPIR(3), JPK_EWP(4) i JPK_ST(1). Gdy Ministerstwo Finansów ogłosi nową wersję albo całkiem nowy plik,
+JPK_V7M(3), JPK_V7K(3), JPK_PKPIR(3), JPK_EWP(4) i JPK_ST(1), a za okresy od stycznia 2022 do stycznia 2026 także JPK_V7M(2) i JPK_V7K(2). O wzorze decyduje
+miesiąc pliku, również przy korekcie. Gdy Ministerstwo Finansów ogłosi nową wersję albo całkiem nowy plik,
 wczytujesz jego wzór i uzupełniasz nowe pola, bez czekania na nową wersję programu.
 
 Ekran: **Ustawienia instalacji → Pliki JPK**. Zmieniać definicje może tylko administrator instalacji. Zatwierdzona definicja obowiązuje we wszystkich

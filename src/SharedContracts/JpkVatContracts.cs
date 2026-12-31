@@ -1,7 +1,7 @@
 namespace Vatowiec.SharedContracts;
 
 // ADR-075 §6, §8: pola deklaracji wpisywane przez użytkownika w oknie RAPORTY → „Plik JPK_VAT” (kwoty w pełnych złotych).
-// RefundTerm: P_540, P_55, P_56, P_560 albo P_58; Flags: P_63, P_64, P_65, P_66, P_660, P_67.
+// RefundTerm: P_540, P_55, P_56, P_560, P_57 (do stycznia 2026) albo P_58; Flags: P_63, P_64, P_65, P_66, P_660, P_67.
 public sealed record JpkVatDeclarationInput(long? PreviousSurplus = null, long? CashRegisterRelief = null, long? Abandoned = null,
     long? Refund = null, string? RefundTerm = null, long? RefundOffset = null, string? RefundOffsetTaxKind = null,
     string[]? Flags = null, string? Justification = null);
@@ -45,6 +45,10 @@ public sealed record JpkVatGenerateResponse(DeclarationResponse Declaration, str
 
 public static class JpkVatDeclarationFields
 {
+    // Terminy zwrotu (P_54) w kolejności XSD i te z nich, które ma wzór obowiązujący w danym miesiącu.
+    public static readonly string[] RefundTerms = ["P_540", "P_55", "P_56", "P_560", JpkV7Fields.RefundIn60Days, "P_58"];
+    public static string[] RefundTermsFor(int period) => [.. RefundTerms.Where(x => JpkV7Fields.MissingField(x, period) is null)];
+
     // Etykiety pól deklaracji w oknie generatora (opisy elementów XSD JPK_V7M(3), skrócone).
     public static string Label(string field) => field switch
     {
@@ -107,6 +111,7 @@ public static class JpkVatDeclarationFields
         "P_55" => "Zwrot na rachunek VAT w terminie 25 dni",
         "P_56" => "Zwrot w terminie 25 dni (art. 87 ust. 6)",
         "P_560" => "Zwrot w terminie 40 dni",
+        "P_57" => "Zwrot w terminie 60 dni",
         "P_58" => "Zwrot w terminie 180 dni",
         "P_59" => "Zaliczenie zwrotu na poczet zobowiązań",
         "P_63" => "Usługi turystyki — marża (art. 119)",

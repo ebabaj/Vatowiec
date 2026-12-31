@@ -96,7 +96,7 @@ public sealed class JpkVatFileSqlTests
             Assert.Equal(("JPK_V7M/2026/10/1", DeclarationStatuses.Created, false, 23m), (first.Declaration.DocumentNumber, first.Declaration.Status,
                 first.Declaration.IsExternal, first.Declaration.TaxDue));
             var xml = JpkV7Compare.Load(Convert.FromBase64String(first.ContentBase64))!;
-            Assert.Empty(JpkV7Schema.Validate(xml, JpkV7Forms.Monthly));
+            Assert.Empty(JpkV7Schema.Validate(xml, JpkV7Forms.Monthly, 202610));
             Assert.Equal(first.Declaration.Id, (await Generated(client, root, generate, HttpStatusCode.OK)).Declaration.Id); // ponowienie
             foreach (var changed in new[] { generate with { Period = 202611 }, generate with { ReplaceUnsent = true },
                 generate with { InstructionsAccepted = false }, generate with { Input = new(PreviousSurplus: 7) } })
@@ -135,6 +135,112 @@ public sealed class JpkVatFileSqlTests
         finally
         {
             await DeclarationSqlTests.DropFileStore(fileStore, provision.CompanyId);
+            await DropOwned(provision);
+        }
+    }
+
+    // ADR-075 §13: I kwartał 2026 w JPK_V7K — styczeń według wzoru (2) bez oznaczeń KSeF, luty i marzec według (3), deklaracja w marcu ze wszystkich miesięcy.
+    [ProvisioningSqlFact]
+    public async Task Quarter_JanuaryInOldSchema_ComparedAndCorrectedInItsOwnSchema()
+    {
+        await using var tx = await PreservedSystemTransaction.Open(); using var app = App(tx);
+        using var scope = app.Services.CreateScope();
+        var password = "Fixture!1a-" + Guid.NewGuid().ToString("N");
+        var admin = await Account(scope.ServiceProvider, true, password);
+        var clock = new MutableClock(DateTimeOffset.UtcNow);
+        CompanyOperation provision;
+        await using (var db = tx.Context())
+            (provision, _) = await new CompanyOperationRequests(db, clock).RequestProvision(new(admin.Id, admin.UserName!),
+                Guid.NewGuid(), "Firma fikcyjna kwartal " + Guid.NewGuid().ToString("N")[..8], "LocalWindows", Server, default);
+        int[] stores = [2026, DateTimeOffset.UtcNow.Year];
+        try
+        {
+            await using (var db = tx.Context()) Assert.True(await Executor(db, clock, "worker").RunNext(default));
+            var company = provision.DatabaseName;
+            await Execute(company, "UPDATE core.CompanyProfile SET VatTaxOfficeCode = '1271', JpkVatForm = 2;" +
+                "UPDATE core.Contractors SET TaxId = '1234563218', LegalFormId = NULL WHERE Id = 0;" +
+                "INSERT INTO core.ContractorContacts (ContractorId, Name, PositionId, Email) VALUES (0, N'Biuro', 2, N'biuro@example.com');");
+            using var client = Client(app);
+            await GusConfigurationSqlTests.Login(client, admin.UserName!, password);
+            var root = $"/api/v1/companies/{provision.CompanyId:D}";
+            var kr = await Scalar(company, "SELECT Id FROM ref.VatCategories WHERE Code = 'KR'");
+            var rate = await Scalar(company, "SELECT Id FROM ref.VatRates WHERE Code = '23'");
+            var fs = await Scalar(company, "SELECT Id FROM doc.DocumentKinds WHERE Symbol = 'FS'");
+            foreach (var month in new[] { 1, 2, 3 })
+            {
+                // Styczeń: faktura ma już numer KSeF, ale wzór (2) nie ma na niego pola.
+                var day = new DateOnly(2026, month, 5);
+                var data = new DocumentData(new DocumentHeaderData(fs, KsefNumber: $"1234563218-20260{month}05-ABCDEF123456-01", Number: $"FIX-KW/{month}", IssueDate: day, SaleDate: day, AuthorContractorId: Contractor.OwnCompanyId),
+                    Lines: [new(LineNumber: 1, Name: "Usługa", VatCategoryId: kr, VatRateId: rate, NetAmount: 100, VatAmount: 23)], VatSummaries: [new(kr, rate, 100, 23)]);
+                using var created = await client.PostAsJsonAsync(root + "/documents", new DocumentWriteRequest(data, OperationId: Guid.NewGuid()));
+                Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+                var register = root + $"/documents/{(await created.Content.ReadFromJsonAsync<DocumentResponse>())!.Id}/vat-register";
+                var proposal = (await (await client.PostAsJsonAsync(register + "/proposal", new VatEntryProposalRequest())).Content.ReadFromJsonAsync<VatEntryProposal>())!;
+                Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(register, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries))).StatusCode);
+            }
+
+            async Task<JpkVatGenerateResponse> File(JpkVatFileRequest request)
+            {
+                request = request with { OperationId = Guid.NewGuid(), InstructionsAccepted = true };
+                using (var first = await client.PostAsJsonAsync(root + "/jpk-vat", request))
+                {
+                    var text = await first.Content.ReadAsStringAsync();
+                    if (first.StatusCode == HttpStatusCode.Created) return (await first.Content.ReadFromJsonAsync<JpkVatGenerateResponse>())!;
+                    Assert.Contains("file_store_pending", text);
+                }
+                await using (var db = tx.Context()) Assert.True(await Executor(db, clock, "worker").RunNext(default));
+                return await Generated(client, root, request, HttpStatusCode.Created);
+            }
+            async Task Accept(int id)
+            {
+                var route = root + $"/declarations/{id}/fields";
+                Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync(route, new DeclarationFieldRequest("Status", "Wysłany", "Created"))).StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync(route, new DeclarationFieldRequest("Status", "Przyjęty", "Sent"))).StatusCode);
+            }
+            static string System(JpkVatGenerateResponse x, int period)
+            {
+                var xml = JpkV7Compare.Load(Convert.FromBase64String(x.ContentBase64))!;
+                Assert.Empty(JpkV7Schema.Validate(xml, JpkV7Forms.Quarterly, period));
+                return xml.Descendants().First(e => e.Name.LocalName == "KodFormularza").Attribute("kodSystemowy")!.Value;
+            }
+
+            var records = new JpkVatFileRequest(202601, true, false, null, false);
+            var preview = await Preview(client, root, records);
+            Assert.True(preview.Errors.Length == 0, string.Join(Environment.NewLine, preview.Errors));
+            Assert.Equal(((byte)1, false, 1, 23m), (preview.Purpose, preview.DeclarationAllowed, preview.SaleRows, preview.OutputTax));
+            Assert.Contains(preview.Warnings, x => x.Contains("nie ma złożonego pliku za 2026-01", StringComparison.Ordinal));
+            var january = await File(records);
+            Assert.Equal("JPK_V7K (2)", System(january, 202601));
+            await Accept(january.Declaration.Id);
+            // W pliku nie było numeru KSeF, więc status „Przyjęty” niczego nie utrwala w ewidencji.
+            Assert.Equal(0, await Scalar(company, "SELECT COUNT(*) FROM tax.DeclarationEntries WHERE KsefMarker IS NOT NULL"));
+            Assert.Equal(0, await Scalar(company, "SELECT COUNT(*) FROM doc.VatRegisterEntries WHERE KsefMarker IS NOT NULL"));
+
+            var february = await File(records with { Period = 202602 });
+            Assert.Equal("JPK_V7K (3)", System(february, 202602));
+            await Accept(february.Declaration.Id);
+            Assert.Equal(1, await Scalar(company, "SELECT COUNT(*) FROM doc.VatRegisterEntries WHERE KsefMarker IS NOT NULL AND Period = 202602"));
+
+            // Marzec porównuje styczeń z jego własnym wzorem: bez zmian w ewidencji nie ma podpowiedzi korekty.
+            var quarter = new JpkVatFileRequest(202603, true, true, null, false);
+            var march = await Preview(client, root, quarter);
+            Assert.True(march.Errors.Length == 0, string.Join(Environment.NewLine, march.Errors));
+            Assert.Equal((1, 23m, 300L, 69L), (march.SaleRows, march.OutputTax, march.Declaration.Single(x => x.Field == "P_19").Amount, march.Declaration.Single(x => x.Field == "P_51").Amount));
+            Assert.DoesNotContain(march.Warnings, x => x.Contains("zmieniła się po złożeniu", StringComparison.Ordinal) || x.Contains("Brak złożonego pliku", StringComparison.Ordinal) || x.Contains("złożonego pliku za 2026-03", StringComparison.Ordinal));
+            Assert.Equal("JPK_V7K (3)", System(await File(quarter), 202603));
+
+            // Zmiana stycznia: marzec ją widzi, a korekta stycznia powstaje według wzoru (2).
+            await Execute(company, "UPDATE doc.VatRegisterAmounts SET Amount = 200 WHERE Field = 'K_19' AND EntryId = (SELECT Id FROM doc.VatRegisterEntries WHERE Period = 202601)");
+            Assert.Contains((await Preview(client, root, quarter)).Warnings, x => x.StartsWith("Ewidencja za 2026-01 zmieniła się po złożeniu", StringComparison.Ordinal));
+            var changed = await Preview(client, root, records);
+            Assert.Equal(((byte)2, true, january.Declaration.Id), (changed.Purpose, changed.SuggestRecords, changed.CorrectsDeclarationId));
+            Assert.DoesNotContain(changed.Warnings, x => x.Contains("nie ma złożonego pliku", StringComparison.Ordinal));
+            var corrected = await File(records);
+            Assert.Equal(("JPK_V7K (2)", (byte?)2), (System(corrected, 202601), corrected.Declaration.Purpose));
+        }
+        finally
+        {
+            foreach (var year in stores.Distinct()) await DeclarationSqlTests.DropFileStore(CompanyDatabaseNames.FileStore(provision.DatabaseName, year), provision.CompanyId);
             await DropOwned(provision);
         }
     }

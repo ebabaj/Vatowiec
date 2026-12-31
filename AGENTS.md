@@ -820,7 +820,7 @@ art. 28b spoza UE (`K_27`/`K_28`); nowa `IM_SERV_EU` — import usług od podatn
 `IM_33A` — import towarów rozliczany w deklaracji, art. 33a (`K_25`/`K_26`). Mapa pól K działa dla okresów
 **od października 2020** (decyzja właściciela 2026-12-13, ADR-069 §14.6: pola K_10–K_47 znaczą to samo w JPK_V7(1), (2)
 i (3) — porównanie XSD MF); różnice wzorów (K_360, IED/WSTO_EE, oznaczenia KSeF) tylko przez `JpkV7Fields.MissingField`/
-`MissingMarker`; plik JPK nadal tylko według wzoru (3).
+`MissingMarker`; plik JPK — według wzoru miesiąca, od stycznia 2022 (ADR-075 §13).
 Marża, OSS, ryczałt taksówkowy (polecenie właściciela 2026-12-08: „obsłuż je jak należy”, opracowane według źródeł
 MF, ADR-069 §7.7–§7.9): marża — `SprzedazVAT_Marza` = brutto i oznaczenie `MR_T`/`MR_UZ` z mapy (`AnnotationField`
 w wierszu JPK), podstawa i VAT od marży w polach stawki liczone z „Wartości nabycia” podanej w oknie „Do ewidencji”
@@ -973,6 +973,9 @@ z plikiem właściciela za 10.2026: deklaracja i 3084 wiersze identyczne, inna t
 Plik JPK_V7 ma przestrzeń nazw wzoru jako domyślną (bez prefiksu `tns:`, jak plik FakturaXL przyjęty przez MF), typy MF
 z prefiksem `etd:` — polecenie właściciela 2026-12-11. Usunięcie niewysłanej deklaracji (i zastąpienie w oknie
 „Plik JPK_VAT”) kasuje jej XML i HTML z dysku — tylko w `Raporty\JPK` i tylko plik o skrócie deklaracji (ADR-072).
+**Wzór JPK_V7 według miesiąca pliku (właściciel 2026-12-31, ADR-075 §13):** (2) za okresy 01.2022–01.2026, (3) od 02.2026 — także w korektach składanych później; w I kwartale 2026 styczeń ma wzór (2),
+a luty, marzec i deklaracja kwartału (3). Obie wersje są definicjami programu, a różnice (oznaczenia KSeF, K_360, P_360, P_57, długość nazwy) podaje wyłącznie `JpkV7Fields`. Nie rozszerzaj dat wzoru (3).
+Kwota albo termin bez pola we wzorze miesiąca wstrzymuje plik. Porównanie z wysłanym plikiem bierze definicję miesiąca tego pliku, nie całego kwartału. Okresów sprzed 2022 r. program nie wytwarza.
 **ADR-076 (przyjęty „akceptuję, wdrażaj” i wdrożony 2026-12-11, polecenie właściciela „automatyczna wysyłka plików przez bramkę MF”) —
 [wysyłka JPK_V7](docs/adr/ADR-076-wysylka-jpk-przez-bramke-mf.md):** podpisuje się tylko plik metadanych `InitUpload`
 (jak w FakturaXL) — najpierw poza programem (profil zaufany na gov.pl albo podpis kwalifikowany w programie dostawcy,
