@@ -21,14 +21,15 @@ Działa na Twoim komputerze z Windows, a dane zostają u Ciebie.</p>
   także dla wielu faktur naraz, a program od razu wpisuje je do ewidencji.
 - **VAT i JPK.** Rejestry VAT, korekty, marża, ulga na złe długi, plik JPK_V7M lub JPK_V7K, wysyłka do Ministerstwa Finansów i odbiór UPO.
   Informacja VAT-UE i jej korekta z ewidencji VAT.
-- **Podatek dochodowy.** Księga przychodów i rozchodów, ryczałt, najem prywatny, zaliczki według skali i liniowe, także dla wspólników spółki cywilnej.
+- **Podatek dochodowy.** Księga przychodów i rozchodów, ryczałt, najem prywatny, zaliczki według skali i liniowe, także dla wspólników spółki cywilnej — wszyscy w jednej tabeli.
   Zeznania PIT-28, PIT-36 i PIT-36L za 2026 rok.
 - **Terminy i przelewy.** Kalendarz terminów podatkowych, numer mikrorachunku i kod QR przelewu do urzędu.
+  SMS do właściciela z kwotą i terminem podatku, jeśli masz konto w serwisie SMS-fly.
 - **Waluty.** Kurs NBP dobierany do dokumentu, osobno do VAT i do podatku dochodowego.
 - **Środki trwałe.** Karty, amortyzacja i wyposażenie.
 - **Kontrahenci.** Sprawdzanie w wykazie podatników VAT, VIES i GUS, numery rachunków, historia nazw i adresów.
 - **Wiele firm.** Każda ma osobną bazę i własne kopie zapasowe. Kilka firm możesz otworzyć obok siebie, każdą w osobnym oknie.
-- **Twoje zasady.** Wydruki, stawki podatkowe i definicje plików JPK możesz zmieniać sam, bez czekania na nową wersję.
+- **Twoje zasady.** Wydruki, stawki podatkowe i definicje plików JPK możesz zmieniać sam, bez czekania na nową wersję. Do dokumentów i kartotek dodasz też własne pola.
 - **Przeniesienie danych** ze starego VATowca, z plików JPK_V7 i JPK_FA oraz zapis każdej tabeli do arkusza XLSX.
 
 | | |
@@ -79,12 +80,12 @@ Możesz też napisać w [Issues](https://github.com/ebabaj/Vatowiec/issues).
 ## Twoje dane
 
 Program działa na Twoim komputerze i nie potrzebuje konta w chmurze. Łączy się z internetem, gdy pobiera lub wysyła faktury, pobiera kursy NBP i komunikaty o przerwach w KSeF,
-gdy sprawdza kontrahentów, gdy wysyła i odbiera deklaracje oraz gdy sam wyślesz zgłoszenie błędu. Kopie zapasowe zrobisz w programie. Przenoś je też na inny dysk.
+gdy sprawdza kontrahentów, gdy wysyła i odbiera deklaracje, gdy zlecisz wysłanie SMS-a oraz gdy sam wyślesz zgłoszenie błędu. Kopie zapasowe zrobisz w programie. Przenoś je też na inny dysk.
 
 ## Więcej
 
 - **Instrukcje:** [import ze starego VATowca](docs/import-ze-starego-vatowca.md) · [środki trwałe](docs/srodki-trwale.md) ·
-  [reguły podatkowe](docs/reguly-podatkowe.md) · [wydruki](docs/wydruki.md) · [pliki JPK księgi, ryczałtu i środków trwałych](docs/pliki-jpk-ksiega-ryczalt-srodki.md) ·
+  [reguły podatkowe](docs/reguly-podatkowe.md) · [wydruki](docs/wydruki.md) · [zaliczki](docs/zaliczki-na-podatek-dochodowy.md) · [pola własne](docs/pola-wlasne.md) · [pliki JPK księgi, ryczałtu i środków trwałych](docs/pliki-jpk-ksiega-ryczalt-srodki.md) ·
   [VAT-UE](docs/vat-ue.md) · [SMS do właściciela o podatkach](docs/sms.md) ·
   [kopie zapasowe](docs/company-backups.md)
 - **Zmiany:** [rejestr zmian](CHANGELOG.md) · [szczegółowa historia prac](docs/historia-prac.md)

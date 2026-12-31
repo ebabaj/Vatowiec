@@ -10,7 +10,7 @@
   <PropertyGroup>
     <VatowiecRelease>0</VatowiecRelease>
     <VatowiecFix>2</VatowiecFix>
-    <VatowiecSchema>6</VatowiecSchema>
+    <VatowiecSchema>7</VatowiecSchema>
     <Version>$(VatowiecRelease).$(VatowiecFix).$(VatowiecSchema)</Version>
     <Product>VATowiec</Product>
   </PropertyGroup>

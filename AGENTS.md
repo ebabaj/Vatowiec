@@ -257,7 +257,7 @@ drukuje tylko pod warunkiem `wydruk.stopka`; ustawienie całej instalacji ma wy�
 [README.md](README.md) jest dla użytkowników i testerów, nie dla programistów: co program potrafi, zrzuty, instalacja, jak pomóc, czego nie ma. Budowanie i testy —
 [docs/dla-programistow.md](docs/dla-programistow.md), dawne zapiski — [docs/historia-prac.md](docs/historia-prac.md). Każde wydanie dopisz do [CHANGELOG.md](CHANGELOG.md)
 prostym językiem, a opis na GitHub do `docs/releases/<wersja>.md`. Zrzuty (`docs/images`) wyłącznie z wymyślonej firmy — tworzy je `ReadmeScreensUiTests`
-(`VATOWIEC_README_SCREENS=1`), nigdy z baz właściciela. Po 0.1.5 (przekazanej testerom bez publikacji) wydajemy **0.2.5**: zmiana poprawki i wersji bazy. **0.2.6** (właściciel 2026-12-27: „zrób release wersję 0.2.6 jednostanowiskową”) — nowa wersja bazy; tylko instalacja na jednym komputerze.
+(`VATOWIEC_README_SCREENS=1`), nigdy z baz właściciela. Po 0.1.5 (przekazanej testerom bez publikacji) wydajemy **0.2.5**: zmiana poprawki i wersji bazy. **0.2.6** (właściciel 2026-12-27: „zrób release wersję 0.2.6 jednostanowiskową”) — nowa wersja bazy; tylko instalacja na jednym komputerze. **0.2.7** (właściciel 2026-12-31: „zbuduj release 2.7 personal”) — tak samo.
 
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą

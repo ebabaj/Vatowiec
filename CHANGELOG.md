@@ -6,7 +6,7 @@ Najważniejsze zmiany widoczne dla użytkowników. Wszystkie dotychczasowe wydan
 Numer wersji to `wydanie.poprawka.wersja bazy`. Ostatnia liczba rośnie, gdy zmienia się budowa bazy danych. Program sam robi wtedy kopię
 danych i dostosowuje je do nowej wersji.
 
-## Następne wydanie
+## 0.2.7 — 31 grudnia 2026
 
 - **Zaliczki wszystkich wspólników w jednej tabeli.** Na ekranie „Zaliczki na podatek dochodowy” lista podatników ma pozycję „Wszyscy podatnicy”. Obok siebie widać udział każdej osoby,
   przychody, koszty, dochód, składki, odliczenia, zaliczkę, wpłatę i to, co jeszcze zostało do zapłaty, także przy różnych formach opodatkowania i udziałach zmienionych w trakcie roku.
