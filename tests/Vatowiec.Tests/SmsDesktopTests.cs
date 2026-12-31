@@ -452,7 +452,7 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true };
         return InRealWindow(api, "installation-admin", async (window, model) =>
         {
-            await model.OpenGusSettings();
+            await model.OpenGusSettings(); await model.OpenInstallationSection(InstallationSections.Sms);
             var key = await Shown<TextBox>(window, "SmsKey");
             await Until(() => key.IsEffectivelyEnabled);
             key.BringIntoView(); await Task.Delay(100);
@@ -461,7 +461,7 @@ public sealed partial class DesktopTests
             Click(window, "SaveSms");
             await Until(() => api.Calendar.SavedKey == "klucz-fikcyjny" && string.IsNullOrEmpty(key.Text));
             await Until(() => Find<SelectableTextBlock>(window, "SmsConnection").Text!.Contains("Połączenie działa"));
-            Find<Button>(window, "DeleteSmsKey").BringIntoView(); await Task.Delay(150);
+            await Until(() => Find<Button>(window, "DeleteSmsKey").IsEffectivelyEnabled);
             Snapshot(window, "sms-instalacja");
         });
     }

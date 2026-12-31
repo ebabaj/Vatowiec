@@ -236,6 +236,10 @@ Usuwa zawsze przez `MainViewModel.ClearFilters` i nie rusza okresu, wyszukiwania
 musi mieć tam kolumnę. Kolejny ekran z sumami liczbowymi ma użyć tej samej kontrolki.
 **Kopie na jednym komputerze (właściciel 2026-12-29, ADR-091 §10):** teksty o kopiach zależą wyłącznie od `MainViewModel.LocalBackups`: na jednym komputerze nigdy „na serwerze” (użytkownicy rozumieli
 to jako wysłanie danych do chmury), w sieci bez zmian. Nowy komunikat o kopiach albo operacjach firm musi mieć oba brzmienia (`CompanyOperationRow.Local`). Zmianę plików kopii opisz też na ekranie i w instrukcji.
+**Układ ustawień (właściciel 2026-12-31: „Tak, wdrażaj w obu, rób commity i pushe”, [ADR-110](docs/adr/ADR-110-uklad-ustawien.md)):** Ustawienia instalacji i Ustawienia firmy mają po lewej listę działów ze stanem
+(`SettingsSectionList`), a obok tylko wybrany dział; operacje są w kolumnie po prawej. Działy wymieniają wyłącznie `InstallationSections` i `CompanySections` — nowe ustawienie to dział albo pole istniejącego działu,
+nigdy kolejna sekcja długiego ekranu. Dział z dużą tabelą otwiera własny ekran i wraca na swoje miejsce listy. Klucze i hasła czyta i czyści tylko `ISecretFields`; wpisany klucz to niezapisana zmiana, o którą program pyta.
+W zakresie ADR-110 agent sam robi commity (tytuł `ADR-110: …`) i push, bez wydania.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

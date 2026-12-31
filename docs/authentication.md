@@ -6,7 +6,7 @@ CompanyProfile i Contractors pozostają wyłącznie w bazach firmowych.
 Interfejs logowania, wyboru firmy i odczytu kartoteki opisuje [desktop](desktop.md).
 Nie ma operacji księgowych ani provisioningu firm.
 
-Aktualizacja ADR-033: [Użytkownicy i uprawnienia](users-and-permissions.md) opisuje
+Aktualizacja ADR-033: [Użytkownicy i prawa](users-and-permissions.md) opisuje
 administrację Identity/CompanyAccess w Avalonia, hasła tymczasowe i obowiązkową
 zmianę własnego hasła, natychmiastowe unieważnianie sesji i niezmienny audyt System.
 `seed-users` od tego etapu inicjalizuje wyłącznie brakujące konta.

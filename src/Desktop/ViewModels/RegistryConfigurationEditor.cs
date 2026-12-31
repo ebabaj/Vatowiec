@@ -20,10 +20,14 @@ public sealed class RegistryConfigurationEditor(RegistryConfigurationResponse va
     public int SelectedEnvironment { get => selectedEnvironment; set { selectedEnvironment = value; confirmProduction = false; Changed(); Changed(nameof(IsProduction)); Changed(nameof(ConfirmProduction)); } }
     public bool IsProduction => selectedEnvironment == 1;
     public bool ConfirmProduction { get => confirmProduction; set { confirmProduction = value; Changed(); } }
-    public string TestUrl { get; set; } = value.TestUrl;
-    public string ProductionUrl { get; set; } = value.ProductionUrl;
-    public string? TestWl2Url { get; set; } = value.TestWl2Url;
-    public string? ProductionWl2Url { get; set; } = value.ProductionWl2Url;
+    private string testUrl = value.TestUrl, productionUrl = value.ProductionUrl;
+    private string? testWl2Url = value.TestWl2Url, productionWl2Url = value.ProductionWl2Url;
+    public string TestUrl { get => testUrl; set { testUrl = value ?? ""; Changed(); } }
+    public string ProductionUrl { get => productionUrl; set { productionUrl = value ?? ""; Changed(); } }
+    public string? TestWl2Url { get => testWl2Url; set { testWl2Url = value; Changed(); } }
+    public string? ProductionWl2Url { get => productionWl2Url; set { productionWl2Url = value; Changed(); } }
+    public bool IsDirty => IsProduction != (value.Environment == "Production") || testUrl != value.TestUrl || productionUrl != value.ProductionUrl ||
+        (testWl2Url ?? "") != (value.TestWl2Url ?? "") || (productionWl2Url ?? "") != (value.ProductionWl2Url ?? "");
     public RegistryConfigurationRequest Request() => new(IsProduction ? "Production" : "Test", TestUrl, ProductionUrl,
         IsMf ? TestWl2Url : null, IsMf ? ProductionWl2Url : null, value.RowVersion, ConfirmProduction);
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));

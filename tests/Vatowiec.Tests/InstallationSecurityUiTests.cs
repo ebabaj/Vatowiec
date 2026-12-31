@@ -66,9 +66,9 @@ public sealed class InstallationSecurityUiTests
                             Assert.True(api.Policy.PreventPasswordReuse && api.Policy.EnforcePasswordExpiration);
                             Assert.Equal(2, api.Policy.PreviousPasswordCount); Assert.Equal(30, api.Policy.PasswordValidityDays);
                             Find<CheckBox>(window, "PasswordPolicyEnabled").IsChecked = true;
-                            Click(window, "ClosePasswordPolicy"); Assert.True(model.DiscardPrompt);
+                            Click(window, "CloseGusSettings"); Assert.True(model.DiscardPrompt);
                             model.KeepEditing(); Assert.True(model.IsPasswordPolicyScreen);
-                            Click(window, "ClosePasswordPolicy"); model.ConfirmDiscard();
+                            Click(window, "CloseGusSettings"); model.ConfirmDiscard();
                             await model.OpenUsersSettings();
                             await Until(() => window.GetVisualDescendants().OfType<ListBox>()
                                 .Any(x => AutomationProperties.GetAutomationId(x) == "UsersList" && x.IsEffectivelyVisible));

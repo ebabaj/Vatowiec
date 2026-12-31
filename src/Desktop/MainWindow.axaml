@@ -335,70 +335,8 @@
           </desktop:ConfigurableTable>
         </Grid>
       </desktop:WorkScreen>
-      <ScrollViewer IsVisible="{Binding IsGusSettings}">
-        <StackPanel Spacing="12" MaxWidth="740" HorizontalAlignment="Left" DataContext="{Binding InstallationSettings}" x:DataType="vm:InstallationSettingsViewModel">
-          <Button Content="Użytkownicy i uprawnienia" Click="UsersSettingsClick" AutomationProperties.AutomationId="OpenUsers"/>
-          <Button Content="Bezpieczeństwo → Polityka haseł" Click="PasswordPolicyClick" AutomationProperties.AutomationId="OpenPasswordPolicy"/>
-          <Button Content="Bezpieczeństwo → Certyfikat serwera" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPersonal}" Click="ServerCertificateClick" AutomationProperties.AutomationId="OpenServerCertificate"/>
-          <Button Content="Dane referencyjne → Kursy NBP" Click="ExchangeRateAdministrationClick" AutomationProperties.AutomationId="OpenExchangeRates"/>
-          <Button Content="Wydruki (szablony)" Click="PrintTemplatesClick" ToolTip.Tip="Wygląd wydruków (np. księgi przychodów i rozchodów) — zmiana bez nowej wersji programu" AutomationProperties.AutomationId="OpenPrintTemplates"/>
-          <Button Content="Reguły podatkowe (ryczałt, skala, podatek liniowy)" Click="TaxRulesClick" ToolTip.Tip="Stawki, progi, odliczenia i formuły na każdy rok — zmiana bez nowej wersji programu" AutomationProperties.AutomationId="OpenTaxRules"/>
-          <Button Content="Pola własne" Click="OwnFieldsClick" ToolTip.Tip="Dodatkowe pola w kartotekach, dokumentach i ewidencjach wszystkich firm" AutomationProperties.AutomationId="OpenOwnFields"/>
-          <Button Content="Pliki JPK (wzory MF)" Click="JpkDefinitionsClick" ToolTip.Tip="Nowy wzór JPK i reguły wypełniania jego pól — bez nowej wersji programu" AutomationProperties.AutomationId="OpenJpkDefinitions"/>
-          <Button Content="Firmy → Tworzenie nowej firmy" Click="CompanyOperationsClick" AutomationProperties.AutomationId="OpenCompanyOperations"/>
-          <TextBlock Text="Ustawienia instalacji → Integracje zewnętrzne" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <ComboBox SelectedIndex="{Binding RegistryServiceIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="RegistryService">
-            <ComboBoxItem Content="GUS BIR1.2"/><ComboBoxItem Content="MF — wykaz VAT i WL2"/><ComboBoxItem Content="VIES"/><ComboBoxItem Content="Bramka JPK MF — wysyłka deklaracji"/>
-          </ComboBox>
-          <StackPanel DataContext="{Binding RegistrySettingsEditor}" x:DataType="vm:RegistryConfigurationEditor" Spacing="8">
-            <TextBlock Text="{Binding Name}" FontSize="20"/>
-            <TextBlock Text="Środowisko usługi"/>
-            <ComboBox SelectedIndex="{Binding SelectedEnvironment, Mode=TwoWay}" AutomationProperties.AutomationId="RegistryMode"><ComboBoxItem Content="TEST"/><ComboBoxItem Content="PRODUKCJA"/></ComboBox>
-            <TextBlock Text="Adres API — TEST"/><TextBox Text="{Binding TestUrl, Mode=TwoWay}" MaxLength="1024" AutomationProperties.AutomationId="RegistryTestUrl"/>
-            <TextBlock Text="Adres API — PRODUKCJA"/><TextBox Text="{Binding ProductionUrl, Mode=TwoWay}" MaxLength="1024" AutomationProperties.AutomationId="RegistryProductionUrl"/>
-            <StackPanel IsVisible="{Binding IsMf}" Spacing="8">
-              <TextBlock Text="Adres WL2 — TEST"/><TextBox Text="{Binding TestWl2Url, Mode=TwoWay}" MaxLength="1024" AutomationProperties.AutomationId="RegistryTestWl2Url"/>
-              <TextBlock Text="Adres WL2 — PRODUKCJA"/><TextBox Text="{Binding ProductionWl2Url, Mode=TwoWay}" MaxLength="1024" AutomationProperties.AutomationId="RegistryProductionWl2Url"/>
-            </StackPanel>
-            <CheckBox IsVisible="{Binding IsProduction}" IsChecked="{Binding ConfirmProduction, Mode=TwoWay}" AutomationProperties.AutomationId="ConfirmRegistryProduction">
-              <TextBlock Text="{Binding ProductionConfirmText}" TextWrapping="Wrap"/>
-            </CheckBox>
-          </StackPanel>
-          <TextBlock Text="Dozwolone są wyłącznie oficjalne adresy HTTPS danej usługi i środowiska. Zapis nie odpytuje rejestru. Zmiana obowiązuje dla nowych żądań bez restartu API." TextWrapping="Wrap"/>
-          <WrapPanel><Button Content="Zapisz ustawienia usługi" Click="SaveRegistrySettingsClick" IsEnabled="{Binding CanSaveRegistryConfiguration}" AutomationProperties.AutomationId="SaveRegistrySettings"/><Button Content="Odśwież / porzuć zmiany ustawień" Click="RefreshRegistrySettingsClick" AutomationProperties.AutomationId="RefreshRegistrySettings"/></WrapPanel>
-          <StackPanel IsVisible="{Binding IsGusServiceSelected}" Spacing="12">
-          <TextBlock Text="GUS BIR — wspólny produkcyjny klucz API" FontSize="20"/>
-          <TextBlock Text="Jeden produkcyjny klucz GUS BIR1.2 dla całej instalacji i wszystkich jej firm. Administrator uzyskuje własny klucz; VATowiec nie udostępnia klucza autora. Zapis nie zmienia środowiska ani nie odpytuje rejestru." TextWrapping="Wrap"/>
-          <Button Content="https://api.stat.gov.pl/Home/RegonApi — jak uzyskać własny klucz" Click="GusWebsiteClick"/>
-          <TextBlock Text="{Binding GusEnvironment}" TextWrapping="Wrap" AutomationProperties.AutomationId="GusEnvironment"/>
-          <TextBlock Text="{Binding GusStatus}" FontSize="20" AutomationProperties.AutomationId="GusStatus"/>
-          <TextBlock Text="Nowy produkcyjny klucz GUS (zapisany sekret nie jest nigdy wyświetlany)" TextWrapping="Wrap"/>
-          <TextBox x:Name="GusKeyInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageGus}" AutomationProperties.AutomationId="GusKey"/>
-          <WrapPanel>
-            <Button Content="Zapisz / zastąp klucz" Click="SaveGusKeyClick" IsEnabled="{Binding CanManageGus}" AutomationProperties.AutomationId="SaveGusKey"/>
-            <Button Content="Usuń klucz…" Click="RequestGusDeleteClick" IsEnabled="{Binding CanDeleteGusKey}" AutomationProperties.AutomationId="DeleteGusKey"/>
-            <Button Content="Odśwież stan" Click="RefreshGusStatusClick" AutomationProperties.AutomationId="RefreshGusStatus"/>
-          </WrapPanel>
-          <StackPanel IsVisible="{Binding ConfirmGusDelete}" Spacing="8">
-            <TextBlock Text="Czy usunąć wspólny klucz produkcyjny GUS? Dotyczy to wszystkich firm tej instalacji. MF, VIES i DataPort nadal działają niezależnie." TextWrapping="Wrap"/>
-            <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteGusKeyClick" AutomationProperties.AutomationId="ConfirmDeleteGusKey"/><Button Content="Anuluj" Click="CancelGusDeleteClick"/></WrapPanel>
-          </StackPanel>
-          <TextBlock Text="Po przeniesieniu instalacji lub utracie ochrony kryptograficznej wpisz klucz ponownie. Sama kopia bazy SQL nie wystarcza do odszyfrowania sekretu." TextWrapping="Wrap"/>
-          <TextBlock Text="Zgodność nazwy przy kilku podmiotach z GUS" FontSize="20"/>
-          <TextBlock Text="Gdy GUS zwróci kilka podmiotów dla jednego NIP, program porównuje nazwę z kartoteki z nazwą każdego z nich (odporne na przesunięcia znaków). Podmiot zgodny co najmniej w tym progu jest przyjmowany; jeśli takich jest kilka — siedziba. W pozostałych przypadkach decyduje użytkownik." TextWrapping="Wrap"/>
-          <WrapPanel>
-            <TextBox Text="{Binding GusNameMatchThreshold, Mode=TwoWay}" Width="80" MaxLength="4" IsEnabled="{Binding CanManageGus}" AutomationProperties.AutomationId="GusNameMatchThreshold"/>
-            <TextBlock Text="%" VerticalAlignment="Center" Margin="4,0,12,0"/>
-            <Button Content="Zapisz próg" Click="SaveGusNameMatchClick" IsEnabled="{Binding CanManageGus}" AutomationProperties.AutomationId="SaveGusNameMatch"/>
-          </WrapPanel>
-          </StackPanel>
-          <desktop:SmsInstallationView DataContext="{Binding Sms}"/>
-          <WrapPanel><Button Content="Wróć" Click="CloseGusSettingsClick" AutomationProperties.AutomationId="CloseGusSettings"/><Button Content="Wyloguj" Click="LogoutClick"/></WrapPanel>
-        </StackPanel>
-      </ScrollViewer>
+      <desktop:InstallationSettingsView x:Name="InstallationScreen" IsVisible="{Binding IsInstallationFrame}"/>
       <desktop:UserAdministrationView Name="UsersScreen" IsVisible="{Binding IsUsersSettings}"/>
-      <desktop:ServerCertificateView IsVisible="{Binding IsServerCertificateScreen}"/>
-      <desktop:ExchangeRateAdministrationView IsVisible="{Binding IsExchangeRateAdministrationScreen}"/>
       <desktop:PrintTemplatesView IsVisible="{Binding IsPrintTemplatesScreen}"/>
       <desktop:TaxRulesView Name="TaxRulesScreen" IsVisible="{Binding IsTaxRulesScreen}"/>
       <desktop:JpkDefinitionsView Name="JpkDefinitionsScreen" IsVisible="{Binding IsJpkDefinitionsScreen}"/>
@@ -424,123 +362,6 @@
     <desktop:TaxReturnView x:Name="TaxReturnScreen" IsVisible="{Binding IsTaxReturnScreen}"/>
     <desktop:TaxCalendarView x:Name="TaxCalendarScreen" IsVisible="{Binding IsTaxCalendarScreen}"/>
     <desktop:LegacyImportView x:Name="LegacyImportScreen" IsVisible="{Binding IsLegacyImportScreen}"/>
-      <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
-        <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">
-          <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Text="Nowa firma otrzymuje własną bazę danych. Program zakłada ją w tle i pokazuje postęp. Po zakończeniu otrzymujesz pełne prawa do nowej firmy, a firma pojawia się na liście firm." TextWrapping="Wrap"/>
-          <TextBlock Text="Nazwa nowej firmy *"/>
-          <TextBox Text="{Binding NewCompanyName, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="NewCompanyName"/>
-          <TextBlock Text="{Binding NewCompanyDatabaseText}" Opacity="0.7" TextWrapping="Wrap" AutomationProperties.AutomationId="NewCompanyDatabase"/>
-          <TextBlock Text="Serwer baz danych *" IsVisible="{Binding IsServerChoiceVisible}"/>
-          <ComboBox ItemsSource="{Binding ServerProfiles}" SelectedItem="{Binding SelectedServerProfile, Mode=TwoWay}" IsVisible="{Binding IsServerChoiceVisible}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="NewCompanyServer">
-            <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:ServerProfileResponse"><TextBlock Text="{Binding ServerName}"/></DataTemplate></ComboBox.ItemTemplate>
-          </ComboBox>
-          <WrapPanel><Button Content="Utwórz firmę" Click="ProvisionCompanyClick" IsEnabled="{Binding CanProvisionCompany}" AutomationProperties.AutomationId="ProvisionCompany"/></WrapPanel>
-          <TextBlock Text="Zlecenia" FontSize="20"/>
-          <TextBlock Text="Brak zleceń tworzenia firm." IsVisible="{Binding HasNoCompanyOperations}"/>
-          <ListBox ItemsSource="{Binding CompanyOperations}" SelectedItem="{Binding SelectedCompanyOperation, Mode=TwoWay}" MaxHeight="360" AutomationProperties.AutomationId="CompanyOperationsList">
-            <ListBox.ItemTemplate><DataTemplate x:DataType="vm:CompanyOperationRow"><StackPanel Spacing="3"><TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/><TextBlock Text="{Binding Details}" Opacity="0.7" TextWrapping="Wrap"/><TextBlock Text="{Binding Error}" Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
-          </ListBox>
-          <WrapPanel>
-            <Button Content="Odśwież" Click="RefreshCompanyOperationsClick" AutomationProperties.AutomationId="RefreshCompanyOperations"/>
-            <Button Content="Ponów wybraną operację" Click="RetryCompanyOperationClick" IsEnabled="{Binding CanRetryCompanyOperation}" AutomationProperties.AutomationId="RetryCompanyOperation"/>
-            <Button Content="Anuluj usuwanie" Click="CancelCompanyOperationClick" IsEnabled="{Binding CanCancelCompanyOperation}" AutomationProperties.AutomationId="CancelCompanyOperation"/>
-            <Button Content="Poprzednie" Click="CompanyOperationsPreviousClick" IsEnabled="{Binding CompanyOperationsHasPrevious}"/>
-            <Button Content="Następne" Click="CompanyOperationsNextClick" IsEnabled="{Binding CompanyOperationsHasNext}"/>
-          </WrapPanel>
-          <TextBlock Text="{Binding RetryHint}" TextWrapping="Wrap" Opacity="0.7"/>
-          <StackPanel Spacing="8" IsVisible="{Binding HasBackupPolicy}">
-            <TextBlock Text="Kopie zapasowe firm" FontSize="20"/>
-            <CheckBox IsChecked="{Binding PolicyUsersMayRequest, Mode=TwoWay}" AutomationProperties.AutomationId="PolicyUsersMayRequest">
-              <TextBlock Text="{Binding PolicyText}" TextWrapping="Wrap"/>
-            </CheckBox>
-            <TextBlock Text="Liczba zachowywanych kopii każdej firmy (1–365); starsze są usuwane automatycznie"/>
-            <TextBox Text="{Binding PolicyRetained, Mode=TwoWay}" MaxLength="3" Width="80" HorizontalAlignment="Left" AutomationProperties.AutomationId="PolicyRetained"/>
-            <WrapPanel><Button Content="Zapisz ustawienia kopii" Click="SaveBackupPolicyClick" IsEnabled="{Binding CanSaveBackupPolicy}" AutomationProperties.AutomationId="SaveBackupPolicy"/></WrapPanel>
-          </StackPanel>
-          <TextBlock Text="Usuwanie firmy" FontSize="20"/>
-          <TextBlock Text="{Binding DeleteHint}" TextWrapping="Wrap" Opacity="0.7"/>
-          <ComboBox ItemsSource="{Binding InstallationCompanies}" SelectedItem="{Binding CompanyToDelete, Mode=TwoWay}" HorizontalAlignment="Stretch" PlaceholderText="Wybierz firmę" AutomationProperties.AutomationId="CompanyToDelete">
-            <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:InstallationCompanyResponse"><TextBlock><Run Text="{Binding Name}"/><Run Text=" — "/><Run Text="{Binding DatabaseName}"/></TextBlock></DataTemplate></ComboBox.ItemTemplate>
-          </ComboBox>
-          <CheckBox IsChecked="{Binding DeleteWithArchive, Mode=TwoWay}" AutomationProperties.AutomationId="DeleteWithArchive">
-            <TextBlock Text="{Binding ArchiveText}" TextWrapping="Wrap"/>
-          </CheckBox>
-          <WrapPanel><Button Content="Usuń firmę…" Click="RequestCompanyDeleteClick" IsEnabled="{Binding CanRequestCompanyDelete}" AutomationProperties.AutomationId="RequestCompanyDelete"/></WrapPanel>
-          <StackPanel IsVisible="{Binding IsDeleteConfirmVisible}" Spacing="8">
-            <TextBlock Text="{Binding DeleteConfirmText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-            <WrapPanel><Button Content="Tak, usuń firmę" Click="ConfirmCompanyDeleteClick" AutomationProperties.AutomationId="ConfirmCompanyDelete"/><Button Content="Anuluj" Click="CancelCompanyDeleteConfirmationClick"/></WrapPanel>
-          </StackPanel>
-          <StackPanel IsVisible="{Binding IsDeleteWithoutArchiveWarningVisible}" Spacing="8">
-            <TextBlock Text="{Binding DeleteWithoutArchiveText}" TextWrapping="Wrap" Foreground="{DynamicResource AppErrorTextBrush}" FontWeight="SemiBold"/>
-            <WrapPanel><Button Content="Usuń bez kopii archiwalnej" Click="ConfirmCompanyDeleteClick" AutomationProperties.AutomationId="ConfirmCompanyDeleteWithoutArchive"/><Button Content="Anuluj" Click="CancelCompanyDeleteConfirmationClick"/></WrapPanel>
-          </StackPanel>
-          <StackPanel Spacing="12" AutomationProperties.AutomationId="RestoreSection">
-          <TextBlock Text="Odtwarzanie z kopii" FontSize="20"/>
-          <TextBlock Text="{Binding RestoreHint}" TextWrapping="Wrap" Opacity="0.7"/>
-          <TextBlock Text="Brak kopii do odtworzenia." IsVisible="{Binding !HasRestoreSources}"/>
-          <ComboBox ItemsSource="{Binding RestoreSources}" SelectedItem="{Binding SelectedRestoreSource, Mode=TwoWay}" IsVisible="{Binding HasRestoreSources}" HorizontalAlignment="Stretch" PlaceholderText="Wybierz kopię" AutomationProperties.AutomationId="RestoreSource">
-            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:RestoreSourceRow"><TextBlock Text="{Binding Text}" TextWrapping="Wrap"/></DataTemplate></ComboBox.ItemTemplate>
-          </ComboBox>
-          <WrapPanel>
-            <Button Content="Odtwórz…" Click="RequestRestoreClick" IsEnabled="{Binding CanRequestRestore}" AutomationProperties.AutomationId="RequestRestore"/>
-            <Button Content="Odśwież listę kopii" Click="RefreshRestoreSourcesClick" AutomationProperties.AutomationId="RefreshRestoreSources"/>
-            <Button Content="Otwórz folder na przeniesione kopie" Click="OpenImportFolderClick" IsVisible="{Binding IsLocal}" AutomationProperties.AutomationId="OpenImportFolder"/>
-          </WrapPanel>
-          <StackPanel IsVisible="{Binding IsRestoreConfirmVisible}" Spacing="8">
-            <TextBlock Text="{Binding RestoreConfirmText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-            <WrapPanel><Button Content="Tak, odtwórz" Click="ConfirmRestoreClick" AutomationProperties.AutomationId="ConfirmRestore"/><Button Content="Anuluj" Click="CancelRestoreConfirmationClick"/></WrapPanel>
-          </StackPanel>
-          </StackPanel>
-          <StackPanel IsVisible="{Binding HasDeletedCompanies}" Spacing="4">
-            <TextBlock Text="Usunięte firmy" FontSize="16"/>
-            <ItemsControl ItemsSource="{Binding DeletedCompanyLines}" AutomationProperties.AutomationId="DeletedCompanies">
-              <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" Opacity="0.8"/></DataTemplate></ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-          <WrapPanel><Button Content="Wróć" Click="CloseCompanyOperationsClick" AutomationProperties.AutomationId="CloseCompanyOperations"/><Button Content="Wyloguj" Click="LogoutClick"/></WrapPanel>
-        </StackPanel>
-      </ScrollViewer>
-      <ScrollViewer IsVisible="{Binding IsPasswordPolicyScreen}">
-        <StackPanel MaxWidth="740" HorizontalAlignment="Left" Spacing="14" DataContext="{Binding PasswordPolicyScreen}" x:DataType="vm:PasswordPolicyViewModel">
-          <TextBlock Text="Ustawienia instalacji → Bezpieczeństwo → Polityka haseł" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Text="Wspólne wymagania dla wszystkich użytkowników i firm. Zmiana obowiązuje przy następnym ustawieniu hasła; nie zmienia dotychczasowych haseł i nie wylogowuje użytkowników." TextWrapping="Wrap"/>
-          <TextBlock IsVisible="{Binding !HasPasswordPolicy}" Text="Nie wczytano konfiguracji z bazy systemowej instalacji. Formularz pozostaje niedostępny; sprawdź komunikat i wybierz Odśwież." TextWrapping="Wrap" AutomationProperties.AutomationId="PasswordPolicyNotLoaded"/>
-          <Border IsVisible="{Binding HasPasswordPolicy}">
-          <StackPanel DataContext="{Binding PasswordPolicyEditor}" x:DataType="vm:PasswordPolicyEditor" Spacing="12">
-            <CheckBox Content="Włącz politykę złożoności haseł" IsChecked="{Binding IsEnabled, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordPolicyEnabled"/>
-            <StackPanel IsEnabled="{Binding IsEnabled}" Spacing="10">
-              <TextBlock Text="Minimalna długość hasła"/>
-              <NumericUpDown Minimum="1" Maximum="1024" Increment="1" FormatString="0" Value="{Binding MinimumLength, Mode=TwoWay}" Width="160" HorizontalAlignment="Left" AutomationProperties.AutomationId="PasswordMinimumLength"/>
-              <CheckBox Content="Wymagaj wielkiej litery" IsChecked="{Binding RequireUppercase, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireUppercase"/>
-              <CheckBox Content="Wymagaj małej litery" IsChecked="{Binding RequireLowercase, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireLowercase"/>
-              <CheckBox Content="Wymagaj cyfry" IsChecked="{Binding RequireDigit, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireDigit"/>
-              <CheckBox Content="Wymagaj znaku specjalnego" IsChecked="{Binding RequireSpecialCharacter, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireSpecial"/>
-            </StackPanel>
-            <TextBlock IsVisible="{Binding !IsEnabled}" Text="Uwaga: złożoność wyłączona. Każde niepuste hasło spełnia reguły długości i klas znaków. Historia i ważność nadal obowiązują, jeśli je włączono. Zapis wymaga potwierdzenia." Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding Status}" Foreground="{DynamicResource AppWarningTextBrush}" AutomationProperties.AutomationId="PasswordPolicyStatus"/>
-            <Separator/>
-            <CheckBox Content="Nie pozwalaj ponownie używać poprzednich haseł" IsChecked="{Binding PreventPasswordReuse, Mode=TwoWay}" AutomationProperties.AutomationId="PreventPasswordReuse"/>
-            <TextBlock Text="Liczba poprzednich haseł (oprócz aktualnego)"/>
-            <NumericUpDown Minimum="1" Maximum="20" FormatString="0" Value="{Binding PreviousPasswordCount, Mode=TwoWay}" IsEnabled="{Binding PreventPasswordReuse}" Width="160" HorizontalAlignment="Left" AutomationProperties.AutomationId="PreviousPasswordCount"/>
-            <CheckBox Content="Wymuszaj okresową zmianę hasła" IsChecked="{Binding EnforcePasswordExpiration, Mode=TwoWay}" AutomationProperties.AutomationId="EnforcePasswordExpiration"/>
-            <TextBlock Text="Ważność hasła w dniach"/>
-            <NumericUpDown Minimum="1" Maximum="3650" FormatString="0" Value="{Binding PasswordValidityDays, Mode=TwoWay}" IsEnabled="{Binding EnforcePasswordExpiration}" Width="160" HorizontalAlignment="Left" AutomationProperties.AutomationId="PasswordValidityDays"/>
-            <TextBlock Text="Historia i ważność działają niezależnie od złożoności. Po włączeniu ważności bieżące konta otrzymują pełny okres na zmianę hasła." TextWrapping="Wrap"/>
-          </StackPanel>
-          </Border>
-          <WrapPanel><Button Content="Zapisz politykę haseł" Click="SavePasswordPolicyClick" IsEnabled="{Binding CanSavePasswordPolicy}" AutomationProperties.AutomationId="SavePasswordPolicy"/><Button Content="Odśwież" Click="RefreshPasswordPolicyClick" AutomationProperties.AutomationId="RefreshPasswordPolicy"/><Button Content="Wróć" Click="ClosePasswordPolicyClick" AutomationProperties.AutomationId="ClosePasswordPolicy"/></WrapPanel>
-          <TextBlock Text="Historia zmian polityki" FontSize="18"/>
-          <TextBlock IsVisible="{Binding !HasPolicyHistory}" Text="Historia zmian nie została wczytana." AutomationProperties.AutomationId="PasswordPolicyHistoryNotLoaded"/>
-          <TextBlock IsVisible="{Binding IsPolicyHistoryEmpty}" Text="Nie ma zapisanych zmian polityki haseł."/>
-          <Button Content="Odśwież historię" Click="PolicyHistoryRefreshClick" AutomationProperties.AutomationId="RefreshPolicyHistory"/>
-          <HeaderedContentControl Classes="tableSection" Header="Zmiany polityki haseł">
-          <ItemsControl Classes="tableRecords" ItemsSource="{Binding PasswordPolicyHistory}" AutomationProperties.AutomationId="PasswordPolicyHistory"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PasswordPolicyHistoryRow">
-            <StackPanel Classes="tableRecord" Spacing="4"><TextBlock Text="{Binding Time}"/><TextBlock Text="{Binding Actor}"/><TextBlock Text="{Binding Before}" TextWrapping="Wrap"/><TextBlock Text="{Binding After}" TextWrapping="Wrap"/></StackPanel>
-          </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></HeaderedContentControl>
-          <WrapPanel><Button Content="Nowsze" Click="PolicyHistoryPreviousClick" IsEnabled="{Binding PolicyHistoryHasPrevious}"/><Button Content="Starsze" Click="PolicyHistoryNextClick" IsEnabled="{Binding PolicyHistoryHasNext}"/></WrapPanel>
-        </StackPanel>
-      </ScrollViewer>
       <ScrollViewer IsVisible="{Binding IsOwnPasswordChange}">
         <StackPanel MaxWidth="460" HorizontalAlignment="Left" Spacing="12" Margin="0,20">
           <TextBlock Text="Ustaw własne hasło" FontSize="24" FontWeight="SemiBold"/>
@@ -734,7 +555,7 @@
             <WrapPanel><Button Content="Zapisz ustawienia dokumentów" Click="SaveDocumentSettingsClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="SaveDocumentSettings"/></WrapPanel>
           </StackPanel>
           <StackPanel Spacing="12" DataContext="{Binding CompanyIntegrations}" x:DataType="vm:CompanyIntegrationsViewModel">
-            <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → DataPort" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="Ustawienia firmy → DataPort" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrentCompany}" TextWrapping="Wrap"/>
             <TextBlock Text="DataPort to komercyjny pośrednik danych GUS. Samodzielnie załóż konto i uzyskaj klucz. Zapytania są ręczne, a limit dzienny wspólny dla całego konta (reset 00:00 UTC). Dane mogą pochodzić z cache." TextWrapping="Wrap"/>
             <Button Content="https://dataport.pl/api — dokumentacja i konto" Click="DataPortWebsiteClick"/>
@@ -751,7 +572,7 @@
               <TextBlock Text="Czy usunąć klucz DataPort tej firmy? Kolejne zapytania będą wymagały ponownego wpisania klucza." TextWrapping="Wrap"/>
               <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteDataPortKeyClick" AutomationProperties.AutomationId="ConfirmDeleteDataPortKey"/><Button Content="Anuluj" Click="CancelDataPortDeleteClick"/></WrapPanel>
             </StackPanel>
-            <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → FakturaXL" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="Ustawienia firmy → FakturaXL" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
             <TextBlock Text="Token API z ustawień konta FakturaXL tej firmy. Służy do pobierania dokumentów (DOKUMENTY → FakturaXL) i dodawania faktur z KSeF do kosztów. Zapisany token nie jest nigdy wyświetlany; zapis nie odpytuje FakturaXL." TextWrapping="Wrap"/>
             <TextBlock Text="{Binding FakturaXlStatus}" FontSize="20" AutomationProperties.AutomationId="FakturaXlTokenStatus"/>
             <TextBox x:Name="FakturaXlTokenInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageFakturaXl}" AutomationProperties.AutomationId="FakturaXlToken"/>
@@ -763,7 +584,7 @@
               <TextBlock Text="Czy usunąć token FakturaXL tej firmy? Pobieranie będzie wymagało ponownego wpisania tokenu." TextWrapping="Wrap"/>
               <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteFakturaXlTokenClick"/><Button Content="Anuluj" Click="CancelFakturaXlDeleteClick"/></WrapPanel>
             </StackPanel>
-            <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → KSeF" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="Ustawienia firmy → KSeF" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
             <TextBlock Text="Program loguje się do KSeF certyfikatem albo tokenem z Aplikacji Podatnika KSeF i co ustawioną liczbę minut pobiera nowe faktury do skrzynki (DOKUMENTY → Faktury z KSeF). Certyfikat i token są zaszyfrowane i nigdy nie są wyświetlane." TextWrapping="Wrap"/>
             <TextBlock Text="{Binding KsefStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefSettingsStatus"/>
             <WrapPanel>

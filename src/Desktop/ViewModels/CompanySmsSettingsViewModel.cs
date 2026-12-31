@@ -77,7 +77,7 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
     public string SenderName { get => senderName; set { senderName = value ?? ""; Changed(); } }
     public string Status => settings is not { } s ? "Stan niepobrany"
         : (s.IsEnabled ? "Wysyłka SMS-ów jest włączona." : "Wysyłka SMS-ów jest wyłączona.") +
-            (!s.InstallationReady ? " Administrator musi jeszcze podać klucz SMS-fly w Ustawieniach instalacji → Integracje zewnętrzne → SMS." : "") +
+            (!s.InstallationReady ? " Administrator musi jeszcze podać klucz SMS-fly w Ustawieniach instalacji → SMS-fly." : "") +
             (Sender is { } name ? $" Nadawca: {name}." : " Nie ustalono nazwy nadawcy.");
     private string? Sender => settings?.SenderName ?? settings?.DefaultSender;
     public string SenderWarning => SmsSender.Warning(Sender) ?? "";

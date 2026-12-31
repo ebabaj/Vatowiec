@@ -1,0 +1,210 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:contracts="using:Vatowiec.SharedContracts"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.InstallationSettingsView" x:DataType="vm:MainViewModel">
+  <!-- ADR-110: lista działów po lewej, formularz tylko wybranego działu, operacje w kolumnie po prawej (MainViewModel.InstallationSections). -->
+  <desktop:WorkScreen Title="Ustawienia instalacji" Operations="{Binding InstallationOperations}">
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{x:Static desktop:WorkScreenMetrics.OperationColumnGap}">
+      <Border Classes="surfaceCard" Padding="6,2,6,8"><desktop:SettingsSectionList Groups="{Binding InstallationSectionGroups}" AutomationProperties.AutomationId="InstallationSections"/></Border>
+      <Border Grid.Column="1" Classes="detailForm">
+        <ScrollViewer x:Name="SectionScroll" HorizontalScrollBarVisibility="Disabled">
+          <!-- Kolumna z granicą szerokości: formularz zaczyna się z lewej i ma tę samą szerokość w każdym dziale. -->
+          <Grid Margin="0,0,14,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{x:Static desktop:WorkScreenMetrics.SettingsFormWidth}"/></Grid.ColumnDefinitions>
+          <StackPanel Classes="settingsForm">
+            <TextBlock Classes="settingsTitle" Text="{Binding InstallationSectionItem.Title}" AutomationProperties.AutomationId="SettingsSectionTitle"/>
+            <TextBlock Classes="settingsText" Text="{Binding InstallationSectionItem.Hint}"/>
+
+            <!-- Usługi: GUS, wykaz VAT, VIES, bramka JPK (ADR-029, ADR-076). -->
+            <Panel IsVisible="{Binding IsConnectionSection}"><StackPanel DataContext="{Binding InstallationSettings}" x:DataType="vm:InstallationSettingsViewModel" Spacing="10">
+              <StackPanel DataContext="{Binding RegistrySettingsEditor}" x:DataType="vm:RegistryConfigurationEditor" Spacing="10">
+                <StackPanel Classes="field">
+                  <TextBlock Text="Środowisko"/>
+                  <ComboBox SelectedIndex="{Binding SelectedEnvironment, Mode=TwoWay}" Width="200" AutomationProperties.AutomationId="RegistryMode" ToolTip.Tip="TEST nie potwierdza danych produkcyjnych.">
+                    <ComboBoxItem Content="TEST"/><ComboBoxItem Content="PRODUKCJA"/>
+                  </ComboBox>
+                </StackPanel>
+                <CheckBox IsVisible="{Binding IsProduction}" IsChecked="{Binding ConfirmProduction, Mode=TwoWay}" AutomationProperties.AutomationId="ConfirmRegistryProduction">
+                  <TextBlock Text="{Binding ProductionConfirmText}" TextWrapping="Wrap"/>
+                </CheckBox>
+                <Expander Header="Adresy serwera" HorizontalAlignment="Stretch" ToolTip.Tip="Zmień tylko wtedy, gdy urząd ogłosi nowy adres. Dozwolone są wyłącznie oficjalne adresy HTTPS danej usługi i środowiska." AutomationProperties.AutomationId="RegistryAddresses">
+                  <StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="TEST"/><TextBox Text="{Binding TestUrl, Mode=TwoWay}" MaxLength="1024" AutomationProperties.AutomationId="RegistryTestUrl"/></StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="PRODUKCJA"/><TextBox Text="{Binding ProductionUrl, Mode=TwoWay}" MaxLength="1024" AutomationProperties.AutomationId="RegistryProductionUrl"/></StackPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding IsMf}"><TextBlock Text="Rachunki (WL2) — TEST"/><TextBox Text="{Binding TestWl2Url, Mode=TwoWay}" MaxLength="1024" AutomationProperties.AutomationId="RegistryTestWl2Url"/></StackPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding IsMf}"><TextBlock Text="Rachunki (WL2) — PRODUKCJA"/><TextBox Text="{Binding ProductionWl2Url, Mode=TwoWay}" MaxLength="1024" AutomationProperties.AutomationId="RegistryProductionWl2Url"/></StackPanel>
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsGusSection}" Spacing="10">
+                <TextBlock Classes="cardSection" Text="Klucz produkcyjny"/>
+                <TextBlock Text="{Binding GusStatus}" ToolTip.Tip="Jeden klucz dla wszystkich firm tej instalacji. Program używa go tylko w środowisku PRODUKCJA." AutomationProperties.AutomationId="GusStatus"/>
+                <StackPanel Classes="field">
+                  <TextBlock Text="Nowy klucz"/>
+                  <TextBox x:Name="GusKeyInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageGus}" AutomationProperties.AutomationId="GusKey"
+                           ToolTip.Tip="Zapisany klucz nigdy nie jest wyświetlany. Po przeniesieniu instalacji na inny komputer wpisz go ponownie."/>
+                </StackPanel>
+                <Button Content="Jak uzyskać własny klucz GUS" Click="GusWebsiteClick" ToolTip.Tip="https://api.stat.gov.pl/Home/RegonApi" HorizontalAlignment="Left"/>
+                <Border Classes="cardNotice" IsVisible="{Binding ConfirmGusDelete}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Usunąć klucz GUS? Dotyczy to wszystkich firm tej instalacji. MF, VIES i DataPort działają dalej."/>
+                    <WrapPanel ItemSpacing="8"><Button Content="Usuń klucz" Click="DeleteGusKeyClick" AutomationProperties.AutomationId="ConfirmDeleteGusKey"/><Button Content="Anuluj" Click="CancelGusDeleteClick"/></WrapPanel>
+                  </StackPanel>
+                </Border>
+                <TextBlock Classes="cardSection" Text="Kilka podmiotów z jednym numerem NIP"/>
+                <StackPanel Classes="field">
+                  <TextBlock Text="Najmniejsza zgodność nazwy, w procentach"/>
+                  <TextBox Text="{Binding GusNameMatchThreshold, Mode=TwoWay}" Width="80" HorizontalAlignment="Left" MaxLength="4" IsEnabled="{Binding CanManageGus}" AutomationProperties.AutomationId="GusNameMatchThreshold"
+                           ToolTip.Tip="Program porównuje nazwę z kartoteki z nazwą każdego podmiotu z GUS i przyjmuje podmiot zgodny co najmniej w tym progu. Gdy jest ich kilka, wybiera siedzibę. W pozostałych przypadkach decyduje użytkownik."/>
+                </StackPanel>
+              </StackPanel>
+            </StackPanel></Panel>
+
+            <!-- ADR-105 §4: jedno konto SMS-fly dla całej instalacji. -->
+            <Panel IsVisible="{Binding IsSmsFlySection}"><StackPanel DataContext="{Binding InstallationSettings.Sms}" x:DataType="vm:SmsInstallationViewModel" Spacing="10">
+              <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.AutomationId="SmsStatus"/>
+              <SelectableTextBlock Text="{Binding Connection}" TextWrapping="Wrap" IsVisible="{Binding Connection, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="SmsConnection"/>
+              <SelectableTextBlock Text="{Binding UnknownSender}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" IsVisible="{Binding UnknownSender, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              <SelectableTextBlock Text="{Binding SenderWarning}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" IsVisible="{Binding SenderWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              <StackPanel Classes="field">
+                <TextBlock Text="Klucz API"/>
+                <TextBox x:Name="SmsKeyInput" PasswordChar="●" MaxLength="64" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="SmsKey"
+                         ToolTip.Tip="Puste pole zostawia klucz bez zmian. Zapisany klucz nigdy nie jest wyświetlany."/>
+              </StackPanel>
+              <StackPanel Classes="field">
+                <TextBlock Text="Nazwa nadawcy — tak jak w koncie SMS-fly"/>
+                <TextBox Text="{Binding SenderName, Mode=TwoWay}" MaxLength="11" Width="180" HorizontalAlignment="Left" IsEnabled="{Binding CanManage}" ToolTip.Tip="Od 3 do 11 znaków, bez polskich liter. Nazwę trzeba wcześniej zarejestrować w SMS-fly." AutomationProperties.AutomationId="SmsSenderName"/>
+              </StackPanel>
+              <Border Classes="cardNotice" IsVisible="{Binding ConfirmDelete}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Usunąć klucz SMS-fly? Żadna firma nie wyśle SMS-a, dopóki nie zapiszesz nowego klucza."/>
+                  <WrapPanel ItemSpacing="8"><Button Content="Usuń klucz" Click="DeleteSmsKeyClick" AutomationProperties.AutomationId="ConfirmDeleteSmsKey"/><Button Content="Anuluj" Click="CancelDeleteSmsKeyClick"/></WrapPanel>
+                </StackPanel>
+              </Border>
+              <Expander Header="Jak założyć konto" HorizontalAlignment="Stretch">
+                <TextBlock Text="Załóż konto w serwisie sms-fly.pl na własne dane, włącz w nim protokół HTTP i skopiuj klucz API. Do serwisu trafia numer telefonu właściciela i treść SMS-a, więc przed włączeniem zawrzyj z nim umowę powierzenia danych. Każda firma włącza SMS-y osobno w swoich ustawieniach." TextWrapping="Wrap"/>
+              </Expander>
+            </StackPanel></Panel>
+
+            <!-- Firmy: trzy działy na wspólnych danych; pod nimi lista zleceń. -->
+            <Panel IsVisible="{Binding IsCompanyOperationsScreen}"><StackPanel DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel" Spacing="10">
+              <StackPanel IsVisible="{Binding IsNewCompanyPart}" Spacing="10">
+                <StackPanel Classes="field">
+                  <TextBlock Text="Nazwa nowej firmy *"/>
+                  <TextBox Text="{Binding NewCompanyName, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="NewCompanyName"/>
+                  <TextBlock Text="{Binding NewCompanyDatabaseText}" TextWrapping="Wrap" AutomationProperties.AutomationId="NewCompanyDatabase"/>
+                </StackPanel>
+                <StackPanel Classes="field" IsVisible="{Binding IsServerChoiceVisible}">
+                  <TextBlock Text="Serwer baz danych *"/>
+                  <ComboBox ItemsSource="{Binding ServerProfiles}" SelectedItem="{Binding SelectedServerProfile, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="NewCompanyServer">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:ServerProfileResponse"><TextBlock Text="{Binding ServerName}"/></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+                <TextBlock Classes="settingsText" Text="Program zakłada firmę w tle. Po zakończeniu masz do niej pełne prawa, a firma jest na liście firm."/>
+              </StackPanel>
+
+              <StackPanel IsVisible="{Binding IsRestorePart}" Spacing="10" AutomationProperties.AutomationId="RestoreSection">
+                <TextBlock Classes="cardSection" Text="Odtwarzanie firmy z kopii"/>
+                <TextBlock Classes="settingsText" Text="{Binding RestoreHint}"/>
+                <TextBlock Text="Brak kopii do odtworzenia." IsVisible="{Binding !HasRestoreSources}"/>
+                <ComboBox ItemsSource="{Binding RestoreSources}" SelectedItem="{Binding SelectedRestoreSource, Mode=TwoWay}" IsVisible="{Binding HasRestoreSources}" HorizontalAlignment="Stretch" PlaceholderText="Wybierz kopię" AutomationProperties.AutomationId="RestoreSource">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:RestoreSourceRow"><TextBlock Text="{Binding Text}" TextWrapping="Wrap"/></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <Border Classes="cardNotice" IsVisible="{Binding IsRestoreConfirmVisible}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding RestoreConfirmText}"/>
+                    <WrapPanel ItemSpacing="8"><Button Content="Tak, odtwórz" Click="ConfirmRestoreClick" AutomationProperties.AutomationId="ConfirmRestore"/><Button Content="Anuluj" Click="CancelRestoreClick"/></WrapPanel>
+                  </StackPanel>
+                </Border>
+                <StackPanel IsVisible="{Binding HasBackupPolicy}" Spacing="10">
+                  <TextBlock Classes="cardSection" Text="Ustawienia kopii"/>
+                  <CheckBox IsChecked="{Binding PolicyUsersMayRequest, Mode=TwoWay}" AutomationProperties.AutomationId="PolicyUsersMayRequest">
+                    <TextBlock Text="{Binding PolicyText}" TextWrapping="Wrap"/>
+                  </CheckBox>
+                  <StackPanel Classes="field">
+                    <TextBlock Text="Liczba zachowywanych kopii każdej firmy (1–365)"/>
+                    <TextBox Text="{Binding PolicyRetained, Mode=TwoWay}" MaxLength="3" Width="80" HorizontalAlignment="Left" ToolTip.Tip="Starsze kopie program usuwa sam." AutomationProperties.AutomationId="PolicyRetained"/>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel IsVisible="{Binding IsDeletePart}" Spacing="10">
+                <TextBlock Classes="settingsText" Text="{Binding DeleteHint}"/>
+                <StackPanel Classes="field">
+                  <TextBlock Text="Firma"/>
+                  <ComboBox ItemsSource="{Binding InstallationCompanies}" SelectedItem="{Binding CompanyToDelete, Mode=TwoWay}" HorizontalAlignment="Stretch" PlaceholderText="Wybierz firmę" AutomationProperties.AutomationId="CompanyToDelete">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:InstallationCompanyResponse"><TextBlock><Run Text="{Binding Name}"/><Run Text=" — "/><Run Text="{Binding DatabaseName}"/></TextBlock></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+                <CheckBox IsChecked="{Binding DeleteWithArchive, Mode=TwoWay}" AutomationProperties.AutomationId="DeleteWithArchive">
+                  <TextBlock Text="{Binding ArchiveText}" TextWrapping="Wrap"/>
+                </CheckBox>
+                <Border Classes="cardNotice" IsVisible="{Binding IsDeleteConfirmVisible}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding DeleteConfirmText}"/>
+                    <WrapPanel ItemSpacing="8"><Button Content="Tak, usuń firmę" Click="ConfirmCompanyDeleteClick" AutomationProperties.AutomationId="ConfirmCompanyDelete"/><Button Content="Anuluj" Click="CancelCompanyDeleteClick"/></WrapPanel>
+                  </StackPanel>
+                </Border>
+                <StackPanel IsVisible="{Binding IsDeleteWithoutArchiveWarningVisible}" Spacing="8">
+                  <TextBlock Text="{Binding DeleteWithoutArchiveText}" TextWrapping="Wrap" Foreground="{DynamicResource AppErrorTextBrush}" FontWeight="SemiBold"/>
+                  <WrapPanel ItemSpacing="8"><Button Content="Usuń bez kopii archiwalnej" Click="ConfirmCompanyDeleteClick" AutomationProperties.AutomationId="ConfirmCompanyDeleteWithoutArchive"/><Button Content="Anuluj" Click="CancelCompanyDeleteClick"/></WrapPanel>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding HasDeletedCompanies}" Spacing="4">
+                  <TextBlock Classes="cardSection" Text="Usunięte firmy"/>
+                  <ItemsControl ItemsSource="{Binding DeletedCompanyLines}" AutomationProperties.AutomationId="DeletedCompanies">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+
+              <TextBlock Classes="cardSection" Text="Zlecenia"/>
+              <TextBlock Text="Brak zleceń." IsVisible="{Binding HasNoCompanyOperations}"/>
+              <ListBox ItemsSource="{Binding CompanyOperations}" SelectedItem="{Binding SelectedCompanyOperation, Mode=TwoWay}" IsVisible="{Binding !HasNoCompanyOperations}" MaxHeight="300" AutomationProperties.AutomationId="CompanyOperationsList">
+                <ListBox.ItemTemplate><DataTemplate x:DataType="vm:CompanyOperationRow"><StackPanel Spacing="3"><TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/><TextBlock Text="{Binding Details}" Foreground="{DynamicResource AppMutedTextBrush}" TextWrapping="Wrap"/><TextBlock Text="{Binding Error}" Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <WrapPanel ItemSpacing="8" IsVisible="{Binding HasOtherCompanyOperations}">
+                <Button Content="Nowsze" Click="CompanyOperationsPreviousClick" IsEnabled="{Binding CompanyOperationsHasPrevious}"/>
+                <Button Content="Starsze" Click="CompanyOperationsNextClick" IsEnabled="{Binding CompanyOperationsHasNext}"/>
+              </WrapPanel>
+            </StackPanel></Panel>
+
+            <!-- ADR-034/035: polityka haseł. -->
+            <Panel IsVisible="{Binding IsPasswordPolicyScreen}"><StackPanel DataContext="{Binding PasswordPolicyScreen}" x:DataType="vm:PasswordPolicyViewModel" Spacing="10">
+              <TextBlock IsVisible="{Binding !HasPasswordPolicy}" Text="Nie wczytano ustawień. Sprawdź komunikat i wybierz „Odśwież”." TextWrapping="Wrap" AutomationProperties.AutomationId="PasswordPolicyNotLoaded"/>
+              <Panel IsVisible="{Binding HasPasswordPolicy}"><StackPanel DataContext="{Binding PasswordPolicyEditor}" x:DataType="vm:PasswordPolicyEditor" Spacing="8">
+                <CheckBox Content="Włącz politykę złożoności haseł" IsChecked="{Binding IsEnabled, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordPolicyEnabled" ToolTip.Tip="Zmiana obowiązuje przy następnym ustawieniu hasła. Nie zmienia dotychczasowych haseł i nikogo nie wylogowuje."/>
+                <StackPanel IsEnabled="{Binding IsEnabled}" Spacing="4" Margin="28,0,0,0">
+                  <StackPanel Classes="field"><TextBlock Text="Minimalna długość hasła"/><NumericUpDown Minimum="1" Maximum="1024" Increment="1" FormatString="0" Value="{Binding MinimumLength, Mode=TwoWay}" Width="160" HorizontalAlignment="Left" AutomationProperties.AutomationId="PasswordMinimumLength"/></StackPanel>
+                  <CheckBox Content="Wielka litera" IsChecked="{Binding RequireUppercase, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireUppercase"/>
+                  <CheckBox Content="Mała litera" IsChecked="{Binding RequireLowercase, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireLowercase"/>
+                  <CheckBox Content="Cyfra" IsChecked="{Binding RequireDigit, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireDigit"/>
+                  <CheckBox Content="Znak specjalny" IsChecked="{Binding RequireSpecialCharacter, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireSpecial"/>
+                </StackPanel>
+                <TextBlock IsVisible="{Binding !IsEnabled}" Text="Wymagania są wyłączone: każde niepuste hasło jest dozwolone. Historia i ważność działają dalej, jeśli je włączono." Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap"/>
+                <CheckBox Content="Nie pozwalaj używać poprzednich haseł" IsChecked="{Binding PreventPasswordReuse, Mode=TwoWay}" AutomationProperties.AutomationId="PreventPasswordReuse"/>
+                <StackPanel Classes="field" Margin="28,0,0,0"><TextBlock Text="Liczba poprzednich haseł (oprócz aktualnego)"/><NumericUpDown Minimum="1" Maximum="20" FormatString="0" Value="{Binding PreviousPasswordCount, Mode=TwoWay}" IsEnabled="{Binding PreventPasswordReuse}" Width="160" HorizontalAlignment="Left" AutomationProperties.AutomationId="PreviousPasswordCount"/></StackPanel>
+                <CheckBox Content="Wymuszaj okresową zmianę hasła" IsChecked="{Binding EnforcePasswordExpiration, Mode=TwoWay}" AutomationProperties.AutomationId="EnforcePasswordExpiration" ToolTip.Tip="Po włączeniu obecne konta mają pełny okres na zmianę hasła."/>
+                <StackPanel Classes="field" Margin="28,0,0,0"><TextBlock Text="Ważność hasła w dniach"/><NumericUpDown Minimum="1" Maximum="3650" FormatString="0" Value="{Binding PasswordValidityDays, Mode=TwoWay}" IsEnabled="{Binding EnforcePasswordExpiration}" Width="160" HorizontalAlignment="Left" AutomationProperties.AutomationId="PasswordValidityDays"/></StackPanel>
+                <TextBlock Text="{Binding Status}" Foreground="{DynamicResource AppMutedTextBrush}" AutomationProperties.AutomationId="PasswordPolicyStatus"/>
+              </StackPanel></Panel>
+              <Expander Header="Historia zmian" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="PasswordPolicyHistorySection">
+                <StackPanel Spacing="8">
+                  <TextBlock IsVisible="{Binding !HasPolicyHistory}" Text="Historia zmian nie została wczytana." AutomationProperties.AutomationId="PasswordPolicyHistoryNotLoaded"/>
+                  <TextBlock IsVisible="{Binding IsPolicyHistoryEmpty}" Text="Nie ma zapisanych zmian polityki haseł."/>
+                  <ItemsControl Classes="tableRecords" ItemsSource="{Binding PasswordPolicyHistory}" AutomationProperties.AutomationId="PasswordPolicyHistory"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PasswordPolicyHistoryRow">
+                    <StackPanel Classes="tableRecord" Spacing="4"><TextBlock Text="{Binding Time}"/><TextBlock Text="{Binding Actor}"/><TextBlock Text="{Binding Before}" TextWrapping="Wrap"/><TextBlock Text="{Binding After}" TextWrapping="Wrap"/></StackPanel>
+                  </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                  <WrapPanel ItemSpacing="8"><Button Content="Odśwież historię" Click="PolicyHistoryRefreshClick" AutomationProperties.AutomationId="RefreshPolicyHistory"/><Button Content="Nowsze" Click="PolicyHistoryPreviousClick" IsEnabled="{Binding PolicyHistoryHasPrevious}"/><Button Content="Starsze" Click="PolicyHistoryNextClick" IsEnabled="{Binding PolicyHistoryHasNext}"/></WrapPanel>
+                </StackPanel>
+              </Expander>
+            </StackPanel></Panel>
+
+            <desktop:ServerCertificateView IsVisible="{Binding IsServerCertificateScreen}"/>
+            <desktop:ExchangeRateAdministrationView IsVisible="{Binding IsExchangeRateAdministrationScreen}"/>
+          </StackPanel></Grid>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

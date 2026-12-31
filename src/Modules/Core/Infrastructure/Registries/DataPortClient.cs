@@ -21,7 +21,7 @@ public sealed class DataPortClient(IHttpClientFactory clients) : IDataPortClient
     {
         if (!new PolishNipChecksum().IsValid(nip)) return Fail("Error", "invalid_nip", "Wymagany poprawny polski NIP. Nie wykonano zapytania.", false);
         if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Any(c => c < 33 || c > 126))
-            return Fail("NotConfigured", "dataport_key_missing", "Wprowadź klucz w ustawieniach firmy → Integracje zewnętrzne → DataPort.", false);
+            return Fail("NotConfigured", "dataport_key_missing", "Wprowadź klucz w ustawieniach firmy → DataPort.", false);
         try
         {
             using var http = clients.CreateClient("dataport");

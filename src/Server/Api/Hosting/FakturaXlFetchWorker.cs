@@ -103,7 +103,7 @@ public sealed class FakturaXlFetchWorker(FakturaXlFetchQueue queue, IServiceScop
     public static async Task<string> Token(IServiceProvider services, CompanyDbContext db, Guid companyId, CancellationToken ct)
     {
         var protectedToken = await db.FakturaXlConfigurations.AsNoTracking().Select(x => x.ProtectedApiToken).SingleOrDefaultAsync(ct)
-            ?? throw new FakturaXlException("token_missing", "Firma nie ma tokenu API FakturaXL. Wpisz go w Ustawieniach firmy → Integracje zewnętrzne → FakturaXL.");
+            ?? throw new FakturaXlException("token_missing", "Firma nie ma tokenu API FakturaXL. Wpisz go w Ustawieniach firmy → FakturaXL.");
         try { return services.GetRequiredService<IFakturaXlTokenProtector>().Unprotect(companyId, protectedToken); }
         catch (Exception error) when (SecretErrors.IsUnreadable(error))
         { throw new FakturaXlException("token_unavailable", "Nie można odczytać zabezpieczonego tokenu FakturaXL. Wpisz go ponownie w ustawieniach firmy."); }

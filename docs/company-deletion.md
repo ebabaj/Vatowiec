@@ -5,7 +5,7 @@ Przywrócenie usuniętej firmy z kopii archiwalnej to ADR-044 krok 3 (jeszcze ni
 
 ## Dla administratora instalacji
 
-**Ustawienia instalacji → Firmy → Usuwanie firmy**:
+**Ustawienia instalacji → Usuwanie firmy**:
 
 1. Wybierz firmę. Pole „Przed usunięciem utwórz kopię archiwalną” jest domyślnie zaznaczone.
 2. **Usuń firmę…** → jedno pytanie „Czy na pewno chcesz usunąć firmę …?”.

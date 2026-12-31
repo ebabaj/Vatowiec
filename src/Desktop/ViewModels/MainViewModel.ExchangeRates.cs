@@ -14,7 +14,7 @@ public sealed partial class MainViewModel
         return Run(async () =>
         {
             Show(ActiveScreen.ExchangeRates); exchangeRateAdministration = screen;
-            screen.PropertyChanged += (_, _) => Changed(nameof(HasUnsavedChanges));
+            screen.PropertyChanged += (_, _) => InstallationChanged();
             await screen.Load();
         });
     }
@@ -32,11 +32,4 @@ public sealed partial class MainViewModel
 
     public Task NextExchangeRateHistory() => exchangeRateAdministration is { HasNextHistory: true } screen && !busy ? Run(() => screen.ReadHistory(screen.HistoryOffset + 50)) : Task.CompletedTask;
     public Task PreviousExchangeRateHistory() => exchangeRateAdministration is { HasPreviousHistory: true } screen && !busy ? Run(() => screen.ReadHistory(Math.Max(0, screen.HistoryOffset - 50))) : Task.CompletedTask;
-
-    public void CloseExchangeRateAdministration()
-    {
-        if (busy) return;
-        void Close() { exchangeRateAdministration = null; Show(ActiveScreen.InstallationSettings); ChangedAll(); }
-        if (exchangeRateAdministration?.IsDirty == true) RequestDiscard(Close); else Close();
-    }
 }

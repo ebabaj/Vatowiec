@@ -3,7 +3,7 @@ using Vatowiec.Desktop.Services;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-// ADR-034/035: Ustawienia instalacji → Bezpieczeństwo → Polityka haseł (administrator instalacji). Stabilizacja 3
+// ADR-034/035: Ustawienia instalacji → Polityka haseł (administrator instalacji). Stabilizacja 3
 // (§12 krok 6): wydzielony z MainViewModel; otwarcie i zamknięcie ekranu (z pytaniem o porzucenie zmian) zostają
 // w MainViewModel.
 public sealed class PasswordPolicyViewModel(

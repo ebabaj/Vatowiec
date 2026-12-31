@@ -24,7 +24,7 @@ public static class GusConfigurationEndpoints
         {
             string mode;
             try { mode = settings.Mode("GUS"); }
-            catch (InvalidOperationException) { return Error(503, "registry_configuration_invalid", "Brak prawidłowych ustawień GUS w bazie instalacji. Sprawdź migracje i Ustawienia instalacji → Integracje zewnętrzne."); }
+            catch (InvalidOperationException) { return Error(503, "registry_configuration_invalid", "Brak prawidłowych ustawień GUS w bazie instalacji. Sprawdź migracje i Ustawienia instalacji → GUS."); }
             return Results.Ok(Status(await system.GusConfigurations.AsNoTracking().SingleOrDefaultAsync(ct), mode));
         });
         group.MapPut("", (SaveGusKeyRequest value, HttpContext http, SystemDbContext system, RegistrySettings settings,
@@ -73,7 +73,7 @@ public static class GusConfigurationEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         string mode;
         try { mode = settings.Mode("GUS"); }
-        catch (InvalidOperationException) { return Error(503, "registry_configuration_invalid", "Brak prawidłowych ustawień GUS w bazie instalacji. Sprawdź migracje i Ustawienia instalacji → Integracje zewnętrzne."); }
+        catch (InvalidOperationException) { return Error(503, "registry_configuration_invalid", "Brak prawidłowych ustawień GUS w bazie instalacji. Sprawdź migracje i Ustawienia instalacji → GUS."); }
         if (delete && !confirm) return Error(400, "confirmation_required", "Potwierdź usunięcie wspólnego klucza GUS.");
         key = key?.Trim();
         if (!delete && (string.IsNullOrEmpty(key) || key.Length > 4096 || key.Any(c => c < 33 || c > 126) || key == RegistrySettings.GusTestApiKey))

@@ -4,9 +4,9 @@
              xmlns:contracts="using:Vatowiec.SharedContracts"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.UserAdministrationView" x:DataType="vm:MainViewModel">
-  <!-- ADR-033/034/035: Ustawienia instalacji → Użytkownicy i uprawnienia. ADR-079 §10: szablon ekranu Dokumenty — pasek (szukanie,
+  <!-- ADR-033/034/035: Ustawienia instalacji → Użytkownicy i prawa. ADR-079 §10: szablon ekranu Dokumenty — pasek (szukanie,
        usunięci), tabela kont i obok szczegóły zaznaczonego, operacje w kolumnie po prawej, liczba kont na pasku stanu. -->
-  <desktop:WorkScreen DataContext="{Binding Users}" x:DataType="vm:UsersViewModel" Title="Użytkownicy i uprawnienia" AutomationProperties.AutomationId="UsersScreen"
+  <desktop:WorkScreen DataContext="{Binding Users}" x:DataType="vm:UsersViewModel" Title="Użytkownicy i prawa" AutomationProperties.AutomationId="UsersScreen"
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserOperations}">
     <desktop:WorkScreen.Toolbar>
       <WrapPanel>

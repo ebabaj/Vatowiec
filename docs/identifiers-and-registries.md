@@ -95,7 +95,7 @@ appsettings.json zawiera domyślnie **Test** dla każdego adaptera:
 | GUS BIR1.2 | https://wyszukiwarkaregontest.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc |
 | VIES SOAP | https://ec.europa.eu/taxation_customs/vies/test-services/checkVatTestService |
 
-Konfiguracja: **Ustawienia instalacji → Integracje zewnętrzne** w Avalonia.
+Konfiguracja: **Ustawienia instalacji**, działy GUS, Wykaz VAT (MF) i VIES.
 Administrator instalacji wybiera osobno GUS/MF/VIES, TEST/PRODUKCJA i oficjalne
 URL obu środowisk, dla MF również WL2. Publiczne nastawy są centralnie w
 security.RegistryConfigurations, bez user-secrets i restartu API. Mock pozostaje
@@ -103,7 +103,7 @@ wyłącznie narzędziem jawnych testów, bez połączeń, oznaczonym jako lokaln
 
 Testowy klucz GUS jest publiczny: abcde12345abcde12345, używany wyłącznie na
 testowym endpointcie. Produkcyjny klucz administrator wpisuje w Avalonia:
-Ustawienia instalacji → Integracje zewnętrzne → GUS BIR. Jest jeden dla całej
+Ustawienia instalacji → GUS. Jest jeden dla całej
 instalacji, zaszyfrowany w security.GusConfiguration w System. Nie używamy już
 Registries:GUS:ApiKey. Oddzielna centralna rola chroni zmianę, bez praw wynikających
 z samego administrowania firmą. [Instrukcja ADR-028/029](production-registries.md).

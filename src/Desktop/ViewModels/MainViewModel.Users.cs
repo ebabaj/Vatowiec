@@ -2,7 +2,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-// Stabilizacja 3 (§12 krok 3): nawigacja do ekranu „Użytkownicy i uprawnienia” (stan i akcje w UsersViewModel)
+// Stabilizacja 3 (§12 krok 3): nawigacja do ekranu „Użytkownicy i prawa” (stan i akcje w UsersViewModel)
 // oraz zmiana własnego hasła zalogowanego użytkownika.
 public sealed partial class MainViewModel
 {
@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
     });
 }
 
-// ADR-079 §10: operacje ekranu Użytkownicy i uprawnienia w kolumnie po prawej (wzór — ekran Dokumenty). Przywrócenie
+// ADR-079 §10: operacje ekranu Użytkownicy i prawa w kolumnie po prawej (wzór — ekran Dokumenty). Przywrócenie
 // usuniętego konta i historia administracyjna zostają przy swoich panelach (wybór z opisem skutków, stronicowanie historii).
 public sealed partial class MainViewModel
 {

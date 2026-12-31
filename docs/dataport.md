@@ -10,7 +10,7 @@ i `Accept: application/json`. Odpowiedzi mogą pochodzić z cache.
 
 1. Uruchom API i Avalonia według [instrukcji](desktop.md). Zaloguj się jako
    `operator.m0`, używając własnego hasła z lokalnej konfiguracji, i wybierz A.
-2. Otwórz **Ustawienia firmy → Integracje zewnętrzne → DataPort**.
+2. Otwórz **Ustawienia firmy → DataPort**.
    Status to „Nie skonfigurowano” albo „Skonfigurowano”. Puste, maskowane pole
    służy wyłącznie do wpisania nowego klucza. Zapisz go przyciskiem
    **Zapisz / zastąp klucz**. Nie wywołuje to usługi DataPort.

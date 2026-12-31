@@ -8,7 +8,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-// Ustawienia firmy → Integracje zewnętrzne: klucz DataPort (ADR-022), token FakturaXL (ADR-053) i ustawienia KSeF
+// Ustawienia firmy → POŁĄCZENIA: klucz DataPort (ADR-022), token FakturaXL (ADR-053) i ustawienia KSeF
 // (ADR-055) jednej firmy. Stabilizacja 3 (§12 krok 8): wydzielony z MainViewModel; nawigacja ekranu ustawień firmy
 // i sekcja „Podatki” (CompanyTaxSettingsViewModel) zostają osobno. Model zna identyfikator swojej firmy i odrzuca
 // odpowiedź API dotyczącą innej firmy (502), jak dotąd.

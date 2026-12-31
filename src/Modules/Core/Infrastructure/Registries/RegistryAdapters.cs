@@ -217,7 +217,7 @@ public sealed class RegistryAdapters(IHttpClientFactory clients, RegistrySetting
         try { key = mode == "Test" ? RegistrySettings.GusTestApiKey : gusKeys == null ? null : await gusKeys.Read(ct); }
         catch (Exception error) when (error is System.Security.Cryptography.CryptographicException or InvalidOperationException or IOException or UnauthorizedAccessException)
         { return new(mode, "Unknown", "NotConfigured", "gus_key_unavailable", "Nie można odczytać klucza GUS. Administrator instalacji musi wpisać go ponownie w Ustawieniach instalacji.", null, new(), adapter, false); }
-        if (string.IsNullOrWhiteSpace(key) || (mode == "Production" && key == RegistrySettings.GusTestApiKey)) return new(mode, "Unknown", "NotConfigured", "gus_key_missing", "Brak klucza GUS. Administrator instalacji: Ustawienia instalacji → Integracje zewnętrzne → GUS BIR. Nie wykonano zapytania.", null, new(), adapter, false);
+        if (string.IsNullOrWhiteSpace(key) || (mode == "Production" && key == RegistrySettings.GusTestApiKey)) return new(mode, "Unknown", "NotConfigured", "gus_key_missing", "Brak klucza GUS. Administrator instalacji: Ustawienia instalacji → GUS. Nie wykonano zapytania.", null, new(), adapter, false);
         XNamespace ns = "http://CIS/BIR/PUBL/2014/07";
         XNamespace data = "http://CIS/BIR/PUBL/2014/07/DataContract";
         var uri = settings.Endpoint("GUS");

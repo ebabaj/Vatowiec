@@ -14,7 +14,7 @@ public sealed partial class MainViewModel
         return Run(async () =>
         {
             Show(ActiveScreen.ServerCertificate); serverCertificate = screen;
-            screen.PropertyChanged += (_, _) => Changed(nameof(HasUnsavedChanges));
+            screen.PropertyChanged += (_, _) => InstallationChanged();
             await screen.Load();
         });
     }
@@ -27,21 +27,23 @@ public sealed partial class MainViewModel
     public Task RequestCaReplacement() => serverCertificate is { CanRequestCaReplacement: true } screen && !busy
         ? Run(async () => message = await screen.RequestCaReplacement()) : Task.CompletedTask;
 
-    // Tekst pliku połączenia albo null przy błędzie (komunikat ustawia Run).
-    public async Task<string?> ServerConnectionFileText()
+    // Zapisuje podany tekst w miejscu wybranym przez użytkownika i podaje nazwę pliku; null — rezygnacja. Podaje okno.
+    public Func<string, Task<string?>>? ConnectionFileSaver { get; set; }
+
+    private async Task SaveConnectionFile()
     {
-        if (serverCertificate is not { } screen || busy) return null;
+        if (serverCertificate is not { } screen || busy || ConnectionFileSaver is not { } save) return;
         string? text = null;
         await Run(async () => text = await screen.ConnectionFileText());
-        return text;
+        if (text == null || await save(text) is not { } name) return;
+        message = "Zapisano plik połączenia: " + name + ". Przekaż go stacjom zaufanym kanałem."; ChangedAll();
     }
 
-    public void ReportServerConnectionFileSaved(string path) { message = "Zapisano plik połączenia: " + path + ". Przekaż go stacjom zaufanym kanałem."; ChangedAll(); }
-
-    public void CloseServerCertificate()
+    private async Task ReplaceInstallationCa()
     {
-        if (busy) return;
-        void Close() { serverCertificate = null; Show(ActiveScreen.InstallationSettings); ChangedAll(); }
-        if (serverCertificate?.IsDirty == true) RequestDiscard(Close); else Close();
+        if (AdministrationPrompts is { } prompts && await prompts.Confirm(
+            "Wymienić CA instalacji? Po wymianie żadna stacja nie połączy się z serwerem, dopóki nie otrzyma nowego kodu albo pliku połączenia. " +
+            "Używaj tego przy podejrzeniu wycieku klucza (np. kradzież serwera) albo przed końcem ważności CA."))
+            await RequestCaReplacement();
     }
 }

@@ -47,7 +47,7 @@ public static class ReportPlaces
         [nameof(ActiveScreen.CompanySettings)] = "FIRMA → Ustawienia firmy",
         [nameof(ActiveScreen.CompanyBackups)] = "FIRMA → Kopie zapasowe",
         [nameof(ActiveScreen.InstallationSettings)] = Installation,
-        [nameof(ActiveScreen.Users)] = Installation + " → Użytkownicy i uprawnienia",
+        [nameof(ActiveScreen.Users)] = Installation + " → Użytkownicy i prawa",
         [nameof(ActiveScreen.PasswordPolicy)] = Installation + " → Polityka haseł",
         [nameof(ActiveScreen.ServerCertificate)] = Installation + " → Certyfikat serwera",
         [nameof(ActiveScreen.ExchangeRates)] = Installation + " → Kursy NBP",
@@ -55,7 +55,7 @@ public static class ReportPlaces
         [nameof(ActiveScreen.TaxRules)] = Installation + " → Reguły podatkowe",
         [nameof(ActiveScreen.OwnFields)] = Installation + " → Pola własne",
         [nameof(ActiveScreen.JpkDefinitions)] = Installation + " → Pliki JPK",
-        [nameof(ActiveScreen.CompanyOperations)] = Installation + " → Tworzenie nowej firmy",
+        [nameof(ActiveScreen.CompanyOperations)] = Installation + " → Firmy",
         // Same części: droga do nich zależy od ekranu, z którego je otwarto.
         [Document] = "formularz dokumentu",
         [ContractorCard] = "karta kontrahenta"
@@ -107,6 +107,7 @@ public sealed partial class MainViewModel
         "EuSummary" => euSummary?.Tab,
         "TaxReturn" => taxReturn?.Tab,
         "LegacyImport" or "LegacyContractors" or "LegacyProducts" => legacyImport?.Tab,
+        nameof(ActiveScreen.InstallationSettings) or nameof(ActiveScreen.CompanyOperations) => InstallationSectionItem.Title,
         nameof(ActiveScreen.TaxRules) => taxRules?.PartLabel,
         nameof(ActiveScreen.JpkDefinitions) => jpkDefinitions?.SelectedSection?.Label,
         "Documents" => documents?.PanelLabel,

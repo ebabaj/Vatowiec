@@ -41,7 +41,7 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true };
         using var model = await Open(api);
         await model.OpenGusSettings(); Assert.False(model.IsBrowsingWorkspace);
-        api.GusForbidden = true; await model.InstallationSettings!.RefreshGusStatus();
+        api.GusForbidden = true; await model.RefreshInstallationSettings();
         Assert.False(model.IsGusSettings); Assert.False(model.IsInstallationAdministrator);
         Assert.Null(model.InstallationSettings);
         await model.Logout(); Assert.True(model.IsLogin);

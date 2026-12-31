@@ -19,15 +19,37 @@ public sealed partial class MainViewModel
         return Run(async () =>
         {
             Show(ActiveScreen.InstallationSettings);
-            var model = installationSettings = new InstallationSettingsViewModel(api!, Host, () => IsGusSettings, () => IsInstallationAdministrator, BackgroundSessionLost);
-            await model.Load();
+            await (installationSettings = NewInstallationSettings()).Load();
         });
     }
 
-    public void CloseGusSettings() { if (!busy) { ResetGusSettings(); ChangedAll(); _ = LoadContractors(); } }
+    private InstallationSettingsViewModel NewInstallationSettings()
+    {
+        var model = new InstallationSettingsViewModel(api!, Host, () => session != null && IsInstallationArea && !IsOwnPasswordChange, () => IsInstallationAdministrator, BackgroundSessionLost);
+        model.PropertyChanged += (_, e) => { if (installationSettings == model && e.PropertyName == nameof(model.IsDirty)) InstallationChanged(); };
+        model.Sms.PropertyChanged += (_, e) => { if (installationSettings == model && e.PropertyName == nameof(model.Sms.SenderName)) InstallationChanged(); };
+        return model;
+    }
+
+    // „Zamknij” w każdym dziale zamyka całe ustawienia (ADR-110); z odtwarzania otwartego z „Kopii zapasowych” wraca się do kopii firmy.
+    public void CloseGusSettings()
+    {
+        if (busy) return;
+        void Close()
+        {
+            var (toBackups, newCompanies) = (restoringFromBackups && profile != null, companiesVisited && profile == null);
+            ResetGusSettings(); ResetPasswordPolicy(); ChangedAll();
+            if (toBackups) { _ = OpenCompanyBackups(); return; }
+            _ = LoadContractors();
+            // Nowa firma pojawia się na liście firm dopiero po etapie Ready.
+            if (newCompanies) _ = Run(async () => companies = await api!.Companies());
+        }
+        if (HasInstallationChanges) RequestDiscard(Close); else Close();
+    }
 
     private void ResetGusSettings()
     {
+        Secrets?.Clear();
         ResetCompanyOperations(); serverCertificate = null; Leave(ActiveScreen.ServerCertificate);
         exchangeRateAdministration = null; Leave(ActiveScreen.ExchangeRates);
         printTemplates = null; Leave(ActiveScreen.PrintTemplates); taxRules = null; Leave(ActiveScreen.TaxRules); jpkDefinitions = null; Leave(ActiveScreen.JpkDefinitions); ownFields = null; Leave(ActiveScreen.OwnFields); Leave(ActiveScreen.InstallationSettings);

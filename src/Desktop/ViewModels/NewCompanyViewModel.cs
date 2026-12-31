@@ -5,7 +5,7 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Desktop.ViewModels;
 
 // „Dodaj firmę” na ekranie wyboru firmy (administrator instalacji, ADR-044 §8): nazwa, zlecenie i postęp na miejscu; gotowa firma sama
-// pojawia się na liście. To samo zlecenie co w Ustawieniach instalacji → Firmy — tam jest pełna lista zleceń i ponawianie.
+// pojawia się na liście. To samo zlecenie co w Ustawieniach instalacji → Nowa firma — tam jest pełna lista zleceń i ponawianie.
 public sealed class NewCompanyViewModel(IVatowiecApiClient api, ScreenHost host, Func<bool> isClosed, Func<Guid, Task<bool>> ready, Action close, Action sessionLost) : INotifyPropertyChanged
 {
     // Zlecenie, którego usługa długo nie wykonuje: program przestaje pytać (sesja nie może być przedłużana bez końca, ADR-054).
@@ -33,8 +33,8 @@ public sealed class NewCompanyViewModel(IVatowiecApiClient api, ScreenHost host,
     public bool CanCreate => IsEntering && !host.IsBusy() && server != null && name.Trim().Length is > 0 and <= 256 && CompanyDatabaseNames.FromCompanyName(name) != null;
     public string Progress => operation is not { } o ? ""
         : IsWaiting ? $"Program zakłada firmę „{o.Value.CompanyName}”: {o.Stage.ToLowerInvariant()}, {o.Status.ToLowerInvariant()}. To zwykle trwa kilkanaście sekund."
-        : checks >= MaxChecks && o.Value.Status is "Pending" or "Running" ? $"Firma „{o.Value.CompanyName}” nadal nie jest gotowa. Sprawdź, czy działa usługa VATowiec Operations. Zlecenie czeka — stan pokazują Ustawienia instalacji → Firmy."
-        : $"Nie udało się założyć firmy „{o.Value.CompanyName}”: {o.Status.ToLowerInvariant()}. {o.Error} Zlecenie ponowisz w Ustawieniach instalacji → Firmy.".Replace("  ", " ");
+        : checks >= MaxChecks && o.Value.Status is "Pending" or "Running" ? $"Firma „{o.Value.CompanyName}” nadal nie jest gotowa. Sprawdź, czy działa usługa VATowiec Operations. Zlecenie czeka — stan pokazują Ustawienia instalacji → Nowa firma."
+        : $"Nie udało się założyć firmy „{o.Value.CompanyName}”: {o.Status.ToLowerInvariant()}. {o.Error} Zlecenie ponowisz w Ustawieniach instalacji → Nowa firma.".Replace("  ", " ");
     public WorkspaceCommand CreateCommand => new(() => UiActions.Run(Create, _ => host.Report("Nie udało się założyć firmy — nieoczekiwany błąd programu.")), () => CanCreate);
 
     internal async Task Load()

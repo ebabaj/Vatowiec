@@ -55,7 +55,7 @@ po zaznaczeniu potwierdzenia; serwer sprawdza wersję konfliktu i kursu.
 
 ### Obsługa — administrator instalacji
 
-**Ustawienia instalacji → Dane referencyjne → Kursy NBP**: stan pobierania, data
+**Ustawienia instalacji → Kursy NBP**: stan pobierania, data
 początkowa historii (wcześniejsza data powoduje dociągnięcie brakującej historii,
 późniejsza nie usuwa kursów), „Pobierz teraz”, konflikty do rozstrzygnięcia i historia
 pobierania i decyzji. Usługa VATowiec Operations musi mieć wychodzący HTTPS do

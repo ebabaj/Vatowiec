@@ -1,6 +1,6 @@
 namespace Vatowiec.Desktop.ViewModels;
 
-// FIRMA → Ustawienia firmy: nawigacja. Integracje zewnętrzne (DataPort, FakturaXL, KSeF) — CompanyIntegrationsViewModel
+// FIRMA → Ustawienia firmy: nawigacja. Połączenia (DataPort, FakturaXL, KSeF) — CompanyIntegrationsViewModel
 // (Stabilizacja 3, §12 krok 8), Podatki — CompanyTaxSettingsViewModel.
 public sealed partial class MainViewModel
 {

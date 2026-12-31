@@ -4,8 +4,8 @@ Decyzja: [ADR-044](adr/ADR-044-provisioning-i-backup-firmy.md). Dotyczy VATowiec
 
 ## Jak to działa
 
-1. Administrator instalacji otwiera **Ustawienia instalacji → Firmy → Tworzenie nowej
-   firmy** i wpisuje tylko nazwę firmy; pod polem widzi podgląd nazwy bazy. Serwer baz
+1. Administrator instalacji otwiera **Ustawienia instalacji → Nowa firma**
+   i wpisuje tylko nazwę firmy; pod polem widzi podgląd nazwy bazy. Serwer baz
    wybiera wyłącznie wtedy, gdy API ma więcej niż jeden profil. Gdy nazwa bazy jest zajęta
    (katalog, niezakończone zlecenie, istniejąca baza na serwerze lub nazwa zastrzeżona),
    API odpowiada „Nazwa zajęta…” i nie przyjmuje zlecenia.

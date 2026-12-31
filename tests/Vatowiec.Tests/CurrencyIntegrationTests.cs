@@ -395,6 +395,6 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Contains("18.11.2026", adminModel.ExchangeRateAdministration.StatusSummary);
         await adminModel.RequestExchangeRateRun(); Assert.Contains("Zlecono", adminModel.Message);
         Assert.True(await InSystem(system => system.ExchangeRateSyncs.Select(x => x.RunRequestedAtUtc != null).SingleAsync()));
-        adminModel.CloseExchangeRateAdministration(); Assert.False(adminModel.IsExchangeRateAdministrationScreen);
+        adminModel.CloseGusSettings(); Assert.False(adminModel.IsExchangeRateAdministrationScreen);
     }
 }

@@ -85,9 +85,9 @@ public sealed partial class DesktopTests
                 Click(window, "OpenRestore");
                 var section = await Shown<StackPanel>(window, "RestoreSection");
                 await Until(() => section.TranslatePoint(new Point(0, 0), window) is { } place && place.Y >= 0 && place.Y + section.Bounds.Height <= window.Bounds.Height);
-                Assert.Equal(local, Find<Button>(window, "OpenImportFolder").IsEffectivelyVisible);
+                Assert.Equal(local, window.GetVisualDescendants().OfType<Button>().Any(x => AutomationProperties.GetAutomationId(x) == "OpenImportFolder" && x.IsEffectivelyVisible));
                 Snapshot(window, "odtwarzanie-" + tag);
-                Click(window, "CloseCompanyOperations");
+                Click(window, "CloseGusSettings");
                 await Until(() => model.IsCompanyBackupsScreen);
             }
             finally { DeclarationsViewModel.LauncherForTests.Value = null; if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -104,25 +104,44 @@ public sealed partial class DesktopTests
             await model.OpenGusSettings();
             var status = await Shown<TextBlock>(window, "GusStatus");
             Assert.Equal("Nie skonfigurowano", status.Text);
-            Assert.Equal(model.InstallationSettings!.GusEnvironment, Find<TextBlock>(window, "GusEnvironment").Text);
-            var service = Find<ComboBox>(window, "RegistryService");
-            Assert.Equal(0, service.SelectedIndex);
+            Find<Expander>(window, "RegistryAddresses").IsExpanded = true;
+            await Shown<TextBox>(window, "RegistryTestUrl");
             Assert.Equal(model.InstallationSettings!.RegistrySettingsEditor!.TestUrl, Find<TextBox>(window, "RegistryTestUrl").Text);
             Assert.Equal("GUS", model.InstallationSettings!.RegistrySettingsEditor!.Source);
-            service.SelectedIndex = 1;
+            Click(window, "OpenMf");
             Assert.Equal("MF", model.InstallationSettings!.RegistrySettingsEditor!.Source);
             await Until(() => Find<TextBox>(window, "RegistryTestWl2Url").IsEffectivelyVisible && !status.IsEffectivelyVisible);
-            service.SelectedIndex = 0;
+            Snapshot(window, "ustawienia-mf");
+            Click(window, "OpenGus");
             await Until(() => status.IsEffectivelyVisible);
+            Assert.False(Find<Button>(window, "SaveGusKey").IsEffectivelyEnabled);
+            Find<TextBox>(window, "GusKey").Text = "fake-key";
+            // Wpisany klucz to niezapisana zmiana: przejście dalej pyta, a po zgodzie pole jest puste.
+            Click(window, "OpenVies"); Assert.True(model.DiscardPrompt); model.KeepEditing();
+            Assert.Equal("fake-key", Find<TextBox>(window, "GusKey").Text);
+            Click(window, "OpenVies"); model.ConfirmDiscard();
+            await Until(() => model.InstallationSection == InstallationSections.Vies && string.IsNullOrEmpty(Find<TextBox>(window, "GusKey").Text));
+            Click(window, "OpenGus"); await Until(() => status.IsEffectivelyVisible);
             Find<TextBox>(window, "GusKey").Text = "fake-key";
             Click(window, "SaveGusKey");
             await Until(() => api.GusSaves == 1 && status.Text == "Skonfigurowano");
+            Snapshot(window, "ustawienia-gus");
+            foreach (var section in new[] { "OpenCompanyOperations", "OpenRestoreSection", "OpenDeleteCompany", "OpenPasswordPolicy", "OpenServerCertificate", "OpenJpkGateway", "OpenSmsFly", "OpenExchangeRates" })
+            {
+                Click(window, section);
+                await Until(() => !model.IsBusy && InstallationSections.Of(model.InstallationSection).AutomationId == section);
+                await Task.Delay(150);
+                Snapshot(window, "ustawienia-" + section);
+            }
+            Click(window, "OpenPrintTemplates"); await Until(() => !model.IsBusy && model.IsPrintTemplatesScreen);
+            model.ClosePrintTemplates(); await Until(() => model.IsScreenSection && Find<Button>(window, "OpenPrintTemplates").Classes.Contains("selected"));
+            Snapshot(window, "ustawienia-wydruki");
             Click(window, "CloseGusSettings");
             await Until(() => model.InstallationSettings == null);
         });
     }
 
-    // §12 krok 8: Ustawienia firmy → Integracje zewnętrzne (DataPort, KSeF) obok sekcji Podatki.
+    // §12 krok 8: Ustawienia firmy → połączenia (DataPort, KSeF).
     [RealSecurityUiFact]
     public Task CompanySettings_BindToCompanyIntegrationsModel_InRealWindow()
     {

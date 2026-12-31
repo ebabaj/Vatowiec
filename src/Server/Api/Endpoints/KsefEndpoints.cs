@@ -237,7 +237,7 @@ public static class KsefEndpoints
         if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         var db = access.Context; var ct = http.RequestAborted;
         if (!await db.KsefConfigurations.AnyAsync(x => x.ProtectedToken != null || x.ProtectedCertificate != null, ct))
-            return Error(400, "ksef_token_missing", "Firma nie ma certyfikatu ani tokenu KSeF. Dodaj go w Ustawieniach firmy → Integracje zewnętrzne → KSeF.");
+            return Error(400, "ksef_token_missing", "Firma nie ma certyfikatu ani tokenu KSeF. Dodaj go w Ustawieniach firmy → KSeF.");
         var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))

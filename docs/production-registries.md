@@ -8,10 +8,11 @@ W tym zadaniu nie wykonano żadnych produkcyjnych zapytań do rejestrów.
 ## Konfiguracja w programie
 
 1. Zaloguj konto z istniejącą rolą **InstallationAdministrator**. Otwórz
-   **Ustawienia instalacji → Integracje zewnętrzne**, przed wyborem firmy
+   **Ustawienia instalacji**, przed wyborem firmy
    albo z okna kartoteki. Uprawnienia administratora firmy nie zastępują tej roli.
-2. Wybierz **GUS**, **MF** albo **VIES**. Każda usługa ma własne ustawienia.
-3. Sprawdź adresy **TEST** i **PRODUKCJA**. Dla MF są cztery pola:
+2. Na liście po lewej wybierz **GUS**, **Wykaz VAT (MF)** albo **VIES**. Każda usługa ma własne ustawienia,
+   a jej środowisko widać od razu na liście.
+3. Rozwiń „Adresy serwera” i sprawdź adresy **TEST** i **PRODUKCJA**. Dla MF są cztery pola:
    API wykazu VAT oraz WL2, każde dla obu środowisk. Domyślne oficjalne adresy
    są już wpisane; nie trzeba ich przepisywać.
 4. Wybierz środowisko. Przy **PRODUKCJA** zaznacz świadome potwierdzenie:
@@ -29,7 +30,7 @@ Końcowy ukośnik jest opcjonalny; zapis ma postać kanoniczną. Błąd wskazuje
 konkretne pole i dozwolony adres. Nie ma przekierowań ani fallbacku do innej usługi.
 
 Gdy inny administrator zapisze ustawienia wcześniej, pojawi się konflikt wersji.
-Wybierz **Odśwież ustawienia**, porównaj wartości i ponów świadomy zapis.
+Wybierz **Odśwież**, porównaj wartości i ponów świadomy zapis.
 Trwająca operacja zachowuje pierwotny tryb i adresy przez cały czas, także
 w sesji GUS login–wyszukanie–logout. Historia otrzymuje środowisko faktycznie
 użyte przez tę operację. Dawnych wyników TEST/MOCK nie przekształcamy w produkcyjne.
@@ -37,7 +38,7 @@ użyte przez tę operację. Dawnych wyników TEST/MOCK nie przekształcamy w pro
 ## Produkcyjny klucz GUS
 
 W tej samej konfiguracji wybierz GUS i wpisz własny klucz w maskowane pole,
-a następnie **Zapisz / zastąp klucz**. Nie wpisuj go w terminalu ani plikach
+a następnie **Zapisz klucz**. Nie wpisuj go w terminalu ani plikach
 konfiguracji. Jest to jeden sekret całej instalacji, wspólny dla uprawnionych
 użytkowników jej firm. MF i podstawowe VIES checkVat nie wymagają kluczy.
 Publiczny klucz GUS `abcde12345abcde12345` działa wyłącznie w TEST i nie może

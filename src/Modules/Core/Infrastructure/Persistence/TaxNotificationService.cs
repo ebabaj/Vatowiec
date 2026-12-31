@@ -73,10 +73,10 @@ public sealed class TaxNotificationService(CompanyDbContext db, SystemDbContext 
     private async Task<(string? Problem, string? Sender)> Setup(SmsSettingsStore.State settings, CancellationToken ct)
     {
         if (!settings.IsEnabled)
-            return ("Wysyłka SMS-ów jest w tej firmie wyłączona. Włącz ją w Ustawieniach firmy → Integracje zewnętrzne → SMS.", null);
+            return ("Wysyłka SMS-ów jest w tej firmie wyłączona. Włącz ją w Ustawieniach firmy → SMS-y.", null);
         var installation = await system.SmsConfigurations.AsNoTracking().Select(x => new { HasKey = x.ProtectedApiKey != null, x.SenderName }).SingleOrDefaultAsync(ct);
         if (installation is not { HasKey: true })
-            return ("Administrator nie podał jeszcze klucza SMS-fly. Wpisuje się go w Ustawieniach instalacji → Integracje zewnętrzne → SMS.", null);
+            return ("Administrator nie podał jeszcze klucza SMS-fly. Wpisuje się go w Ustawieniach instalacji → SMS-fly.", null);
         return (settings.SenderName ?? installation.SenderName) is { } sender ? (null, sender)
             : ("Nie ustalono nazwy nadawcy SMS-ów. Podaj ją w ustawieniach firmy albo instalacji — tak, jak jest zapisana w koncie SMS-fly.", null);
     }

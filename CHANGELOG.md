@@ -8,6 +8,9 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **Czytelne ustawienia.** Zamiast jednego długiego ekranu jest lista działów po lewej, a obok tylko wybrany dział: tak samo w Ustawieniach instalacji i w Ustawieniach
+  firmy. Stan połączeń (PRODUKCJA, TEST, brak klucza) widać od razu na liście. Przyciski są po prawej, jak wszędzie, a przed utratą niezapisanych zmian program pyta.
+  Same ustawienia i zapisane dane się nie zmieniły.
 - **Pola własne wszędzie.** Administrator dodaje dowolne pola do dokumentów i ich pozycji, kontrahentów (także adresów, kontaktów i rachunków), towarów i usług, środków trwałych,
   księgi, ewidencji przychodów, rejestrów VAT i spisów z natury: Ustawienia instalacji → „Pola własne”. Wpisujesz je w tabeli albo formularzu, sortujesz, filtrujesz, szukasz i zapisujesz
   do arkusza. Dotychczasowe pola i wartości zostają. Import ze starego VATowca przenosi do nich „Cel” i „Miejsce”. [Instrukcja](docs/pola-wlasne.md).
@@ -43,7 +46,7 @@ danych i dostosowuje je do nowej wersji.
   szybko. W firmie z 10 000 dokumentów w roku sortowanie po kontrahencie kończyło się wcześniej błędem, a lista „do ujęcia” w rejestrach VAT w ogóle się nie otwierała.
   Kwoty, sumy i pliki JPK się nie zmieniają. Przy pierwszym uruchomieniu program dostosuje bazę (po zrobieniu kopii).
 - **Ostrzeżenie o kończącym się tokenie KSeF.** Od 1 stycznia 2027 nowe tokeny są ważne najwyżej 365 dni, a bez wskazania okresu tylko 90. W Ustawieniach firmy →
-  Integracje zewnętrzne → KSeF program pokazuje, do kiedy token działa, i ostrzega miesiąc przed końcem, tak jak przy certyfikacie.
+  KSeF program pokazuje, do kiedy token działa, i ostrzega miesiąc przed końcem, tak jak przy certyfikacie.
 - **SMS do właściciela o podatkach.** Na ekranie „Terminy podatkowe” zaznaczasz jeden lub kilka terminów, a program przygotowuje SMS z kwotą i datą zapłaty.
   Przed wysłaniem widzisz treść, odbiorców i koszt. Potem program pokazuje, czy SMS doręczono. Wysyłka jest na początku wyłączona, a program nigdy nie wysyła
   SMS-ów sam. Potrzebne jest własne, płatne konto w serwisie SMS-fly — zobacz [instrukcję](docs/sms.md).

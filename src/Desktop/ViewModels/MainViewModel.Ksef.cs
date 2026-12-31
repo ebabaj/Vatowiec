@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
     // ADR-079 §10: operacje skrzynki KSeF w kolumnie po prawej (jak na ekranie Dokumenty); „Zamknij” ostatni.
     public WorkspaceOperation[] KsefOperations => ksef is not { } k ? [] : [
         DocumentOperation("Pobierz teraz z KSeF", "KsefDownload", () => Fire(k.RequestDownload), () => k.CanDownload,
-            hint: k.CanImport ? "Skrzynkę wypełnia automatycznie usługa VATowiec Operations co ustawioną liczbę minut (Ustawienia firmy → Integracje zewnętrzne → KSeF). Tu można pobrać nowe faktury od razu."
+            hint: k.CanImport ? "Skrzynkę wypełnia automatycznie usługa VATowiec Operations co ustawioną liczbę minut (Ustawienia firmy → KSeF). Tu można pobrać nowe faktury od razu."
                 : "Pobieranie i dodawanie do dokumentów wymaga praw do edycji dokumentów i kontrahentów."),
         .. k.CanImport ? new[] {
             DocumentOperation("Zaznacz brakujące w dokumentach", "KsefSelectMissing", k.SelectMissing, () => k.Rows.Count > 0, gap: true),

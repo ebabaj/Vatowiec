@@ -78,8 +78,8 @@ public sealed class KsefSubmissions(CompanyDbContext db, TimeProvider clock)
     }
 
     private static string? Problem(KsefConfiguration? config) => config is not { SendingEnabled: true }
-        ? "Wysyłka faktur do KSeF jest w tej firmie wyłączona. Włącz ją w Ustawieniach firmy → Integracje zewnętrzne → KSeF."
-        : !config.CanLogIn ? "Firma nie ma certyfikatu ani tokenu KSeF. Dodaj go w Ustawieniach firmy → Integracje zewnętrzne → KSeF." : null;
+        ? "Wysyłka faktur do KSeF jest w tej firmie wyłączona. Włącz ją w Ustawieniach firmy → KSeF."
+        : !config.CanLogIn ? "Firma nie ma certyfikatu ani tokenu KSeF. Dodaj go w Ustawieniach firmy → KSeF." : null;
 
     private static string[] Notes(string environment) => environment == KsefEnvironments.Production ? []
         : [$"Środowisko {KsefText.Environment(environment)} służy tylko do prób: faktura nie ma skutków prawnych, a dokument nie dostanie numeru KSeF. " +

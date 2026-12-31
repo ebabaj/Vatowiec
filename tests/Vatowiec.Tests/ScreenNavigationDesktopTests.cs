@@ -81,12 +81,11 @@ public sealed partial class DesktopTests
         await model.OpenGusSettings(); AssertScreen(model, "Ustawienia instalacji");
         await model.OpenUsersSettings(); AssertScreen(model, "Użytkownicy");
         model.CloseUsersSettings(); AssertScreen(model, "Ustawienia instalacji");
+        // Działy z formularzem (ADR-110) zmieniają się na liście, bez zamykania poprzedniego.
         await model.OpenPasswordPolicy(); AssertScreen(model, "Polityka haseł");
-        model.ClosePasswordPolicy(); AssertScreen(model, "Ustawienia instalacji");
-        await model.OpenCompanyOperations(); AssertScreen(model, "Firmy");
-        await model.CloseCompanyOperations(); AssertScreen(model, "Ustawienia instalacji");
-        await model.OpenExchangeRateAdministration(); AssertScreen(model, "Kursy NBP");
-        model.CloseExchangeRateAdministration(); AssertScreen(model, "Ustawienia instalacji");
+        await model.OpenInstallationSection(InstallationSections.DeleteCompany); AssertScreen(model, "Firmy");
+        await model.OpenInstallationSection(InstallationSections.ExchangeRates); AssertScreen(model, "Kursy NBP");
+        await model.OpenInstallationSection(InstallationSections.Vies); AssertScreen(model, "Ustawienia instalacji");
 
         // Zamknięcie ustawień instalacji przy otwartej firmie — pulpit, nie dawny ekran kartoteki.
         model.CloseGusSettings(); await WaitIdle(model);

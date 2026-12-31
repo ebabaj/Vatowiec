@@ -38,6 +38,9 @@ public static class WorkScreenMetrics
     // ADR-092 §3.1: menu po lewej — przypięte (albo wysunięte) i pasek po odpięciu.
     public const double MenuWidth = 216;
     public const double MenuRailWidth = 34;
+    // ADR-110: lista działów w ustawieniach i najwyższa szerokość ich formularza.
+    public const double SettingsListWidth = 236;
+    public const double SettingsFormWidth = 720;
     // ADR-092 §3.6: odstęp treści ekranu od krawędzi okna; pasek miesięcy sięga krawędzi, więc go znosi.
     public static readonly Thickness ScreenMargin = new(16, 10, 16, 12);
     public static readonly Thickness StripMargin = new(-16, 10, -16, -12);

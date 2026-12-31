@@ -113,7 +113,7 @@ public static class VerificationEndpoints
         {
             var configuration = await db.DataPortConfigurations.AsNoTracking().SingleOrDefaultAsync(http.RequestAborted);
             if (configuration?.ProtectedApiKey == null)
-                result = new("Production", "Unknown", "NotConfigured", "dataport_key_missing", "Wprowadź klucz w ustawieniach firmy → Integracje zewnętrzne → DataPort.", null, new(), "dataport-rest-full-v1", false);
+                result = new("Production", "Unknown", "NotConfigured", "dataport_key_missing", "Wprowadź klucz w ustawieniach firmy → DataPort.", null, new(), "dataport-rest-full-v1", false);
             else
             {
                 string? key = null;

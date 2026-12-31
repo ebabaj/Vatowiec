@@ -23,7 +23,7 @@ public sealed partial class DesktopTests
         model.PasswordPolicyScreen!.PasswordPolicyEditor.MinimumLength = 17; Assert.True(model.PasswordPolicyScreen!.CanSavePasswordPolicy);
         var reads = api.PolicyReads; await model.PasswordPolicyScreen!.SavePasswordPolicy(false);
         Assert.Equal(reads + 1, api.PolicyReads); Assert.False(model.PasswordPolicyScreen!.CanSavePasswordPolicy || model.HasUnsavedChanges);
-        model.ClosePasswordPolicy(); await model.OpenPasswordPolicy();
+        model.CloseGusSettings(); await model.OpenPasswordPolicy();
         Assert.False(model.PasswordPolicyScreen!.PasswordPolicyEditor!.RequireDigit); Assert.False(model.PasswordPolicyScreen!.CanSavePasswordPolicy);
         api.PolicyError = new ApiException(503, "Brak rekordu konfiguracji."); await model.PasswordPolicyScreen!.RefreshPasswordPolicy();
         Assert.Null(model.PasswordPolicyScreen!.PasswordPolicyEditor); Assert.False(model.PasswordPolicyScreen!.HasPasswordPolicy || model.PasswordPolicyScreen!.CanSavePasswordPolicy || model.PasswordPolicyScreen!.HasPolicyHistory);

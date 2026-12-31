@@ -72,8 +72,8 @@ public sealed partial class UserAdministrationSqlTests
                 Assert.Contains(history, x => x.ActorName == actor.UserName && x.After.MinimumLength == changedLength);
                 await Until(() => Find<ItemsControl>(window, "PasswordPolicyHistory").GetVisualDescendants().OfType<TextBlock>()
                     .Any(x => x.Text?.Contains(actor.UserName!, StringComparison.Ordinal) == true));
-                Click(window, "ClosePasswordPolicy");
-                await Until(() => window.GetVisualDescendants().OfType<Button>().Any(x =>
+                Click(window, "OpenGus");
+                await Until(() => !model.IsBusy && model.IsConnectionSection && window.GetVisualDescendants().OfType<Button>().Any(x =>
                     AutomationProperties.GetAutomationId(x) == "OpenPasswordPolicy" && x.IsEffectivelyVisible));
                 Click(window, "OpenPasswordPolicy");
                 await Until(() => !model.IsBusy && model.IsPasswordPolicyScreen && model.PasswordPolicyScreen!.HasPasswordPolicy);
@@ -81,7 +81,6 @@ public sealed partial class UserAdministrationSqlTests
                 Assert.True(model.PasswordPolicyScreen!.HasPolicyHistory); Assert.False(model.PasswordPolicyScreen!.CanSavePasswordPolicy);
                 Assert.Contains(model.PasswordPolicyScreen!.PasswordPolicyHistory, x => x.Actor.Contains(actor.UserName!, StringComparison.Ordinal));
                 TracePolicyApi("Screen reopened; saved values and real audit entry verified.");
-                Click(window, "ClosePasswordPolicy");
                 await model.OpenUsersSettings();
                 await Until(() => window.GetVisualDescendants().OfType<ListBox>().Any(x => AutomationProperties.GetAutomationId(x) == "UsersList" && x.IsEffectivelyVisible));
                 Find<ListBox>(window, "UsersList").SelectedItem = model.Users!.AdminUsers.Single(x => x.Id == archiveFixture.Id);

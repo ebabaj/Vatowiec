@@ -31,6 +31,7 @@ public partial class MainWindow : Window, IProgramWindow
         if (!ReferenceEquals(e.Source, button) || GetTopLevel(button)?.DataContext is not MainViewModel model || AutomationProperties.GetAutomationId(button) == "ReportShownError") return;
         var label = button.DataContext is WorkspaceOperation operation && operation.Command == button.Command ? operation.Label
             : button is TableFiltersButton ? TableFiltersButton.Label
+            : button.DataContext is SettingsSection section ? section.Title
             : button.Content is string text && BindingOperations.GetBindingExpressionBase(button, ContentProperty) is null ? text : null;
         if (ReportTrail.Button(label, (button.DataContext as DocumentPartyBox)?.Title) is { } step) model.Trail.Action(step);
     });
@@ -111,6 +112,7 @@ public partial class MainWindow : Window, IProgramWindow
         model.FilePicker = PickFile; // ADR-079 §10: „Dodaj z pliku…” i podobne operacje z kolumny po prawej
         model.FolderPicker = PickFolder; // ADR-080: katalog firmy starego programu
         model.AdministrationPrompts = new WindowAdministrationPrompts(this);
+        model.ConnectionFileSaver = SaveConnectionFile; // ADR-047: plik połączenia dla stacji
         // ADR-079 §9: menu nagłówka tabel (ptaszki kolumn, autofiltr, układ domyślny) — jedna obsługa dla wszystkich tabel.
         AddHandler(ConfigurableTable.TableMenuEvent, (_, e) => Run(() => e.Action switch
         {
@@ -132,7 +134,9 @@ public partial class MainWindow : Window, IProgramWindow
             if (e.Property == IsVisibleProperty && e.NewValue is true) Avalonia.Threading.Dispatcher.UIThread.Post(() => NewContractorNumberInput.Focus());
         };
         model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; KsefCertificatePassword.Text = ""; } };
-        model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || model.InstallationSettings?.IsGusServiceSelected != true || model.IsBusy) GusKeyInput.Text = ""; };
+        // ADR-110: klucze wpisane w Ustawieniach instalacji czyta i czyści tylko operacja działu; poza ustawieniami pola są puste.
+        model.Secrets = new SecretFields(model.SecretChanged, InstallationScreen.SecretBoxes);
+        model.PropertyChanged += (_, _) => { if (!model.IsInstallationFrame) model.Secrets?.Clear(); };
         // ADR-059: klawiatura — po zmianie ekranu (lista, karta) albo zamknięciu menu kursor trafia do treści:
         // na zaznaczony wiersz tabeli albo do karty. Strzałki chodzą po wierszach, a nie otwierają menu.
         model.PropertyChanged += (_, _) => ScheduleContentFocus(false);
@@ -293,26 +297,8 @@ public partial class MainWindow : Window, IProgramWindow
     }
 
     private void LoginClick(object? sender, RoutedEventArgs e) => Run(() => Login());
-    private void UsersSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenUsersSettings());
-    private void CompanyOperationsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenCompanyOperations());
-    private void ProvisionCompanyClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.ProvisionCompany() ?? Task.CompletedTask);
-    private void RefreshCompanyOperationsClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.RefreshCompanyOperations() ?? Task.CompletedTask);
-    private void RetryCompanyOperationClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.RetryCompanyOperation() ?? Task.CompletedTask);
-    private void CompanyOperationsPreviousClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.RefreshCompanyOperations(-1) ?? Task.CompletedTask);
-    private void CompanyOperationsNextClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.RefreshCompanyOperations(1) ?? Task.CompletedTask);
-    private void CloseCompanyOperationsClick(object? sender, RoutedEventArgs e) => Run(() => model.CloseCompanyOperations());
-    private void SaveBackupPolicyClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.SaveBackupPolicy() ?? Task.CompletedTask);
-    private void RequestCompanyDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.RequestCompanyDelete();
     private void OpenRestoreClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenRestore());
     private void OpenBackupFolderClick(object? sender, RoutedEventArgs e) => model.CompanyBackups?.OpenFolder();
-    private void OpenImportFolderClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.OpenImportFolder();
-    private void RefreshRestoreSourcesClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.RefreshRestoreSources() ?? Task.CompletedTask);
-    private void RequestRestoreClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.RequestRestore();
-    private void ConfirmRestoreClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.ConfirmRestore() ?? Task.CompletedTask);
-    private void CancelRestoreConfirmationClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.CancelRestoreConfirmation();
-    private void ConfirmCompanyDeleteClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.ConfirmCompanyDelete() ?? Task.CompletedTask);
-    private void CancelCompanyDeleteConfirmationClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.CancelCompanyDeleteConfirmation();
-    private void CancelCompanyOperationClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.CancelCompanyOperation() ?? Task.CompletedTask);
     private void CompanyBackupsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenCompanyBackups());
     private void RequestCompanyBackupClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.RequestCompanyBackup() ?? Task.CompletedTask);
     private void RefreshCompanyBackupsClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.RefreshCompanyBackups() ?? Task.CompletedTask);
@@ -327,16 +313,23 @@ public partial class MainWindow : Window, IProgramWindow
     }, DispatcherPriority.Background);
     private void BackupFromReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.BackupFromReminder() ?? Task.CompletedTask);
     private void SnoozeBackupReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.SnoozeBackupReminder() ?? Task.CompletedTask);
-    private void PasswordPolicyClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenPasswordPolicy());
-    // ADR-047: certyfikat serwera i parowanie stacji.
-    private void ServerCertificateClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenServerCertificate());
-    private void ExchangeRateAdministrationClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenExchangeRateAdministration());
-    private void PrintTemplatesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenPrintTemplates()); // ADR-083
-    private void OwnFieldsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenOwnFields()); // ADR-089 §12
-    private void JpkDefinitionsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkDefinitions()); // ADR-089
-    private void TaxRulesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenTaxRules()); // ADR-086
     private void ApplyConnectionCodeClick(object? sender, RoutedEventArgs e) => model.ApplyConnectionCode();
     private void ForgetServerTrustClick(object? sender, RoutedEventArgs e) => model.ForgetServerTrust();
+    private async Task<string?> SaveConnectionFile(string text)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Zapisz plik połączenia VATowiec",
+            SuggestedFileName = "VATowiec" + SharedContracts.ServerTls.ConnectionFile.Extension,
+            DefaultExtension = SharedContracts.ServerTls.ConnectionFile.Extension.TrimStart('.'),
+            FileTypeChoices = [new FilePickerFileType("Plik połączenia VATowiec") { Patterns = ["*" + SharedContracts.ServerTls.ConnectionFile.Extension] }]
+        });
+        if (file == null) return null;
+        await using (var stream = await file.OpenWriteAsync())
+        await using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false)))
+            await writer.WriteAsync(text);
+        return file.Name;
+    }
     private void OpenConnectionFileClick(object? sender, RoutedEventArgs e) => Run(async () =>
     {
         var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
@@ -354,19 +347,6 @@ public partial class MainWindow : Window, IProgramWindow
         while (length < buffer.Length && (read = await stream.ReadAsync(buffer.AsMemory(length))) > 0) length += read;
         model.ImportConnectionFile(length > SharedContracts.ServerTls.ConnectionFile.MaxBytes ? "" : System.Text.Encoding.UTF8.GetString(buffer, 0, length));
     });
-    private async Task SavePasswordPolicy()
-    {
-        if (model.PasswordPolicyScreen is not { PasswordPolicyEditor: { } editor } screen) return;
-        var confirm = editor.IsEnabled || await AdministrationDialogs.Confirm(this,
-            "Wyłączyć wymagania złożoności haseł w całej instalacji? Nie będzie ograniczeń długości ani klas znaków. Historia i ważność hasła pozostają niezależne.");
-        if (confirm) await screen.SavePasswordPolicy(!editor.IsEnabled);
-    }
-    private void SavePasswordPolicyClick(object? sender, RoutedEventArgs e) => Run(() => SavePasswordPolicy());
-    private void RefreshPasswordPolicyClick(object? sender, RoutedEventArgs e) => Run(() => model.PasswordPolicyScreen?.RefreshPasswordPolicy() ?? Task.CompletedTask);
-    private void ClosePasswordPolicyClick(object? sender, RoutedEventArgs e) => model.ClosePasswordPolicy();
-    private void PolicyHistoryPreviousClick(object? sender, RoutedEventArgs e) => Run(() => model.PasswordPolicyScreen?.LoadPolicyHistory(-1) ?? Task.CompletedTask);
-    private void PolicyHistoryRefreshClick(object? sender, RoutedEventArgs e) => Run(() => model.PasswordPolicyScreen?.LoadPolicyHistory(0) ?? Task.CompletedTask);
-    private void PolicyHistoryNextClick(object? sender, RoutedEventArgs e) => Run(() => model.PasswordPolicyScreen?.LoadPolicyHistory(1) ?? Task.CompletedTask);
     private void OwnPasswordClick(object? sender, RoutedEventArgs e) => model.OpenOwnPasswordChange();
     private void ClearOwnPasswords() { OwnCurrentPassword.Text = ""; OwnNewPassword.Text = ""; OwnRepeatPassword.Text = ""; }
     private void CancelOwnPasswordClick(object? sender, RoutedEventArgs e) { ClearOwnPasswords(); model.CancelOwnPasswordChange(); }
@@ -572,24 +552,6 @@ public partial class MainWindow : Window, IProgramWindow
     // ADR-050: historia nazwy kontrahenta.
     private void DataPortSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDataPortSettings());
     private void GusSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenGusSettings());
-    private void SaveRegistrySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.SaveRegistryConfiguration() ?? Task.CompletedTask);
-    private void RefreshRegistrySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.RefreshRegistryConfigurations() ?? Task.CompletedTask);
-    private void SaveGusKeyClick(object? sender, RoutedEventArgs e) => Run(async () =>
-    {
-        var key = GusKeyInput.Text ?? ""; GusKeyInput.Text = "";
-        if (model.InstallationSettings is { } settings) await settings.SaveGusKey(key);
-    });
-    private void RefreshGusStatusClick(object? sender, RoutedEventArgs e) => Run(async () => { GusKeyInput.Text = ""; if (model.InstallationSettings is { } settings) await settings.RefreshGusStatus(); });
-    private void SaveGusNameMatchClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.SaveGusNameMatch() ?? Task.CompletedTask);
-    private void RequestGusDeleteClick(object? sender, RoutedEventArgs e) { GusKeyInput.Text = ""; model.InstallationSettings?.RequestGusDelete(); }
-    private void DeleteGusKeyClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.DeleteGusKey() ?? Task.CompletedTask);
-    private void CancelGusDeleteClick(object? sender, RoutedEventArgs e) => model.InstallationSettings?.CancelGusDelete();
-    private void CloseGusSettingsClick(object? sender, RoutedEventArgs e) => model.CloseGusSettings();
-    private void GusWebsiteClick(object? sender, RoutedEventArgs e)
-    {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://api.stat.gov.pl/Home/RegonApi") { UseShellExecute = true }); }
-        catch (System.ComponentModel.Win32Exception) { }
-    }
     private void CurrenciesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenCurrencies());
     private void CurrencySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenCurrencies(true));
     private void CurrencyRatesTabClick(object? sender, RoutedEventArgs e) => model.Currencies?.ShowCurrencySettings(false);
@@ -766,10 +728,11 @@ public partial class MainWindow : Window, IProgramWindow
         if (e.Key == Key.F6 && (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)) { e.Handled = NextArea(e.KeyModifiers == KeyModifiers.Shift); return; }
         if (model.IsNewContractorStart && e.Key == Key.Escape) { e.Handled = true; model.CancelNewContractor(); return; }
         if (model.IsNewCompanyVisible && e.Key == Key.Escape) { e.Handled = true; model.CancelNewCompany(); return; }
-        if (model.IsPasswordPolicyScreen)
+        // ADR-110: Esc zamyka ustawienia, Ctrl+S zapisuje otwarty dział.
+        if (model.IsInstallationFrame)
         {
-            if (e.Key == Key.Escape) { e.Handled = true; model.ClosePasswordPolicy(); }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await SavePasswordPolicy(); }
+            if (e.Key == Key.Escape) { e.Handled = true; model.CloseGusSettings(); }
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; model.SaveInstallationSection(); }
             return;
         }
         if (model.IsUsersSettings)

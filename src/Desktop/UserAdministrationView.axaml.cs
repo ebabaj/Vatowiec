@@ -6,7 +6,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop;
 
-// ADR-033: Ustawienia instalacji → Użytkownicy i uprawnienia. ADR-079 §10: operacje ekranu są w kolumnie po prawej
+// ADR-033: Ustawienia instalacji → Użytkownicy i prawa. ADR-079 §10: operacje ekranu są w kolumnie po prawej
 // (MainViewModel.UserOperations); tu zostaje wybór konta, szukanie, przywrócenie usuniętego konta i stronicowanie historii.
 public partial class UserAdministrationView : UserControl
 {

@@ -113,7 +113,7 @@ public static class FakturaXlEndpoints
             return Error(400, "fakturaxl_period_invalid", "Podaj miesiąc w postaci RRRRMM.");
         var db = access.Context; var ct = http.RequestAborted;
         if (!await db.FakturaXlConfigurations.AnyAsync(x => x.ProtectedApiToken != null, ct))
-            return Error(400, "fakturaxl_token_missing", "Firma nie ma tokenu API FakturaXL. Wpisz go w Ustawieniach firmy → Integracje zewnętrzne → FakturaXL.");
+            return Error(400, "fakturaxl_token_missing", "Firma nie ma tokenu API FakturaXL. Wpisz go w Ustawieniach firmy → FakturaXL.");
         if (await db.FakturaXlFetches.AnyAsync(x => x.Status == FakturaXlFetchStatus.Running, ct) &&
             (await db.FakturaXlFetches.Where(x => x.Status == FakturaXlFetchStatus.Running).Select(x => x.Id).ToListAsync(ct)).Any(queue.IsRunning))
             return Error(409, "fakturaxl_busy", "Trwa już pobieranie z FakturaXL dla tej firmy. Poczekaj na jego koniec.");

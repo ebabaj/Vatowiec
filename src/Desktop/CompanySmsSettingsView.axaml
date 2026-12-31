@@ -6,7 +6,7 @@
              AutomationProperties.AutomationId="CompanySms">
   <!-- ADR-105 §4 i §10: SMS-y w tej firmie — domyślnie wyłączone. Wszystko zapisuje jeden przycisk na dole. -->
   <StackPanel Spacing="12">
-    <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → SMS" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock Text="Ustawienia firmy → SMS-y" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
     <TextBlock Text="SMS przypomina właścicielowi firmy, ile podatku ma zapłacić i do kiedy. Zleca go użytkownik na ekranie RAPORTY → Terminy podatkowe; program nigdy nie wysyła SMS-a sam. Numer telefonu jest w kontakcie „Właściciel” na karcie firmy. Właściciel musi się zgodzić na takie SMS-y." TextWrapping="Wrap"/>
     <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.AutomationId="CompanySmsStatus"/>
     <SelectableTextBlock Text="{Binding SenderWarning}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" IsVisible="{Binding SenderWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="CompanySmsSenderWarning"/>

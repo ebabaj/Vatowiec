@@ -2,12 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              x:Class="Vatowiec.Desktop.ExchangeRateAdministrationView" x:DataType="vm:MainViewModel">
-  <ScrollViewer>
-    <StackPanel Spacing="12" MaxWidth="860" HorizontalAlignment="Left">
-      <TextBlock Text="Ustawienia instalacji → Kursy NBP" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-      <TextBlock Text="Kursy NBP są wspólne dla wszystkich firm tej instalacji. Usługa VATowiec Operations pobiera codziennie około 13:00 wszystkie waluty z tabel A, B i C (NBP publikuje A w dni robocze, B w środy, C rano). Jeśli serwer nie działał, zaległe dni są pobierane po jego uruchomieniu. Zapisany kurs nigdy nie jest nadpisywany automatycznie — różnicę rozstrzyga administrator."
-                 TextWrapping="Wrap"/>
-      <TextBlock IsVisible="{Binding !ExchangeRateAdministration.IsLoaded}" Text="Nie wczytano ustawień z bazy systemowej instalacji. Sprawdź komunikat i wybierz Odśwież." TextWrapping="Wrap" AutomationProperties.AutomationId="ExchangeRatesNotLoaded"/>
+    <StackPanel Spacing="10">
+      <TextBlock IsVisible="{Binding !ExchangeRateAdministration.IsLoaded}" Text="Nie wczytano ustawień. Sprawdź komunikat i wybierz „Odśwież”." TextWrapping="Wrap" AutomationProperties.AutomationId="ExchangeRatesNotLoaded"/>
       <StackPanel DataContext="{Binding ExchangeRateAdministration}" x:DataType="vm:ExchangeRateAdministrationViewModel" Spacing="10" IsVisible="{Binding IsLoaded}">
         <TextBlock Text="{Binding StatusSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="ExchangeRateStatus"/>
         <TextBlock Text="Data początkowa historii" FontWeight="SemiBold" Margin="0,6,0,0"/>
@@ -21,17 +17,10 @@
           <CheckBox Content="Świadomie potwierdzam wybrany sposób rozstrzygnięcia" IsChecked="{Binding ConfirmResolution, Mode=TwoWay}" AutomationProperties.AutomationId="ConfirmExchangeRateResolution"/>
         </StackPanel>
       </StackPanel>
-      <WrapPanel IsVisible="{Binding ExchangeRateAdministration.HasConflicts}">
-        <Button Content="Zachowaj zapisany kurs" Click="KeepClick" IsEnabled="{Binding ExchangeRateAdministration.CanResolve}" AutomationProperties.AutomationId="KeepExchangeRate"/>
-        <Button Content="Przyjmij dane NBP" Click="AcceptClick" IsEnabled="{Binding ExchangeRateAdministration.CanResolve}" AutomationProperties.AutomationId="AcceptExchangeRate"/>
-      </WrapPanel>
-      <WrapPanel>
-        <Button Content="Zapisz datę początkową" Click="SaveClick" IsEnabled="{Binding ExchangeRateAdministration.IsDirty}" AutomationProperties.AutomationId="SaveExchangeRateHistoryStart"/>
-        <Button Content="Pobierz teraz" Click="RunClick" IsEnabled="{Binding ExchangeRateAdministration.IsLoaded}" AutomationProperties.AutomationId="RunExchangeRates"/>
-        <Button Content="Odśwież" Click="RefreshClick" AutomationProperties.AutomationId="RefreshExchangeRates"/>
-        <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="CloseExchangeRates"/>
-      </WrapPanel>
-      <Expander Header="Historia pobierania i decyzji" AutomationProperties.AutomationId="ExchangeRateHistory">
+      <Expander Header="Jak działa pobieranie" HorizontalAlignment="Stretch">
+        <TextBlock Text="Kursy są wspólne dla wszystkich firm. Program pobiera codziennie około 13:00 wszystkie waluty z tabel A, B i C (NBP publikuje A w dni robocze, B w środy, C rano), a po przerwie dociąga zaległe dni. Zapisanego kursu nigdy sam nie zastępuje — różnicę rozstrzyga administrator." TextWrapping="Wrap"/>
+      </Expander>
+      <Expander Header="Historia pobierania i decyzji" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="ExchangeRateHistory">
         <StackPanel Spacing="6">
           <WrapPanel>
             <Button Content="Poprzednie" Click="PreviousHistoryClick" IsEnabled="{Binding ExchangeRateAdministration.HasPreviousHistory}"/>
@@ -43,5 +32,4 @@
         </StackPanel>
       </Expander>
     </StackPanel>
-  </ScrollViewer>
 </UserControl>

@@ -2,12 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              x:Class="Vatowiec.Desktop.ServerCertificateView" x:DataType="vm:MainViewModel">
-  <ScrollViewer>
-    <StackPanel Spacing="12" MaxWidth="860" HorizontalAlignment="Left">
-      <TextBlock Text="Ustawienia instalacji → Bezpieczeństwo → Certyfikat serwera" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-      <TextBlock Text="Stacje łączą się z API wyłącznie przez HTTPS. Bez firmowego urzędu certyfikacji użyj CA instalacji VATowiec: każdą stację parujesz raz kodem albo plikiem połączenia. Firma z własnym CA (np. domena Windows) albo certyfikatem publicznym wybiera certyfikat własny."
-                 TextWrapping="Wrap"/>
-      <TextBlock IsVisible="{Binding !ServerCertificate.IsLoaded}" Text="Nie wczytano ustawień z bazy systemowej instalacji. Sprawdź komunikat i wybierz Odśwież." TextWrapping="Wrap" AutomationProperties.AutomationId="ServerCertificateNotLoaded"/>
+    <StackPanel Spacing="10">
+      <TextBlock IsVisible="{Binding !ServerCertificate.IsLoaded}" Text="Nie wczytano ustawień. Sprawdź komunikat i wybierz „Odśwież”." TextWrapping="Wrap" AutomationProperties.AutomationId="ServerCertificateNotLoaded"/>
       <StackPanel DataContext="{Binding ServerCertificate}" x:DataType="vm:ServerCertificateViewModel" Spacing="10" IsVisible="{Binding IsLoaded}">
         <Border BorderBrush="{DynamicResource AppAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="12">
           <StackPanel Spacing="6">
@@ -36,18 +32,10 @@
         <TextBlock Text="Odcisk wystawcy (opcjonalnie: SHA-1 lub SHA-256 certyfikatu firmowego CA, które ma wystawić certyfikat serwera)" IsVisible="{Binding IsOwnCertificate}" TextWrapping="Wrap"/>
         <TextBox Text="{Binding IssuerThumbprint, Mode=TwoWay}" IsVisible="{Binding IsOwnCertificate}" MaxLength="100" AutomationProperties.AutomationId="ServerTlsIssuer"/>
       </StackPanel>
-      <WrapPanel>
-        <Button Content="Zapisz ustawienia" Click="SaveClick" IsEnabled="{Binding ServerCertificate.IsDirty}" AutomationProperties.AutomationId="SaveServerCertificate"/>
-        <Button Content="Zapisz plik połączenia…" Click="SaveConnectionFileClick" IsEnabled="{Binding ServerCertificate.HasConnectionCode}" AutomationProperties.AutomationId="SaveConnectionFile"/>
-        <Button Content="Wymień CA instalacji…" Click="ReplaceCaClick" IsEnabled="{Binding ServerCertificate.CanRequestCaReplacement}" AutomationProperties.AutomationId="ReplaceInstallationCa"/>
-        <Button Content="Odśwież" Click="RefreshClick" AutomationProperties.AutomationId="RefreshServerCertificate"/>
-        <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="CloseServerCertificate"/>
-      </WrapPanel>
-      <Expander Header="Historia zmian certyfikatu serwera" AutomationProperties.AutomationId="ServerCertificateHistory">
+      <Expander Header="Historia zmian" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="ServerCertificateHistory">
         <ItemsControl ItemsSource="{Binding ServerCertificate.History}">
           <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
       </Expander>
     </StackPanel>
-  </ScrollViewer>
 </UserControl>

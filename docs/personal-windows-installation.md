@@ -84,7 +84,7 @@ Kopię, której nie ma już na liście, bo leży na innym dysku, wgraj tak jak n
 6. Wybierz firmę z listy, kliknij **Odtwórz…** i potwierdź. Powtórz to dla każdej firmy.
 7. Gdy przy zleceniu jest „Zakończone”, wybierz **FIRMA → Zmień firmę** i otwórz odtworzoną firmę. Sprawdź kilka ostatnich dokumentów.
 8. Wpisz ponownie klucze i tokeny (KSeF, FakturaXL, DataPort, GUS) i załóż pozostałych użytkowników.
-9. Firmę tymczasową usuniesz w **KONTO → Ustawienia instalacji → Firmy → Usuwanie firmy**, a pliki z folderu na przeniesione kopie
+9. Firmę tymczasową usuniesz w **KONTO → Ustawienia instalacji → Usuwanie firmy**, a pliki z folderu na przeniesione kopie
    możesz skasować. Kopie na pendrivie zachowaj.
 
 ### Gdy kopii nie ma na liście albo się nie odtwarza

@@ -6,7 +6,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-// Ustawienia instalacji → Użytkownicy i uprawnienia (ADR-033/034/035). Stabilizacja 3 (§12 krok 3): wydzielony
+// Ustawienia instalacji → Użytkownicy i prawa (ADR-033/034/035). Stabilizacja 3 (§12 krok 3): wydzielony
 // z MainViewModel; nawigacja (otwarcie, zamknięcie) i zmiana własnego hasła zostają w MainViewModel.
 public sealed class UsersViewModel(
     IVatowiecApiClient api, ScreenHost host, Func<bool> isOpen, Func<bool> isInstallationAdministrator, Func<string> currentUser,

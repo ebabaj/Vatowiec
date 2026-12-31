@@ -208,7 +208,7 @@ Wyłączenie oznacza brak w pierwszym wydaniu, nie zakaz dodania później.
 
 ### 3.5. Uwierzytelnianie i autoryzowany kontekst firmy (M0, ADR-015)
 
-ADR-033 (ORG-003/004/008, T-012): Ustawienia instalacji → Użytkownicy i uprawnienia
+ADR-033 (ORG-003/004/008, T-012): Ustawienia instalacji → Użytkownicy i prawa
 rozszerzają istniejące Identity i CompanyAccess. Aktualna centralna rola administratora
 jest wymagana na serwerze; nie nadaje danych firmowych. Tworzenie, blokowanie,
 reset hasła i prawa per firma wymagają CSRF, wersji, walidacji zależności i atomowego,
@@ -226,7 +226,7 @@ i ostatniego aktywnego administratora. Bez DELETE użytkowników i edytora włas
 Zwykłe seed-users nie nadpisuje istniejących kont. Migracja wyłącznie System;
 szczegóły i weryfikacja: docs/users-and-permissions.md.
 
-ADR-034 (ORG-003/004/008, T-012): Ustawienia instalacji → Bezpieczeństwo →
+ADR-034 (ORG-003/004/008, T-012): Ustawienia instalacji →
 Polityka haseł przechowują globalne wymagania w Vatowiec_System, z RowVersion
 i atomowym, niezmiennym audytem. Początkowo minimum 12 znaków i wszystkie cztery
 niezależne wymagania: wielka/mała litera, cyfra, znak specjalny. Wyłączenie wymaga
@@ -391,8 +391,7 @@ ADR-028 dodaje jedną centralną security.GusConfiguration (SingletonKey=1,
 ProtectedApiKey, RowVersion) i rolę InstallationAdministrator. Każda instalacja
 uzyskuje własny klucz GUS, wspólny dla wszystkich jej firm. Szyfrowanie ma osobny
 purpose/ring Data Protection + Windows DPAPI, związany z Installation.Id.
-Administrator wpisuje klucz w Avalonia: Ustawienia instalacji → Integracje
-zewnętrzne → GUS BIR, także przed wyborem firmy. Serwer odczytuje rolę z DB,
+Administrator wpisuje klucz w Avalonia: Ustawienia instalacji → GUS, także przed wyborem firmy. Serwer odczytuje rolę z DB,
 sprawdza CSRF/rowversion i potwierdzenie usunięcia; nie zwraca sekretu/szyfrogramu.
 Brak ochrony po przeniesieniu instalacji wymaga ponownego wpisania klucza.
 Rola instalacji nie nadaje praw firmowych ani odwrotnie. Klucz GUS nie trafia
@@ -406,7 +405,7 @@ ADR-029 zastępuje ręczne publiczne nastawy rejestrów przez centralne
 security.RegistryConfigurations: osobny tryb Test/Production i URL obu środowisk
 dla GUS/MF/VIES, dodatkowe dwa URL WL2 dla MF, rowversion. Nowa instalacja oraz
 aktualizacja dodają trzy rekordy Test, bez importowania dawnych nadpisań Production.
-Ustawienia instalacji → Integracje zewnętrzne w Avalonia pozwalają na zmianę
+Ustawienia instalacji (osobny dział dla każdej usługi) w Avalonia pozwalają na zmianę
 przez InstallationAdministrator, z CSRF, rowversion i jawnym potwierdzeniem
 każdego zapisu Production. Serwer sprawdza HTTPS i dokładną oficjalną allowlistę
 hostów/ścieżek dla wszystkich URL, także nieaktywnych.
@@ -1270,7 +1269,7 @@ Każde zadanie ma mieć: opis domenowy, kryteria akceptacji, testy, uwagi o bezp
 | [ADR-015](docs/adr/ADR-015-identity-i-autoryzowany-wybor-bazy.md) | Identity, sesje i autoryzowany wybór bazy | Wdrożone API logowania, uprawnienia do firm, resolver i sprawdzanie rzeczywistego profilu; bez UI Avalonia |
 | [ADR-016](docs/adr/ADR-016-desktop-logowanie-i-kontekst-firmy.md) | Avalonia: logowanie i kontekst firmy | Wdrożony scenariusz desktopowy, odczyt kontrahentów, zmiana firmy i wylogowanie |
 | [ADR-032](docs/adr/ADR-032-lokalne-logowanie-i-firma-domyslna.md) | Opcjonalne zapamiętywanie logowania i domyślnej firmy | Windows Credential Manager, niesekretne preferencje per API/login, jednorazowy start przez istniejące API; bez utrwalania sesji |
-| [ADR-033](docs/adr/ADR-033-uzytkownicy-i-uprawnienia.md) | Użytkownicy i uprawnienia instalacji | Istniejące Identity/CompanyAccess, blokady, wymuszona zmiana hasła, unieważnianie sesji, atomowy audyt System i niedestrukcyjny seed |
+| [ADR-033](docs/adr/ADR-033-uzytkownicy-i-uprawnienia.md) | Użytkownicy i prawa instalacji | Istniejące Identity/CompanyAccess, blokady, wymuszona zmiana hasła, unieważnianie sesji, atomowy audyt System i niedestrukcyjny seed |
 | [ADR-034](docs/adr/ADR-034-polityka-hasel-i-rola-administratora.md) | Polityka haseł i delegowanie administracji | Dynamiczna polityka Identity w System, niezależne wymagania, zarządzanie istniejącą rolą administratora z audytem, wersją i ochroną równoległych zmian |
 | [ADR-035](docs/adr/ADR-035-historia-hasel-i-archiwizacja-tozsamosci.md) | Historia/ważność haseł i archiwizacja tożsamości | Hash history Identity, ograniczone sesje po terminie, logiczne usunięcie, odrębne przywrócenie tej samej i nowej osoby, preferencje związane z UserId |
 | [ADR-017](docs/adr/ADR-017-kartoteka-kontrahentow-i-audyt.md) | Edycja kontrahentów, filtry, rowversion i atomowy audyt | Wdrożony formularz, serwerowe filtrowanie/strony i autoryzowany zapis; jawne migracje systemowa i firmowa |

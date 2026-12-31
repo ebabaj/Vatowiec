@@ -23,9 +23,9 @@ i harmonogram firmy.
   (dla firmy bez kopii — od jej utworzenia), z przyciskami „Utwórz kopię teraz” i
   „Przypomnij później” (najwcześniej następnego dnia, osobno dla każdego użytkownika).
   Program nie pyta o kopię przy zamykaniu.
-- **Odtwórz dane z kopii…** (administrator instalacji) — przechodzi do Ustawienia instalacji → Firmy → Odtwarzanie z kopii.
+- **Odtwórz dane z kopii…** (administrator instalacji) — przechodzi do Ustawienia instalacji → Kopie i odtwarzanie.
 
-**Ustawienia instalacji → Firmy → Kopie zapasowe firm** (administrator instalacji):
+**Ustawienia instalacji → Kopie i odtwarzanie** (administrator instalacji):
 przełącznik zlecania kopii przez użytkowników i liczba zachowywanych kopii każdej firmy
 (1–365, domyślnie 7).
 

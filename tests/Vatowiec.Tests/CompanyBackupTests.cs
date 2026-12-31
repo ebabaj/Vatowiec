@@ -241,21 +241,20 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { InstallationAdmin = true, BackupData = Status(A, reminderDue: false, canManage: true) };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
-        var places = new List<string>(); model.SettingsPlaceRequested += places.Add;
         await model.Login("fixture-password"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.OpenCompanyBackups();
         Assert.True(model.CompanyBackups!.CanRestore);
         await model.OpenRestore();
-        Assert.True(model.IsCompanyOperationsScreen); Assert.Equal("RestoreSection", Assert.Single(places));
+        Assert.True(model.IsCompanyOperationsScreen); Assert.Equal(InstallationSections.Restore, model.InstallationSection);
         // Kopia wgrana w międzyczasie do folderu trafia na listę bez ponownego otwierania ekranu.
         Assert.False(model.CompanyOperationsScreen!.HasRestoreSources);
         api.RestoreSourceData = [new("Import", null, B, "Przeniesiona", "_import/a.bak", DateTimeOffset.UtcNow, 5_000_000, "Import", false)];
         await model.CompanyOperationsScreen!.RefreshRestoreSources();
         Assert.True(model.CompanyOperationsScreen!.HasRestoreSources);
-        await model.CloseCompanyOperations();
+        model.CloseGusSettings(); await WaitIdle(model);
         Assert.True(model.IsCompanyBackupsScreen);
-        // Ten sam ekran otwarty z Ustawień instalacji wraca do nich.
-        await model.OpenGusSettings(); await model.OpenCompanyOperations(); await model.CloseCompanyOperations();
-        Assert.True(model.IsGusSettings);
+        // Ten sam dział otwarty z Ustawień instalacji zamyka się z nimi.
+        await model.OpenGusSettings(); await model.OpenInstallationSection(InstallationSections.Restore); model.CloseGusSettings(); await WaitIdle(model);
+        Assert.False(model.IsCompanyBackupsScreen || model.IsInstallationFrame);
 
         var userApi = new FakeApi { BackupData = Status(A, reminderDue: false, canManage: false) };
         using var user = new MainViewModel(_ => userApi) { UserName = "operator" };

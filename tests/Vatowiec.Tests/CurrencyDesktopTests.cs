@@ -203,11 +203,11 @@ public sealed partial class DesktopTests
         Assert.False(screen.HasConflicts);
         await model.RequestExchangeRateRun(); Assert.Equal(1, api.ExchangeRateRuns); Assert.Contains("Zlecono", model.Message);
         screen.HistoryStart = new DateTimeOffset(new DateTime(2024, 12, 1)); Assert.True(model.HasUnsavedChanges);
-        model.CloseExchangeRateAdministration(); Assert.True(model.DiscardPrompt); model.KeepEditing();
+        model.CloseGusSettings(); Assert.True(model.DiscardPrompt); model.KeepEditing();
         await model.SaveExchangeRateHistoryStart();
         Assert.Equal(new DateOnly(2024, 12, 1), Assert.Single(api.HistoryStartWrites).HistoryStartDate);
         Assert.False(model.HasUnsavedChanges);
-        model.CloseExchangeRateAdministration(); Assert.False(model.IsExchangeRateAdministrationScreen); Assert.True(model.IsGusSettings);
+        model.CloseGusSettings(); Assert.False(model.IsExchangeRateAdministrationScreen || model.IsInstallationFrame);
     }
 
     private sealed partial class FakeApi

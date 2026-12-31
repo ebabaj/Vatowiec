@@ -180,8 +180,9 @@ public sealed partial class DesktopTests
         Assert.Equal(api.OperationRows[0].Id, Assert.Single(api.Retries));
         Assert.False(model.CompanyOperationsScreen!.CanRetryCompanyOperation);
 
-        await model.CloseCompanyOperations();
-        Assert.False(model.IsCompanyOperationsScreen); Assert.True(model.IsGusSettings);
+        // Wpisana nazwa firmy to niezapisana zmiana (ADR-110).
+        model.CloseGusSettings(); Assert.True(model.DiscardPrompt); model.ConfirmDiscard(); await WaitIdle(model);
+        Assert.False(model.IsCompanyOperationsScreen); Assert.True(model.IsCompanySelection);
     }
 
     // „Dodaj firmę” na ekranie wyboru firmy: nazwa → zlecenie → gotowa firma na liście, bez przechodzenia do ustawień.

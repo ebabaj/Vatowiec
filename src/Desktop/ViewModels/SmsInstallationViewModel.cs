@@ -25,6 +25,8 @@ public sealed class SmsInstallationViewModel(IVatowiecApiClient api, ScreenHost 
     public bool CanCheck => CanDelete;
     public bool ConfirmDelete => confirmDelete;
     public string SenderName { get => senderName; set { senderName = value ?? ""; Changed(); } }
+    public bool IsDirty => settings != null && senderName.Trim() != (settings.SenderName ?? "");
+    public bool? KeyConfigured => settings?.KeyConfigured;
     public string Status => settings is not { } s ? "Stan niepobrany"
         : !s.KeyConfigured ? "Brak klucza — żadna firma nie może wysyłać SMS-ów." + (s.ServiceReady ? "" : " Usługa VATowiec Operations nie przygotowała jeszcze zabezpieczenia klucza — uruchom ją i odśwież stan.")
         : "Klucz jest zapisany" + (s.KeySavedAtUtc is { } at ? $" od {TaxSmsText.Day(at)}." : ".") + (s.SenderName is null ? " Podaj nazwę nadawcy — bez niej SMS wyślą tylko firmy z własną nazwą." : "");
@@ -49,8 +51,6 @@ public sealed class SmsInstallationViewModel(IVatowiecApiClient api, ScreenHost 
         catch (NotSupportedException) { }
     }
 
-    public Task RefreshState() => host.Run(Load);
-
     private void Accept(SmsInstallationResponse value)
     {
         (settings, gateway, confirmDelete) = (value, value.Gateway, false);
@@ -70,7 +70,8 @@ public sealed class SmsInstallationViewModel(IVatowiecApiClient api, ScreenHost 
     public Task Check() => !CanCheck ? Task.CompletedTask : host.Run(async () => { gateway = await api.CheckSmsGateway(); Watch(); });
 
     public void RequestDelete() { if (CanDelete) { confirmDelete = true; host.ChangedAll(); } }
-    public void CancelDelete() { confirmDelete = false; host.ChangedAll(); }
+    public void CancelDelete() { if (confirmDelete) { confirmDelete = false; host.ChangedAll(); } }
+    internal void Discard() => SenderName = settings?.SenderName ?? "";
     public Task Delete() => !CanDelete || !confirmDelete ? Task.CompletedTask : host.Run(async () =>
     {
         Accept(await api.DeleteSmsKey(new(settings!.RowVersion, true)));

@@ -81,7 +81,7 @@ gdy baza zna poprzednie — zgłasza `tls_ca_missing`).
 
 ## Administracja (Avalonia)
 
-**Konto → Ustawienia instalacji → Bezpieczeństwo → Certyfikat serwera** (wyłącznie
+**Konto → Ustawienia instalacji → Certyfikat serwera** (wyłącznie
 administrator instalacji; zapis z CSRF, kontrolą wersji i niezmiennym audytem
 `audit.ServerTlsChanges`):
 

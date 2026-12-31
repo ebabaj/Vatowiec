@@ -1,6 +1,7 @@
 using System.Net;
 using Vatowiec.Core.Infrastructure.Registries;
 using Vatowiec.Desktop.Services;
+using Vatowiec.Desktop.ViewModels;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Tests;
@@ -12,9 +13,9 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { InstallationAdmin = true };
         using var model = await Open(api); await model.OpenGusSettings();
-        Assert.Equal("GUS", model.InstallationSettings!.RegistrySettingsEditor!.Source); Assert.True(model.InstallationSettings!.IsGusServiceSelected);
-        model.InstallationSettings!.RegistryServiceIndex = 1; Assert.Equal("MF", model.InstallationSettings!.RegistrySettingsEditor!.Source);
-        Assert.True(model.InstallationSettings!.RegistrySettingsEditor.IsMf); Assert.False(model.InstallationSettings!.IsGusServiceSelected);
+        Assert.Equal("GUS", model.InstallationSettings!.RegistrySettingsEditor!.Source); Assert.True(model.InstallationSettings!.IsGusSection);
+        await model.OpenInstallationSection(InstallationSections.Mf); Assert.Equal("MF", model.InstallationSettings!.RegistrySettingsEditor!.Source);
+        Assert.True(model.InstallationSettings!.RegistrySettingsEditor.IsMf); Assert.False(model.InstallationSettings!.IsGusSection);
         var mf = model.InstallationSettings!.RegistrySettingsEditor; mf.SelectedEnvironment = 1;
         await model.InstallationSettings!.SaveRegistryConfiguration(); Assert.Empty(api.RegistrySaves); Assert.Contains("potwierdzenie", model.Message);
         mf.ConfirmProduction = true; await model.InstallationSettings!.SaveRegistryConfiguration();
@@ -23,11 +24,12 @@ public sealed partial class DesktopTests
         Assert.Equal("Production", api.RegistryRows.Single(x => x.Source == "MF").Environment);
         Assert.Equal("Test", api.RegistryRows.Single(x => x.Source == "GUS").Environment);
         Assert.Equal(0, api.GusSaves); Assert.Equal(0, api.KeySaves);
-        model.InstallationSettings!.RegistryServiceIndex = 2; Assert.Equal("VIES", model.InstallationSettings!.RegistrySettingsEditor!.Source);
+        await model.OpenInstallationSection(InstallationSections.Vies); Assert.Equal("VIES", model.InstallationSettings!.RegistrySettingsEditor!.Source);
         model.InstallationSettings!.RegistrySettingsEditor.TestUrl = "https://evil.invalid/";
         api.RegistrySaveError = new ApiException(400, "Dozwolony jest wyłącznie oficjalny adres HTTPS.");
         await model.InstallationSettings!.SaveRegistryConfiguration(); Assert.Contains("oficjalny adres HTTPS", model.Message);
-        await model.InstallationSettings!.RefreshRegistryConfigurations(); Assert.Equal(RegistrySettings.ViesTest, model.InstallationSettings!.RegistrySettingsEditor!.TestUrl);
+        await model.RefreshInstallationSettings(); Assert.True(model.DiscardPrompt); model.ConfirmDiscard(); await WaitIdle(model);
+        Assert.Equal(RegistrySettings.ViesTest, model.InstallationSettings!.RegistrySettingsEditor!.TestUrl);
         model.CloseGusSettings(); Assert.Null(model.InstallationSettings);
     }
     [Fact]

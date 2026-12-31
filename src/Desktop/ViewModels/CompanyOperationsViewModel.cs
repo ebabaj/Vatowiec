@@ -4,7 +4,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-// Ustawienia instalacji → Firmy (administrator instalacji): tworzenie firmy (ADR-044 krok 1), lista zleceń usługi
+// Ustawienia instalacji → FIRMY (administrator instalacji): tworzenie firmy (ADR-044 krok 1), lista zleceń usługi
 // Operations, usuwanie (ADR-045), odtwarzanie z kopii (ADR-044 krok 3) i polityka kopii instalacji. Klient tylko zleca
 // i odczytuje stan przez API. Stabilizacja 3 (§12 krok 4): wydzielony z MainViewModel; nawigacja zostaje w MainViewModel.
 public sealed class CompanyOperationsViewModel(
@@ -21,6 +21,20 @@ public sealed class CompanyOperationsViewModel(
     private Guid provisionOperationKey = Guid.NewGuid();
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    // ADR-110: trzy działy na wspólnych danych (InstallationSections); zlecenia usługi widać w każdym.
+    private string part = InstallationSections.NewCompany;
+    public string Part
+    {
+        get => part;
+        set { part = value; deleteConfirmStep = 0; restoreConfirmVisible = false; }
+    }
+    public bool IsNewCompanyPart => part == InstallationSections.NewCompany;
+    public bool IsRestorePart => part == InstallationSections.Restore;
+    public bool IsDeletePart => part == InstallationSections.DeleteCompany;
+    public bool IsDirty => newCompanyName.Trim().Length > 0 || IsPolicyDirty;
+    private bool IsPolicyDirty => backupPolicy != null && (policyUsersMayRequest != backupPolicy.UsersMayRequestBackups || policyRetained.Trim() != backupPolicy.RetainedBackupsPerCompany.ToString());
+    internal void Discard() { newCompanyName = ""; if (backupPolicy != null) AcceptBackupPolicy(backupPolicy); }
 
     // ADR-091 §10: na jednym komputerze ekran mówi o tym komputerze, a nie o serwerze.
     public bool IsLocal => local != null;
@@ -45,6 +59,7 @@ public sealed class CompanyOperationsViewModel(
     public bool HasNoCompanyOperations => isOpen() && companyOperations.Length == 0;
     public bool CompanyOperationsHasNext { get; private set; }
     public bool CompanyOperationsHasPrevious => companyOperationsOffset > 0;
+    public bool HasOtherCompanyOperations => CompanyOperationsHasPrevious || CompanyOperationsHasNext;
     public ServerProfileResponse? SelectedServerProfile
     {
         get => selectedServerProfile;

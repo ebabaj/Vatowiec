@@ -6,7 +6,7 @@ sieciową; na jednym komputerze — [instrukcja odtwarzania](personal-windows-in
 
 ## Dla administratora instalacji
 
-**Ustawienia instalacji → Firmy → Odtwarzanie z kopii** pokazuje wszystkie możliwe źródła:
+**Ustawienia instalacji → Kopie i odtwarzanie** pokazuje wszystkie możliwe źródła:
 
 | Źródło | Skąd | Wynik |
 |---|---|---|

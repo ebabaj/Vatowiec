@@ -1,4 +1,4 @@
-# Użytkownicy i uprawnienia — ADR-033/034/035
+# Użytkownicy i prawa — ADR-033/034/035
 
 Moduł rozszerza istniejące ASP.NET Identity, SystemDbContext i CompanyAccess.
 Wymagania: ORG-003/004/008 i T-012; [decyzja](adr/ADR-033-uzytkownicy-i-uprawnienia.md).
@@ -7,7 +7,7 @@ Nie zmienia ochrony Windows Credential Manager ani danych w bazach firmowych.
 ## Obsługa
 
 1. Zaloguj się kontem z aktualną rolą InstallationAdministrator. Na liście firm
-   lub w obszarze firmy otwórz **Ustawienia instalacji → Użytkownicy i uprawnienia**.
+   lub w obszarze firmy otwórz **Ustawienia instalacji → Użytkownicy i prawa**.
    Administrator bez przypisań firmowych również ma dostęp do tego ekranu.
 2. Po lewej wyszukuj login (Enter lub **Szukaj**); lista ma strony po 50 kont.
    Po prawej są dane konta, stan blokady, obowiązek zmiany hasła i rola instalacji.
@@ -77,7 +77,7 @@ wszystkie mutacje administracyjne, także równoległe blokowanie i odbieranie r
 
 ## Polityka haseł
 
-Otwórz **Ustawienia instalacji → Bezpieczeństwo → Polityka haseł**. Konfiguracja
+Otwórz **Ustawienia instalacji → Polityka haseł**. Konfiguracja
 obowiązuje wszystkich użytkowników we wszystkich firmach. Ustaw minimalną
 długość (1–1024) oraz niezależne wymagania wielkiej litery, małej litery, cyfry
 i znaku specjalnego. Początkowo obowiązuje 12 znaków i wszystkie cztery klasy.
@@ -318,7 +318,7 @@ Raport: `TestResults/password-reset-presentation-debug.trx`.
 
 ## Historia i ważność haseł — ADR-035
 
-W **Ustawienia instalacji → Bezpieczeństwo → Polityka haseł** są dwie dodatkowe,
+W **Ustawienia instalacji → Polityka haseł** są dwie dodatkowe,
 niezależne od złożoności opcje. Domyślnie obie są wyłączone:
 
 - **Nie pozwalaj ponownie używać poprzednich haseł**: ustaw liczbę 1–20

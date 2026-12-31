@@ -107,7 +107,7 @@ public sealed class CompanyStartViewModel(IVatowiecApiClient api, Guid companyId
         any ? "Firma ma już dokumenty." : "Dodaj dokument w tabeli albo pobierz dokumenty, które już masz w innym miejscu.", any, any ? [] :
         Actions((open.AddDocument, "Dodaj dokument", "StartAddDocument", "Nowy wiersz na liście dokumentów"),
             withoutToken
-                ? (open.Integrations, "Podłącz KSeF", "StartKsef", "Ustawienia firmy → Integracje zewnętrzne → KSeF: wczytaj certyfikat albo wpisz token, a program sam będzie pobierał faktury")
+                ? (open.Integrations, "Podłącz KSeF", "StartKsef", "Ustawienia firmy → KSeF: wczytaj certyfikat albo wpisz token, a program sam będzie pobierał faktury")
                 : (open.Ksef, "Faktury z KSeF", "StartKsef", "Faktury pobrane z KSeF, do dodania do dokumentów"),
             (open.JpkImport, "Importuj z JPK", "StartJpkImport", "Pliki JPK_V7 i JPK_FA z innego programu"),
             (open.FakturaXl, "Pobierz z FakturaXL", "StartFakturaXl", null),

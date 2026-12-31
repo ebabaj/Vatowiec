@@ -16,16 +16,9 @@ public sealed partial class MainViewModel
         {
             Show(ActiveScreen.PasswordPolicy);
             var model = passwordPolicyScreen = new PasswordPolicyViewModel(api!, Host, () => IsPasswordPolicyScreen,
-                () => IsInstallationAdministrator, () => Changed(nameof(HasUnsavedChanges)));
+                () => IsInstallationAdministrator, InstallationChanged);
             await model.Load();
         });
-    }
-
-    public void ClosePasswordPolicy()
-    {
-        if (busy) return;
-        void Close() { ResetPasswordPolicy(); Show(ActiveScreen.InstallationSettings); ChangedAll(); }
-        if (passwordPolicyScreen?.IsDirty == true) RequestDiscard(Close); else Close();
     }
 
     private void ResetPasswordPolicy() { Leave(ActiveScreen.PasswordPolicy); passwordPolicyScreen = null; }

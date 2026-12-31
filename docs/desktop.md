@@ -54,7 +54,7 @@ przed zapamiętanym adresem i nie przenosi do niego hasła innego serwera.
 ## Zapamiętanie logowania i firmy domyślnej (Windows)
 
 Administrację kontami i prawami w **Ustawieniach instalacji** opisuje
-[Użytkownicy i uprawnienia](users-and-permissions.md), ADR-033. Konto utworzone
+[Użytkownicy i prawa](users-and-permissions.md), ADR-033. Konto utworzone
 lub zresetowane w tym module musi najpierw ustawić własne hasło. Hasło tymczasowe
 nie jest zapisywane w Windows Credential Manager.
 
@@ -175,7 +175,7 @@ ani pełny audyt dostępności UI.
 
 ## Ustawienia firmy i DataPort (ADR-022)
 
-Kartoteka ma przycisk Ustawienia firmy, sekcję Integracje zewnętrzne → DataPort
+Kartoteka ma przycisk Ustawienia firmy, sekcję DataPort
 z maskowanym nowym kluczem, stanem i potwierdzanym usunięciem. Operator A może
 zarządzać kluczem; B i czytelnik widzą tylko stan. Zakładka Weryfikacje ma
 osobny przycisk DataPort obok zachowanego oficjalnego GUS. Dane pośrednika

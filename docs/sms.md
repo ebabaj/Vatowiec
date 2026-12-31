@@ -16,15 +16,15 @@ SMS-y idą przez płatny serwis [sms-fly.pl](https://sms-fly.pl). Trafia do nieg
 
 ## Ustawienia w programie
 
-1. **Ustawienia instalacji → Integracje zewnętrzne**, część „SMS-y do właścicieli firm”. Administrator wkleja klucz, wpisuje nazwę nadawcy
+1. **Ustawienia instalacji → SMS-fly.** Administrator wkleja klucz, wpisuje nazwę nadawcy
    i zapisuje. Program sprawdza połączenie i po chwili pokazuje saldo oraz nazwy nadawcy z konta. To sprawdzenie nie wysyła SMS-a.
-2. **Ustawienia firmy → Integracje zewnętrzne → SMS.** Włącz wysyłkę w każdej firmie, która ma z niej korzystać. Możesz podać inną nazwę nadawcy.
+2. **Ustawienia firmy → SMS-y.** Włącz wysyłkę w każdej firmie, która ma z niej korzystać. Możesz podać inną nazwę nadawcy.
 3. **Użytkownicy.** Nadaj prawo firmy „Wysyłka SMS” osobom, które mają wysyłać. Nikt nie dostaje go automatycznie.
 4. **Karta Twojej firmy → Kontakty.** W kontakcie „Właściciel” wpisz numer telefonu.
 
 ## Szablony treści
 
-Ustawienia są w **Ustawienia firmy → Integracje zewnętrzne → SMS**. Na początku działa „Szablon programu”. Żeby mieć własną treść:
+Ustawienia są w **Ustawienia firmy → SMS-y**. Na początku działa „Szablon programu”. Żeby mieć własną treść:
 
 1. Wybierz **Nowy szablon**, nadaj mu nazwę i popraw treść. Przyciski pod treścią wstawiają kwoty, terminy i nazwy w miejscu kursora.
 2. **Podgląd** pokaże SMS z przykładowymi kwotami i liczbę jego części.
@@ -66,7 +66,7 @@ w treści jest napis „[PIT-4: brak]”, a SMS-a nie da się wysłać.
 | **Wyślij w wybranym dniu i o wybranej godzinie** | Sam wybierasz dzień i godzinę |
 | **Wyślij teraz** | SMS wychodzi od razu |
 
-Własną liczbę dni i godzinę ustawisz w **Ustawienia firmy → Integracje zewnętrzne → SMS**. Godziny są polskie.
+Własną liczbę dni i godzinę ustawisz w **Ustawienia firmy → SMS-y**. Godziny są polskie.
 
 - Zaplanowany SMS program od razu przekazuje do SMS-fly. Gdy zobaczysz stan „Zaplanowany”, możesz wyłączyć komputer.
 - **Zaplanowanego SMS-a nie da się zmienić w programie.** Zatrzymasz go tylko w koncie SMS-fly. Przycisk **Odwołaj** działa, dopóki SMS czeka w kolejce.

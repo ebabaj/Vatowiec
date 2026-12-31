@@ -48,7 +48,7 @@ public sealed class DeclarationSubmissionViewModel(IVatowiecApiClient api, Guid 
     public bool IsTest => options?.Environment == DeclarationGatewayEnvironments.Test;
     public string EnvironmentText => options is null ? "" : IsProduction
         ? "Bramka PRODUKCJA — wysłana deklaracja zostanie złożona w urzędzie skarbowym."
-        : "Bramka TEST — próba wysyłki: deklaracja nie zostanie złożona, a jej status w tabeli się nie zmieni. Środowisko zmienia administrator instalacji (Ustawienia instalacji → Integracje zewnętrzne).";
+        : "Bramka TEST — próba wysyłki: deklaracja nie zostanie złożona, a jej status w tabeli się nie zmieni. Środowisko zmienia administrator instalacji (Ustawienia instalacji → Bramka JPK).";
     public string? Blocking => options?.Blocking;
     public bool HasBlocking => !string.IsNullOrEmpty(Blocking);
 
