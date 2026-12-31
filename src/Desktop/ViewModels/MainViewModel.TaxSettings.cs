@@ -6,7 +6,13 @@ namespace Vatowiec.Desktop.ViewModels;
 public sealed partial class MainViewModel
 {
     private CompanyTaxSettingsViewModel? taxSettings;
-    public CompanyTaxSettingsViewModel TaxSettings => taxSettings ??= new(Run, Report, () => IsDataPortSettings, () => busy);
+    public CompanyTaxSettingsViewModel TaxSettings => taxSettings ??= NewTaxSettings();
+    private CompanyTaxSettingsViewModel NewTaxSettings()
+    {
+        var model = new CompanyTaxSettingsViewModel(Run, Report, () => IsDataPortSettings, () => busy);
+        model.PropertyChanged += (_, _) => CompanySettingsChanged();
+        return model;
+    }
 
     private Task ReadTaxSettings() =>
         api == null || profile == null || !IsDataPortSettings ? Task.CompletedTask : TaxSettings.Read(api, profile.CompanyId);
@@ -18,7 +24,13 @@ public sealed partial class MainViewModel
 public sealed partial class MainViewModel
 {
     private CompanyDocumentSettingsViewModel? documentSettings;
-    public CompanyDocumentSettingsViewModel DocumentSettings => documentSettings ??= new(Run, Report, () => IsDataPortSettings, () => busy);
+    public CompanyDocumentSettingsViewModel DocumentSettings => documentSettings ??= NewDocumentSettings();
+    private CompanyDocumentSettingsViewModel NewDocumentSettings()
+    {
+        var model = new CompanyDocumentSettingsViewModel(Run, Report, () => IsDataPortSettings, () => busy);
+        model.PropertyChanged += (_, _) => CompanySettingsChanged();
+        return model;
+    }
 
     private Task ReadDocumentSettings() =>
         api == null || profile == null || !IsDataPortSettings ? Task.CompletedTask : DocumentSettings.Read(api, profile.CompanyId);

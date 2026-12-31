@@ -30,12 +30,15 @@ public sealed class CompanyDocumentSettingsViewModel(Func<Func<Task>, Task> run,
     private IVatowiecApiClient? api;
     private Guid? companyId;
     private CompanyDocumentSettingsResponse? settings;
+    private SettingsSnapshot? saved;
     private int quantityDecimals = DocumentHeaderFields.DefaultDecimals, priceDecimals = DocumentHeaderFields.DefaultDecimals;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public DocumentHeaderFieldChoice[] Fields { get; private set; } = [];
     public bool HasSettings => isScreenOpen() && settings is not null;
     public bool CanEdit => HasSettings && !isBusy() && settings!.CanEdit;
+    public bool IsDirty => saved?.IsDirty == true;
+    public void Discard() { if (settings is { } value) Accept(value); ChangedAll(); }
     public string Permission => settings is null ? "Ustawień nie pobrano." : settings.CanEdit
         ? "Ustawienia obowiązują wszystkich użytkowników tej firmy. Każda zmiana trafia do historii zmian."
         : "Zmiana wymaga prawa „Parametry podatkowe firmy” albo roli administratora instalacji.";
@@ -58,7 +61,7 @@ public sealed class CompanyDocumentSettingsViewModel(Func<Func<Task>, Task> run,
 
     public async Task Read(IVatowiecApiClient client, Guid company)
     {
-        api = client; companyId = company; settings = null;
+        api = client; companyId = company; settings = null; saved?.Forget();
         try { Accept(await client.DocumentSettings(company)); }
         catch (NotSupportedException) { }
         catch (ApiException ex) when (ex.StatusCode is 403 or 404) { settings = null; }
@@ -72,6 +75,8 @@ public sealed class CompanyDocumentSettingsViewModel(Func<Func<Task>, Task> run,
         VatRates = [.. value.VatRates.Where(x => x.IsActive || x.Id == value.DefaultPurchaseVatRateId).Select(x => new Choice(x.Id, x.Name is { Length: > 0 } name ? name : x.Code))];
         defaultPurchaseRate = VatRates.FirstOrDefault(x => x.Id == value.DefaultPurchaseVatRateId);
         Fields = [.. DocumentHeaderFields.All.Select(f => new DocumentHeaderFieldChoice(f, !value.HiddenFields.Contains(f.Id, StringComparer.Ordinal)))];
+        foreach (var field in Fields) field.PropertyChanged += (_, _) => Changed(nameof(IsDirty));
+        (saved ??= new(() => [$"{quantityDecimals}/{priceDecimals}", defaultPurchaseRate?.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture), .. Hidden()])).Accept();
     }
 
     private string[] Hidden() => [.. Fields.Where(f => !f.IsVisible).Select(f => f.Id)];
@@ -99,11 +104,12 @@ public sealed class CompanyDocumentSettingsViewModel(Func<Func<Task>, Task> run,
         report("Zapisano ustawienia dokumentów firmy. Otwarte dokumenty pokażą je po ponownym otwarciu.");
     });
 
-    public void Reset() { settings = null; api = null; companyId = null; Fields = []; VatRates = []; defaultPurchaseRate = null; ChangedAll(); }
+    public void Reset() { settings = null; saved?.Forget(); api = null; companyId = null; Fields = []; VatRates = []; defaultPurchaseRate = null; ChangedAll(); }
 
+    internal void Refresh() => ChangedAll();
     private void ChangedAll()
     {
-        foreach (var name in new[] { nameof(Fields), nameof(HasSettings), nameof(CanEdit), nameof(Permission), nameof(QuantityDecimals), nameof(PriceDecimals), nameof(Example), nameof(VatRates), nameof(DefaultPurchaseRate) })
+        foreach (var name in new[] { nameof(Fields), nameof(HasSettings), nameof(CanEdit), nameof(Permission), nameof(QuantityDecimals), nameof(PriceDecimals), nameof(Example), nameof(VatRates), nameof(DefaultPurchaseRate), nameof(IsDirty) })
             Changed(name);
     }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));

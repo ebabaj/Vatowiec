@@ -4,10 +4,9 @@
              xmlns:contracts="using:Vatowiec.SharedContracts"
              x:Class="Vatowiec.Desktop.CompanySmsSettingsView" x:DataType="vm:CompanySmsSettingsViewModel"
              AutomationProperties.AutomationId="CompanySms">
-  <!-- ADR-105 §4 i §10: SMS-y w tej firmie — domyślnie wyłączone. Wszystko zapisuje jeden przycisk na dole. -->
-  <StackPanel Spacing="12">
-    <TextBlock Text="Ustawienia firmy → SMS-y" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-    <TextBlock Text="SMS przypomina właścicielowi firmy, ile podatku ma zapłacić i do kiedy. Zleca go użytkownik na ekranie RAPORTY → Terminy podatkowe; program nigdy nie wysyła SMS-a sam. Numer telefonu jest w kontakcie „Właściciel” na karcie firmy. Właściciel musi się zgodzić na takie SMS-y." TextWrapping="Wrap"/>
+  <!-- ADR-105 §4 i §10: SMS-y w tej firmie — domyślnie wyłączone. Wszystko zapisuje jedno „Zapisz” w kolumnie operacji (ADR-110). -->
+  <StackPanel Spacing="10">
+    <TextBlock Classes="settingsText" Text="SMS zleca użytkownik na ekranie RAPORTY → Terminy podatkowe; program nigdy nie wysyła SMS-a sam. Numer telefonu jest w kontakcie „Właściciel” na karcie firmy. Właściciel musi się zgodzić na takie SMS-y."/>
     <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.AutomationId="CompanySmsStatus"/>
     <SelectableTextBlock Text="{Binding SenderWarning}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" IsVisible="{Binding SenderWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="CompanySmsSenderWarning"/>
     <CheckBox Content="Wysyłaj SMS-y o podatkach z tej firmy" IsChecked="{Binding IsEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="CompanySmsEnabled"
@@ -24,10 +23,12 @@
       <TextBox Text="{Binding SendTime, Mode=TwoWay}" MaxLength="5" Width="70" IsEnabled="{Binding CanManage}" PlaceholderText="09:00" ToolTip.Tip="Czas polski. Przy wysyłce można wybrać inną chwilę." AutomationProperties.AutomationId="CompanySmsTime" AutomationProperties.Name="Godzina wysłania"/>
     </WrapPanel>
 
-    <TextBlock Text="Nazwy i zapis kwot" FontWeight="SemiBold"/>
-    <TextBlock Text="Zmienia się tylko wygląd liczby w SMS-ie. Program niczego nie zaokrągla: kwotę z groszami pokaże z groszami także wtedy, gdy wybierzesz „bez groszy”. Własną zmienną, np. PIT-4 albo ZUS pracowników, operator wypełnia sam przed wysłaniem." TextWrapping="Wrap"/>
-    <StackPanel Spacing="4">
-      <Grid ColumnDefinitions="140,88,108,104,112,*,Auto" ColumnSpacing="6">
+    <TextBlock Classes="cardSection" Text="Nazwy i zapis kwot"/>
+    <TextBlock Classes="settingsText" Text="Zmienia się tylko wygląd liczby w SMS-ie. Program niczego nie zaokrągla: kwotę z groszami pokaże z groszami także wtedy, gdy wybierzesz „bez groszy”. Własną zmienną, np. PIT-4 albo ZUS pracowników, operator wypełnia sam przed wysłaniem."/>
+    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="4" MinWidth="630">
+      <StackPanel.Styles><Style Selector="ComboBox"><Setter Property="Padding" Value="8,5,0,6"/></Style></StackPanel.Styles>
+      <Grid ColumnDefinitions="124,84,96,90,102,*,Auto" ColumnSpacing="6">
         <TextBlock Text="Nazwa w SMS-ie" Classes="previewLabel"/>
         <TextBlock Grid.Column="1" Text="Rodzaj" Classes="previewLabel"/>
         <TextBlock Grid.Column="2" Text="Tysiące dzieli" Classes="previewLabel"/>
@@ -38,34 +39,34 @@
       <ItemsControl ItemsSource="{Binding Items}" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="CompanySmsItems">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:SmsItemRow">
-            <Grid ColumnDefinitions="140,88,108,104,112,*,Auto" ColumnSpacing="6" Margin="0,0,0,6">
+            <Grid ColumnDefinitions="124,84,96,90,102,*,Auto" ColumnSpacing="6" Margin="0,0,0,6">
               <TextBox Text="{Binding Name, Mode=TwoWay}" MaxLength="{x:Static contracts:SmsItems.MaxName}" PlaceholderText="{Binding Original}" ToolTip.Tip="Nazwa w SMS-ie, np. PPE zamiast Ryczałt." AutomationProperties.Name="Nazwa w SMS-ie"/>
               <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:SmsItemRow.TypeChoices}" SelectedItem="{Binding Type, Mode=TwoWay}" IsEnabled="{Binding IsOwn}" HorizontalAlignment="Stretch" AutomationProperties.Name="Rodzaj wartości"/>
               <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:SmsItemRow.ThousandsChoices}" SelectedItem="{Binding Thousands, Mode=TwoWay}" IsVisible="{Binding IsAmount}" HorizontalAlignment="Stretch" AutomationProperties.Name="Separator tysięcy"/>
               <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:SmsItemRow.PlacesChoices}" SelectedItem="{Binding Places, Mode=TwoWay}" IsVisible="{Binding IsAmount}" HorizontalAlignment="Stretch" AutomationProperties.Name="Miejsca po przecinku"/>
               <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:SmsItemRow.DecimalChoices}" SelectedItem="{Binding Separator, Mode=TwoWay}" IsVisible="{Binding IsAmount}" HorizontalAlignment="Stretch" AutomationProperties.Name="Separator dziesiętny"/>
               <SelectableTextBlock Grid.Column="5" Text="{Binding Sample}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap"/>
-              <Button Grid.Column="6" Content="Usuń" Click="RemoveVariableClick" IsVisible="{Binding IsOwn}"/>
+              <Button Grid.Column="6" Content="✕" Padding="8,5" Click="RemoveVariableClick" IsVisible="{Binding IsOwn}" ToolTip.Tip="Usuń zmienną" AutomationProperties.Name="Usuń zmienną"/>
             </Grid>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </StackPanel>
+    </ScrollViewer>
     <WrapPanel ItemSpacing="8" LineSpacing="4">
       <TextBox Text="{Binding NewVariable, Mode=TwoWay}" MaxLength="{x:Static contracts:SmsItems.MaxName}" Width="190" PlaceholderText="np. ZUS pracowników" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="CompanySmsNewVariable"/>
       <Button Content="Dodaj własną zmienną" Click="AddVariableClick" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="CompanySmsAddVariable"/>
-      <TextBlock Text="Zapis dat" VerticalAlignment="Center" Margin="16,0,0,0"/>
+    </WrapPanel>
+    <WrapPanel ItemSpacing="8" LineSpacing="4">
+      <TextBlock Text="Zapis dat" VerticalAlignment="Center"/>
       <ComboBox ItemsSource="{x:Static vm:CompanySmsSettingsViewModel.DateChoices}" SelectedItem="{Binding DateFormat, Mode=TwoWay}" Width="190" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="CompanySmsDates"/>
     </WrapPanel>
 
-    <TextBlock Text="Szablony treści" FontWeight="SemiBold"/>
+    <TextBlock Classes="cardSection" Text="Szablony treści"/>
     <WrapPanel ItemSpacing="8" LineSpacing="4">
       <ComboBox ItemsSource="{Binding Templates}" SelectedItem="{Binding Current, Mode=TwoWay}" Width="280" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="CompanySmsTemplates">
         <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:SmsTemplateRow"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
       </ComboBox>
-      <Button Content="Nowy szablon" Click="AddTemplateClick" IsEnabled="{Binding CanManage}" ToolTip.Tip="Zaczyna od treści wybranego szablonu." AutomationProperties.AutomationId="CompanySmsAddTemplate"/>
-      <Button Content="Usuń szablon" Click="RemoveTemplateClick" IsEnabled="{Binding CanEditTemplate}" AutomationProperties.AutomationId="CompanySmsRemoveTemplate"/>
-      <Button Content="Podgląd" Click="SampleClick" IsEnabled="{Binding CanManage}" ToolTip.Tip="Wypełnia szablon przykładowymi kwotami. Niczego nie wysyła." AutomationProperties.AutomationId="CompanySmsSample"/>
       <CheckBox Content="Domyślny" IsChecked="{Binding IsDefault, Mode=TwoWay}" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="CompanySmsDefault"/>
     </WrapPanel>
     <TextBox Text="{Binding Current.Name, Mode=TwoWay}" MaxLength="{x:Static contracts:SmsTemplates.MaxName}" Width="280" HorizontalAlignment="Left" IsEnabled="{Binding CanEditTemplate}" AutomationProperties.Name="Nazwa szablonu" AutomationProperties.AutomationId="CompanySmsTemplateName"/>
@@ -77,6 +78,5 @@
     <SelectableTextBlock Text="{Binding Sample}" IsVisible="{Binding IsSampleText}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="CompanySmsSampleText"/>
     <SelectableTextBlock Text="{Binding SampleInfo}" IsVisible="{Binding IsSampleText}" Classes="previewLabel" TextWrapping="Wrap"/>
     <SelectableTextBlock Text="{Binding Sample}" IsVisible="{Binding IsSampleProblem}" TextWrapping="Wrap" Foreground="{DynamicResource AppErrorTextBrush}"/>
-    <Button Content="Zapisz ustawienia SMS" Click="SaveClick" IsEnabled="{Binding CanManage}" AutomationProperties.AutomationId="SaveCompanySms"/>
   </StackPanel>
 </UserControl>

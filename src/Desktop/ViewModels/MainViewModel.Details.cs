@@ -10,7 +10,7 @@ public sealed partial class MainViewModel
     private Action? discardAction;
     public bool DiscardPrompt => discardAction is not null;
     public bool CanUseForm => !busy && !DiscardPrompt && !IsPersonalUnavailable;
-    public bool HasUnsavedChanges => HasPendingTableLayouts || HasInstallationChanges || users?.HasAdminChanges == true || currencies?.IsDirty == true || printTemplates?.IsDirty == true || card?.HasCardChanges == true || HasDocumentChanges;
+    public bool HasUnsavedChanges => HasPendingTableLayouts || HasInstallationChanges || HasCompanyChanges || users?.HasAdminChanges == true || currencies?.IsDirty == true || printTemplates?.IsDirty == true || card?.HasCardChanges == true || HasDocumentChanges;
 
     public void RequestDiscard(Action action) { discardAction = action; ChangedAll(); }
     public void ConfirmDiscard() { var action = discardAction; discardAction = null; action?.Invoke(); ChangedAll(); }

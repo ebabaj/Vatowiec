@@ -28,6 +28,30 @@ public sealed class SettingsSnapshot(Func<string?[]> read)
     public bool IsDirty => saved is { } values && !values.SequenceEqual(read(), StringComparer.Ordinal);
 }
 
+// ADR-110: wiersz z własnym „Zapisz” (rok, współczynnik). Nowy wiersz jest niezapisany od początku.
+public abstract class SettingsRow : EditorRow
+{
+    private SettingsSnapshot? snapshot;
+    protected abstract string?[] Values();
+    public abstract bool IsNew { get; }
+    public bool IsDirty => IsNew || snapshot?.IsDirty == true;
+    protected void Saved() => (snapshot = new(Values)).Accept();
+    // Ten sam wpis w tej samej wersji.
+    internal abstract bool IsSameAs(SettingsRow other);
+
+    // Zapis jednego wiersza odświeża całą listę — niezapisane zmiany w pozostałych wierszach zostają.
+    internal static void Replace<T>(System.Collections.ObjectModel.ObservableCollection<T> rows, IEnumerable<T> fresh, T? saved, Action changed) where T : SettingsRow
+    {
+        T[] kept = saved is null ? [] : [.. rows.Where(x => x != saved && x.IsDirty)];
+        rows.Clear();
+        foreach (var row in kept.Where(x => x.IsNew).Concat(fresh.Select(x => kept.FirstOrDefault(k => !k.IsNew && k.IsSameAs(x)) ?? x)))
+        {
+            if (!kept.Contains(row)) row.PropertyChanged += (_, _) => changed();
+            rows.Add(row);
+        }
+    }
+}
+
 public sealed partial class MainViewModel
 {
     // Podaje okno; bez niego (testy modelu) klucz jest pusty.

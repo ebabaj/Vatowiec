@@ -37,9 +37,11 @@ public sealed class CompanyIntegrationsViewModel(
     public CompanySmsSettingsViewModel Sms => sms ??= new(api, companyId, host, isOpen, hasIntegrationsRight, id => Ensure(id, "ustawienia SMS"));
 
     // ---- DataPort ----
+    public bool HasRight => hasIntegrationsRight();
     public bool CanManageCompanyIntegrations => isOpen() && !host.IsBusy() && dataPortConfiguration != null && hasIntegrationsRight();
     public bool CanDeleteDataPortKey => CanManageCompanyIntegrations && dataPortConfiguration?.IsConfigured == true;
     public bool ConfirmDataPortDelete => confirmDataPortDelete;
+    public bool? IsDataPortConfigured => dataPortConfiguration?.IsConfigured;
     public string DataPortStatus => dataPortConfiguration == null ? "Stan niepobrany" : dataPortConfiguration.IsConfigured ? "Skonfigurowano" : "Nie skonfigurowano";
     public string DataPortPermission => hasIntegrationsRight()
         ? "Możesz zapisać, zastąpić lub usunąć klucz tej firmy." : "Zmiana klucza wymaga uprawnienia administratora firmy. Dostęp tylko do stanu konfiguracji.";
@@ -95,6 +97,7 @@ public sealed class CompanyIntegrationsViewModel(
     public bool CanManageFakturaXl => isOpen() && !host.IsBusy() && fakturaXlConfiguration != null && hasIntegrationsRight();
     public bool CanDeleteFakturaXlToken => CanManageFakturaXl && fakturaXlConfiguration?.IsConfigured == true;
     public bool ConfirmFakturaXlDelete => confirmFakturaXlDelete;
+    public bool? IsFakturaXlConfigured => fakturaXlConfiguration?.IsConfigured;
     public string FakturaXlStatus => fakturaXlConfiguration == null ? "Stan niepobrany" : fakturaXlConfiguration.IsConfigured ? "Token zapisany" : "Brak tokenu";
 
     private async Task ReadFakturaXlStatus()
@@ -139,6 +142,30 @@ public sealed class CompanyIntegrationsViewModel(
     public bool CanManageKsef => isOpen() && !host.IsBusy() && ksefSettings != null && hasIntegrationsRight();
     public bool CanDeleteKsefToken => CanManageKsef && ksefSettings?.TokenConfigured == true;
     public bool ConfirmKsefDelete => confirmKsefDelete;
+    // ADR-110: niezapisane ustawienia pobierania i wysyłki.
+    private SettingsSnapshot? savedKsef;
+    private string?[] KsefValues() => [ksefEnvironment.Code, ksefInterval, ksefDownloadFrom, ksefEnabled.ToString(), ksefSending.ToString()];
+    public bool IsKsefDirty => savedKsef?.IsDirty == true;
+    public bool IsDirty => IsKsefDirty || sms?.IsDirty == true;
+    public void Discard()
+    {
+        if (ksefSettings is { } value) AcceptKsefSettings(value);
+        sms?.Discard();
+        Changed(string.Empty);
+    }
+
+    /// <summary>Krótki stan logowania na liście działów: środowisko, brak logowania albo kończąca się ważność certyfikatu lub tokenu.</summary>
+    public (string Text, SettingsTone Tone) KsefState
+    {
+        get
+        {
+            if (ksefSettings is not { } s) return ("", SettingsTone.Neutral);
+            if (!s.CanLogIn) return ("nie podłączono", SettingsTone.Neutral);
+            var warning = s.CertificateConfigured ? Expiry(s.CertificateValidToUtc, "") : TokenExpiry(s);
+            if (warning.Contains('⚠')) return (warning.Contains("stracił") ? "stracił ważność" : "kończy się ważność", SettingsTone.Attention);
+            return s.Environment switch { "Production" => ("PRODUKCJA", SettingsTone.Good), "Demo" => ("DEMO", SettingsTone.Attention), _ => ("TEST", SettingsTone.Attention) };
+        }
+    }
     public TextChoice KsefEnvironment { get => ksefEnvironment; set { ksefEnvironment = value ?? KsefEnvironments[0]; Changed(); } }
     public string KsefInterval { get => ksefInterval; set { ksefInterval = value; Changed(); } }
     public bool KsefEnabled { get => ksefEnabled; set { ksefEnabled = value; Changed(); } }
@@ -191,20 +218,24 @@ public sealed class CompanyIntegrationsViewModel(
     private async Task ReadKsefStatus()
     {
         if (!IsCurrent) return;
-        ksefSettings = null; confirmKsefDelete = confirmKsefCertificateDelete = false;
+        ksefSettings = null; savedKsef?.Forget(); confirmKsefDelete = confirmKsefCertificateDelete = false;
         try { AcceptKsefSettings(await api.KsefSettings(companyId)); }
         catch (NotSupportedException) { }
     }
 
-    private void AcceptKsefSettings(KsefSettingsResponse value)
+    // keepEdits — zapis certyfikatu albo usunięcie tokenu nie kasuje niezapisanych pól obok.
+    private void AcceptKsefSettings(KsefSettingsResponse value, bool keepEdits = false)
     {
         Ensure(value.CompanyId, "ustawienia");
+        var typed = keepEdits && IsKsefDirty ? (ksefEnvironment, ksefInterval, ksefDownloadFrom, ksefEnabled, ksefSending) : default((TextChoice, string, string, bool, bool)?);
         ksefSettings = value; confirmKsefDelete = confirmKsefCertificateDelete = false;
         ksefEnvironment = KsefEnvironments.FirstOrDefault(x => x.Code == value.Environment) ?? KsefEnvironments[0];
         ksefInterval = value.IntervalMinutes.ToString(CultureInfo.InvariantCulture);
         ksefEnabled = value.IsEnabled;
         ksefSending = value.SendingEnabled;
         ksefDownloadFrom = value.DownloadFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+        (savedKsef ??= new(KsefValues)).Accept();
+        if (typed is { } edits) (ksefEnvironment, ksefInterval, ksefDownloadFrom, ksefEnabled, ksefSending) = edits;
     }
 
     public Task SaveKsefSettings(string? token)
@@ -238,7 +269,7 @@ public sealed class CompanyIntegrationsViewModel(
         if (!CanDeleteKsefToken || !confirmKsefDelete) return Task.CompletedTask;
         return host.Run(async () =>
         {
-            AcceptKsefSettings(await api.DeleteKsefToken(companyId, new(ksefSettings!.RowVersion, true)));
+            AcceptKsefSettings(await api.DeleteKsefToken(companyId, new(ksefSettings!.RowVersion, true)), keepEdits: true);
             host.Report("Usunięto token KSeF tej firmy. Faktury w skrzynce zostają.");
         });
     }
@@ -263,8 +294,8 @@ public sealed class CompanyIntegrationsViewModel(
             if (await Pick("Certyfikat KSeF", "Certyfikat KSeF (.p12, .pfx, .crt, .pem)", "*.p12", "*.pfx", "*.crt", "*.cer", "*.pem") is not { } certificate) return;
             byte[]? key = null;
             if (NeedsKey(certificate) && (key = await Pick("Klucz prywatny pobrany razem z certyfikatem", "Klucz prywatny (.key)", "*.key", "*.pem")) is null) return;
-            AcceptKsefSettings(await api.SaveKsefCertificate(companyId, new(certificate, key, string.IsNullOrEmpty(password) ? null : password, ksefSettings!.RowVersion)));
-            host.Report("Zapisano zaszyfrowany certyfikat KSeF. Od teraz program loguje się nim do KSeF." + (ksefEnabled ? "" : " Pobieranie automatyczne jest wyłączone — możesz je włączyć obok."));
+            AcceptKsefSettings(await api.SaveKsefCertificate(companyId, new(certificate, key, string.IsNullOrEmpty(password) ? null : password, ksefSettings!.RowVersion)), keepEdits: true);
+            host.Report("Zapisano zaszyfrowany certyfikat KSeF. Od teraz program loguje się nim do KSeF." + (ksefSettings!.IsEnabled ? "" : " Pobieranie automatyczne jest wyłączone — możesz je włączyć powyżej."));
         });
     }
 
@@ -281,7 +312,7 @@ public sealed class CompanyIntegrationsViewModel(
         if (!CanDeleteKsefCertificate || !confirmKsefCertificateDelete) return Task.CompletedTask;
         return host.Run(async () =>
         {
-            AcceptKsefSettings(await api.DeleteKsefCertificate(companyId, new(ksefSettings!.RowVersion, true)));
+            AcceptKsefSettings(await api.DeleteKsefCertificate(companyId, new(ksefSettings!.RowVersion, true)), keepEdits: true);
             host.Report(ksefSettings!.TokenConfigured ? "Usunięto certyfikat KSeF. Program loguje się teraz tokenem." : "Usunięto certyfikat KSeF. Faktury w skrzynce zostają.");
         });
     }

@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
         ActiveScreen.Dashboard => ("Dashboard", ShowDashboard),
         ActiveScreen.Contractors => ("Contractors", contractorReturn ?? NavigateContractors),
         ActiveScreen.Currencies when currencies is { } c => (c.IsCurrencySettings ? "CurrencySettings" : "CurrencyRates", () => OpenCurrencies(c.IsCurrencySettings)),
-        ActiveScreen.CompanySettings => ("CompanySettings", OpenDataPortSettings),
+        ActiveScreen.CompanySettings => ("CompanySettings", () => OpenCompanySettings(companySection)),
         ActiveScreen.CompanyBackups => ("CompanyBackups", OpenCompanyBackups),
         ActiveScreen.DocumentArea when parkedVatRegisters != null => ("VatRegisters", OpenVatRegisters),
         ActiveScreen.DocumentArea when parkedKsef != null => ("Ksef", OpenKsef),

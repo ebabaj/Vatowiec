@@ -99,7 +99,7 @@ public sealed class CompanyStartTests
         await model.OpenCompany();
         Assert.True(model.CompanyStart!.IsVisible);
         await Step(model.CompanyStart, "Vat").Actions[0].Run();
-        Assert.True(model.IsDataPortSettings);
+        Assert.True(model.IsDataPortSettings); Assert.Equal(CompanySections.TaxOffices, model.CompanySection);
         api.TaxSettingsData = Ready;
         model.CloseDataPortSettings();
         Assert.True(model.IsDashboard);

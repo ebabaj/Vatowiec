@@ -13,7 +13,7 @@ i `Accept: application/json`. Odpowiedzi mogą pochodzić z cache.
 2. Otwórz **Ustawienia firmy → DataPort**.
    Status to „Nie skonfigurowano” albo „Skonfigurowano”. Puste, maskowane pole
    służy wyłącznie do wpisania nowego klucza. Zapisz go przyciskiem
-   **Zapisz / zastąp klucz**. Nie wywołuje to usługi DataPort.
+   **Zapisz klucz** w kolumnie po prawej. Nie wywołuje to usługi DataPort.
 3. Zmiana wymaga ponownego wpisania całego klucza. Usunięcie wymaga osobnego
    potwierdzenia. Przy konflikcie ustawień odśwież stan i ponownie wpisz klucz;
    stary formularz nie może nadpisać nowszej konfiguracji.

@@ -1,0 +1,229 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.CompanySettingsView" x:DataType="vm:MainViewModel">
+  <!-- ADR-110: lista działów po lewej, formularz tylko wybranego działu, operacje w kolumnie po prawej (MainViewModel.CompanySections). -->
+  <desktop:WorkScreen Title="Ustawienia firmy" Operations="{Binding CompanySectionOperations}">
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{x:Static desktop:WorkScreenMetrics.OperationColumnGap}">
+      <Border Classes="surfaceCard" Padding="6,2,6,8"><desktop:SettingsSectionList Groups="{Binding CompanySectionGroups}" AutomationProperties.AutomationId="CompanySections"/></Border>
+      <Border Grid.Column="1" Classes="detailForm">
+        <ScrollViewer x:Name="SectionScroll" HorizontalScrollBarVisibility="Disabled">
+          <Grid Margin="0,0,14,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="{x:Static desktop:WorkScreenMetrics.SettingsFormWidth}"/></Grid.ColumnDefinitions>
+          <StackPanel Classes="settingsForm">
+            <TextBlock Classes="settingsTitle" Text="{Binding CompanySectionItem.Title}" AutomationProperties.AutomationId="SettingsSectionTitle"/>
+            <TextBlock Classes="settingsText" Text="{Binding CompanySectionItem.Hint}"/>
+
+            <!-- PODATKI (ADR-067, ADR-069 §6, ADR-081): cztery działy na wspólnych danych. -->
+            <Panel IsVisible="{Binding IsTaxPart}"><TextBlock DataContext="{Binding TaxSettings}" x:DataType="vm:CompanyTaxSettingsViewModel" Classes="settingsText" Text="{Binding Permission}" IsVisible="{Binding ShowsPermission}" AutomationProperties.AutomationId="TaxSettingsPermission"/></Panel>
+
+            <Panel IsVisible="{Binding IsTaxOfficesPart}"><StackPanel DataContext="{Binding TaxSettings}" x:DataType="vm:CompanyTaxSettingsViewModel" IsVisible="{Binding HasSettings}" Spacing="10">
+              <StackPanel Classes="field">
+                <TextBlock Text="Urząd skarbowy — VAT"/>
+                <TextBox Text="{Binding VatTaxOfficeSearch, Mode=TwoWay}" PlaceholderText="szukaj, np. Podgórze" IsEnabled="{Binding CanEdit}" ToolTip.Tip="Wpisz fragment nazwy albo kod, a potem wybierz urząd z listy poniżej." Width="240" HorizontalAlignment="Left" AutomationProperties.AutomationId="VatTaxOfficeSearch"/>
+                <ComboBox ItemsSource="{Binding VatTaxOfficeChoices}" SelectedItem="{Binding VatTaxOffice, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="VatTaxOffice"/>
+              </StackPanel>
+              <StackPanel Classes="field">
+                <TextBlock Text="Urząd skarbowy — PIT/CIT"/>
+                <TextBox Text="{Binding IncomeTaxOfficeSearch, Mode=TwoWay}" PlaceholderText="szukaj, np. Podgórze" IsEnabled="{Binding CanEdit}" ToolTip.Tip="Wpisz fragment nazwy albo kod, a potem wybierz urząd z listy poniżej." Width="240" HorizontalAlignment="Left" AutomationProperties.AutomationId="IncomeTaxOfficeSearch"/>
+                <ComboBox ItemsSource="{Binding IncomeTaxOfficeChoices}" SelectedItem="{Binding IncomeTaxOffice, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="IncomeTaxOffice"/>
+              </StackPanel>
+              <Border Classes="cardNotice" IsVisible="{Binding ConfirmInactiveTaxOffice}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Wybranego urzędu nie ma w aktualnym słowniku MF. Zapisać mimo to?"/>
+                  <WrapPanel ItemSpacing="8"><Button Content="Zapisz mimo to" Click="ConfirmTaxSettingsClick"/><Button Content="Anuluj" Click="CancelInactiveTaxOfficeClick"/></WrapPanel>
+                </StackPanel>
+              </Border>
+              <StackPanel Classes="field">
+                <TextBlock Text="Rodzaj pliku JPK_VAT"/>
+                <ComboBox ItemsSource="{x:Static vm:CompanyTaxSettingsViewModel.JpkVatFormChoices}" SelectedItem="{Binding JpkVatForm, Mode=TwoWay}" Width="240" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="JpkVatForm"/>
+              </StackPanel>
+              <TextBlock Classes="cardSection" Text="Faktura z kilkoma datami sprzedaży"/>
+              <CheckBox IsChecked="{Binding JpkMergeEntryParts, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="JpkMergeEntryParts">
+                <TextBlock Text="W pliku JPK pokazuj taką fakturę jednym wierszem w miesiącu (z sumą kwot)" TextWrapping="Wrap"/>
+              </CheckBox>
+              <Expander Header="Przykład" HorizontalAlignment="Stretch">
+                <TextBlock TextWrapping="Wrap" Text="Faktura z 10 grudnia za usługi z 3, 12 i 20 listopada. W ewidencji VAT w Vatowcu ma zawsze trzy wiersze — po jednym na każdą datę sprzedaży. Zaznaczone: w pliku JPK za listopad będzie jeden wiersz z sumą trzech kwot. Odznaczone: trzy wiersze, każdy ze swoją datą sprzedaży. Przepisy tego nie rozstrzygają, więc wybór należy do firmy."/>
+              </Expander>
+            </StackPanel></Panel>
+
+            <!-- ADR-081 §2.1: forma opodatkowania w czasie — program jej nie zgaduje. -->
+            <Panel IsVisible="{Binding IsTaxFormPart}"><StackPanel DataContext="{Binding TaxSettings}" x:DataType="vm:CompanyTaxSettingsViewModel" IsVisible="{Binding HasSettings}" Spacing="10">
+              <TextBlock Classes="settingsText" Text="Od formy zależy ewidencja: zasady ogólne i podatek liniowy — księga przychodów i rozchodów, ryczałt — ewidencja przychodów. Program nie ustala formy sam."/>
+              <TextBlock Text="Brak wpisów. Wybierz „Dodaj wpis”." IsVisible="{Binding !TaxYears.Count}"/>
+              <ItemsControl ItemsSource="{Binding TaxYears}" AutomationProperties.AutomationId="TaxYears">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TaxYearRow">
+                    <Border Classes="settingsRow">
+                    <WrapPanel LineSpacing="4">
+                      <StackPanel Classes="field"><TextBlock Text="Rok"/><TextBox Text="{Binding Year, Mode=TwoWay}" Width="64" IsEnabled="{Binding IsNew}"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Od miesiąca"/><TextBox Text="{Binding FromMonth, Mode=TwoWay}" Width="70" IsEnabled="{Binding IsNew}"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Forma"/><ComboBox ItemsSource="{x:Static vm:TaxYearRow.Forms}" SelectedItem="{Binding Form, Mode=TwoWay}" Width="200" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/></StackPanel>
+                      <StackPanel Classes="field" IsVisible="{Binding IsLumpSum}"><TextBlock Text="Stawka podst."/><ComboBox ItemsSource="{Binding LumpSumRates}" SelectedItem="{Binding LumpSumRate, Mode=TwoWay}" Width="100"
+                                ToolTip.Tip="Stawka podstawowa ryczałtu. Program zaproponuje ją dla pozycji, których kategoria księgowa nie ma stawki; zatwierdzasz ją sam przy „Do ewidencji”."
+                                AutomationProperties.AutomationId="TaxYearLumpSumRate" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Zaliczki"/><ComboBox ItemsSource="{x:Static vm:TaxYearRow.Advances}" SelectedItem="{Binding Advance, Mode=TwoWay}" Width="140" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="VAT"/><ComboBox ItemsSource="{x:Static vm:TaxYearRow.Statuses}" SelectedItem="{Binding Status, Mode=TwoWay}" Width="200" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Uwagi"/><TextBox Text="{Binding Notes, Mode=TwoWay}" Width="200" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/></StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom" Margin="0,0,0,8">
+                        <Button Content="Zapisz" Click="SaveTaxYearClick" AutomationProperties.AutomationId="SaveTaxYear" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                        <Button Content="Usuń" Click="DeleteTaxYearClick" AutomationProperties.AutomationId="DeleteTaxYear" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                      </StackPanel>
+                    </WrapPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel></Panel>
+
+            <!-- ADR-069 §6.2: współczynniki z art. 90 — wpis ręczny. -->
+            <Panel IsVisible="{Binding IsVatDeductionPart}"><StackPanel DataContext="{Binding TaxSettings}" x:DataType="vm:CompanyTaxSettingsViewModel" IsVisible="{Binding HasSettings}" Spacing="10">
+              <TextBlock Classes="settingsText" Text="Przy zakupach służących obu rodzajom sprzedaży taka firma odlicza tylko część VAT, np. 85%. Pozostałe firmy zostawiają tę listę pustą."/>
+              <ItemsControl ItemsSource="{Binding VatDeductionProportions}" AutomationProperties.AutomationId="VatDeductionProportions">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:VatDeductionProportionRow">
+                    <WrapPanel LineSpacing="4">
+                      <StackPanel Classes="field"><TextBlock Text="Rok"/><TextBox Text="{Binding Year, Mode=TwoWay}" Width="64" IsEnabled="{Binding IsNew}"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Wstępny %"/><TextBox Text="{Binding Preliminary, Mode=TwoWay}" Width="90" ToolTip.Tip="Stosowany w ciągu roku; zwykle wyliczony z poprzedniego roku." IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Ostateczny %"/><TextBox Text="{Binding Final, Mode=TwoWay}" Width="90" ToolTip.Tip="Wyliczony po zakończeniu roku." IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Uwagi"/><TextBox Text="{Binding Notes, Mode=TwoWay}" Width="200" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/></StackPanel>
+                      <Button Content="Zapisz rok" Click="SaveVatDeductionProportionClick" VerticalAlignment="Bottom" Margin="0,0,0,8" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}" AutomationProperties.AutomationId="SaveVatDeductionProportion"/>
+                    </WrapPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Expander Header="Jak program liczy odliczenie" HorizontalAlignment="Stretch">
+                <TextBlock TextWrapping="Wrap" Text="Wstępny % obowiązuje w ciągu roku i zwykle wynika z poprzedniego roku, ostateczny % wylicza się po zakończeniu roku. Program nie wylicza tych wartości ani ich nie zaokrągla. Używa ich tylko dla zakupów w rejestrze VAT oznaczonym „Proporcja z art. 90” — według roku, w którym powstało prawo do odliczenia."/>
+              </Expander>
+            </StackPanel></Panel>
+
+            <!-- ADR-081 §2.2: zamknięte okresy prowadzi użytkownik; zapis ewidencji w zamkniętym miesiącu jest wstrzymany. -->
+            <Panel IsVisible="{Binding IsClosedPeriodsPart}"><StackPanel DataContext="{Binding TaxSettings}" x:DataType="vm:CompanyTaxSettingsViewModel" IsVisible="{Binding HasSettings}" Spacing="10">
+              <TextBlock Classes="settingsText" Text="Dokumenty z zamkniętego miesiąca można nadal poprawiać. Program nie zamyka okresów sam."/>
+              <StackPanel Classes="field">
+                <TextBlock Text="Co zamknąć"/>
+                <ComboBox ItemsSource="{x:Static vm:CompanyTaxSettingsViewModel.ClosedAreas}" SelectedItem="{Binding CloseArea, Mode=TwoWay}" Width="330" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="CloseArea"/>
+              </StackPanel>
+              <WrapPanel LineSpacing="4">
+                <StackPanel Classes="field"><TextBlock Text="Od miesiąca"/><TextBox Text="{Binding CloseFrom, Mode=TwoWay}" PlaceholderText="np. 01.2026" Width="140" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="CloseFrom"/></StackPanel>
+                <StackPanel Classes="field"><TextBlock Text="Do miesiąca"/><TextBox Text="{Binding CloseTo, Mode=TwoWay}" PlaceholderText="puste = ten sam" Width="140" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="CloseTo"/></StackPanel>
+                <StackPanel Classes="field"><TextBlock Text="Uwagi"/><TextBox Text="{Binding CloseNotes, Mode=TwoWay}" Width="200" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="CloseNotes"/></StackPanel>
+              </WrapPanel>
+              <TextBlock Classes="cardSection" Text="Zamknięte miesiące"/>
+              <TextBlock Text="Brak zamkniętych okresów." IsVisible="{Binding !HasClosedPeriods}"/>
+              <ItemsControl ItemsSource="{Binding ClosedPeriods}" AutomationProperties.AutomationId="ClosedPeriods">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ClosedPeriodRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,4">
+                      <SelectableTextBlock Text="{Binding Text}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                      <Button Grid.Column="1" Content="Otwórz" Click="OpenPeriodClick" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Expander Header="Co blokuje zamknięty okres" HorizontalAlignment="Stretch">
+                <TextBlock TextWrapping="Wrap" Text="W zamkniętym okresie VAT nie da się dopisać, zmienić ani wycofać wiersza ewidencji VAT ani zaimportować JPK_V7; w zamkniętym okresie podatku dochodowego — wpisów księgi i składek ZUS."/>
+              </Expander>
+            </StackPanel></Panel>
+
+            <!-- ADR-079 §13 (decyzja właściciela 2026-12-13): ustawienia dokumentów firmy — jedno dla wszystkich użytkowników firmy. -->
+            <Panel IsVisible="{Binding IsDocumentSettingsPart}"><StackPanel DataContext="{Binding DocumentSettings}" x:DataType="vm:CompanyDocumentSettingsViewModel" Spacing="10" AutomationProperties.AutomationId="DocumentSettingsSection">
+              <TextBlock Classes="settingsText" Text="{Binding Permission}"/>
+              <StackPanel IsVisible="{Binding HasSettings}" Spacing="10">
+                <TextBlock Classes="cardSection" Text="Miejsca po przecinku w pozycjach dokumentu"/>
+                <WrapPanel ItemSpacing="24">
+                  <StackPanel Classes="field"><TextBlock Text="Ilość"/><ComboBox ItemsSource="{x:Static vm:CompanyDocumentSettingsViewModel.QuantityChoices}" SelectedItem="{Binding QuantityDecimals, Mode=TwoWay}" Width="80" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DocumentQuantityDecimals"/></StackPanel>
+                  <StackPanel Classes="field"><TextBlock Text="Cena"/><ComboBox ItemsSource="{x:Static vm:CompanyDocumentSettingsViewModel.PriceChoices}" SelectedItem="{Binding PriceDecimals, Mode=TwoWay}" Width="80" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DocumentPriceDecimals"/></StackPanel>
+                </WrapPanel>
+                <TextBlock Classes="settingsText" Text="{Binding Example}" ToolTip.Tip="To tylko sposób wyświetlania: program niczego nie zaokrągla. Wzór FA(3) dopuszcza do 6 miejsc po przecinku w ilości i do 8 w cenie."/>
+                <TextBlock Classes="cardSection" Text="Zakupy"/>
+                <StackPanel Classes="field">
+                  <TextBlock Text="Domyślna stawka VAT przy zakupie"/>
+                  <ComboBox ItemsSource="{Binding VatRates}" SelectedItem="{Binding DefaultPurchaseRate, Mode=TwoWay}" Width="160" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DocumentDefaultPurchaseRate"
+                            ToolTip.Tip="Program podpowiada ją w nowym zakupie od polskiego dostawcy, gdy towaru albo usługi nie ma w kartotece ze stawką VAT."/>
+                </StackPanel>
+                <TextBlock Classes="cardSection" Text="Pola widoczne w nagłówku formularza dokumentu"/>
+                <ItemsControl ItemsSource="{Binding Fields}" AutomationProperties.AutomationId="DocumentHeaderFieldChoices">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DocumentHeaderFieldChoice">
+                      <CheckBox Content="{Binding Label}" IsChecked="{Binding IsVisible, Mode=TwoWay}" Margin="0,0,16,0" MinWidth="210"
+                                IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyDocumentSettingsViewModel)DataContext).CanEdit}"/>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="settingsText" Text="Rodzaj dokumentu jest zawsze w nagłówku. Pole ukryte w nagłówku nie znika z dokumentu — jest na zakładce „Szczegóły”."/>
+              </StackPanel>
+            </StackPanel></Panel>
+
+            <!-- ADR-055, ADR-099. -->
+            <Panel IsVisible="{Binding IsKsefPart}"><StackPanel DataContext="{Binding CompanyIntegrations}" x:DataType="vm:CompanyIntegrationsViewModel" Spacing="10">
+              <TextBlock Classes="settingsText" Text="{Binding DataPortPermission}" IsVisible="{Binding !HasRight}"/>
+              <TextBlock Text="{Binding KsefStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefSettingsStatus"/>
+              <TextBlock Classes="cardSection" Text="Pobieranie i wysyłka"/>
+              <WrapPanel ItemSpacing="16" LineSpacing="10">
+                <StackPanel Classes="field"><TextBlock Text="Środowisko"/><ComboBox ItemsSource="{x:Static vm:CompanyIntegrationsViewModel.KsefEnvironments}" SelectedItem="{Binding KsefEnvironment, Mode=TwoWay}" Width="280" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefEnvironment"/></StackPanel>
+                <StackPanel Classes="field"><TextBlock Text="Pobieraj co (minut)"/><TextBox Text="{Binding KsefInterval, Mode=TwoWay}" MaxLength="4" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefInterval"/></StackPanel>
+                <StackPanel Classes="field"><TextBlock Text="Pobieraj faktury od dnia"/><TextBox Text="{Binding KsefDownloadFrom, Mode=TwoWay}" MaxLength="10" PlaceholderText="RRRR-MM-DD" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefDownloadFrom"/></StackPanel>
+              </WrapPanel>
+              <CheckBox Content="Pobieraj automatycznie" IsChecked="{Binding KsefEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManageKsef}" ToolTip.Tip="Nowe faktury trafiają do skrzynki DOKUMENTY → Faktury z KSeF." AutomationProperties.AutomationId="KsefEnabled"/>
+              <CheckBox Content="Wysyłaj faktury sprzedaży do KSeF z tego programu" IsChecked="{Binding KsefSending, Mode=TwoWay}" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefSending"
+                        ToolTip.Tip="Włącza na liście dokumentów polecenie „Wyślij do KSeF…”. Program niczego nie wysyła sam — każdą wysyłkę zleca i potwierdza użytkownik z prawem edycji dokumentów."/>
+
+              <TextBlock Classes="cardSection" Text="Certyfikat (zalecany)"/>
+              <TextBlock Classes="settingsText" Text="Wpisz hasło ustawione przy pobieraniu certyfikatu typu „Uwierzytelnienie”, a potem wybierz „Wczytaj certyfikat…”. Program zapisuje certyfikat zaszyfrowany, a hasła nie zapisuje."/>
+              <StackPanel Classes="field"><TextBlock Text="Hasło pliku certyfikatu"/><TextBox x:Name="KsefCertificatePassword" PasswordChar="●" MaxLength="200" Width="280" HorizontalAlignment="Left" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefCertificatePassword"/></StackPanel>
+              <Border Classes="cardNotice" IsVisible="{Binding ConfirmKsefCertificateDelete}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Usunąć certyfikat KSeF tej firmy z programu? W KSeF pozostanie ważny. Bez certyfikatu program zaloguje się tokenem, a gdy go nie ma — pobieranie się zatrzyma."/>
+                  <WrapPanel ItemSpacing="8"><Button Content="Usuń certyfikat" Click="DeleteKsefCertificateClick" AutomationProperties.AutomationId="ConfirmDeleteKsefCertificate"/><Button Content="Anuluj" Click="CancelKsefCertificateDeleteClick"/></WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <TextBlock Classes="cardSection" Text="Token"/>
+              <StackPanel Classes="field"><TextBlock Text="Nowy token z Aplikacji Podatnika KSeF"/><TextBox x:Name="KsefTokenInput" PasswordChar="●" MaxLength="300" IsEnabled="{Binding CanManageKsef}" ToolTip.Tip="Puste pole zostawia token bez zmian, a zapisany token nigdy nie jest wyświetlany. Gdy jest certyfikat, program używa certyfikatu." AutomationProperties.AutomationId="KsefToken"/></StackPanel>
+              <Border Classes="cardNotice" IsVisible="{Binding ConfirmKsefDelete}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Usunąć token KSeF tej firmy? Bez certyfikatu automatyczne pobieranie się zatrzyma; faktury w skrzynce zostają."/>
+                  <WrapPanel ItemSpacing="8"><Button Content="Usuń token" Click="DeleteKsefTokenClick" AutomationProperties.AutomationId="ConfirmDeleteKsefToken"/><Button Content="Anuluj" Click="CancelKsefDeleteClick"/></WrapPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel></Panel>
+
+            <!-- ADR-053. -->
+            <Panel IsVisible="{Binding IsFakturaXlPart}"><StackPanel DataContext="{Binding CompanyIntegrations}" x:DataType="vm:CompanyIntegrationsViewModel" Spacing="10">
+              <TextBlock Classes="settingsText" Text="{Binding DataPortPermission}" IsVisible="{Binding !HasRight}"/>
+              <TextBlock Text="{Binding FakturaXlStatus}" AutomationProperties.AutomationId="FakturaXlTokenStatus"/>
+              <StackPanel Classes="field"><TextBlock Text="Nowy token API z ustawień konta FakturaXL"/><TextBox x:Name="FakturaXlTokenInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageFakturaXl}" ToolTip.Tip="Zapisany token nigdy nie jest wyświetlany." AutomationProperties.AutomationId="FakturaXlToken"/></StackPanel>
+              <Border Classes="cardNotice" IsVisible="{Binding ConfirmFakturaXlDelete}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Usunąć token FakturaXL tej firmy? Pobieranie będzie wymagało ponownego wpisania tokenu."/>
+                  <WrapPanel ItemSpacing="8"><Button Content="Usuń token" Click="DeleteFakturaXlTokenClick" AutomationProperties.AutomationId="ConfirmDeleteFakturaXlToken"/><Button Content="Anuluj" Click="CancelFakturaXlDeleteClick"/></WrapPanel>
+                </StackPanel>
+              </Border>
+              <TextBlock Classes="settingsText" Text="Dokumenty pobierasz na ekranie IMPORTY → FakturaXL."/>
+            </StackPanel></Panel>
+
+            <!-- ADR-022. -->
+            <Panel IsVisible="{Binding IsDataPortPart}"><StackPanel DataContext="{Binding CompanyIntegrations}" x:DataType="vm:CompanyIntegrationsViewModel" Spacing="10">
+              <TextBlock Classes="settingsText" Text="{Binding DataPortPermission}"/>
+              <TextBlock Text="{Binding DataPortStatus}" AutomationProperties.AutomationId="DataPortStatus"/>
+              <StackPanel Classes="field"><TextBlock Text="Nowy klucz API"/><TextBox x:Name="DataPortKeyInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageCompanyIntegrations}" ToolTip.Tip="Zapisany klucz nigdy nie jest wyświetlany." AutomationProperties.AutomationId="DataPortKey"/></StackPanel>
+              <Border Classes="cardNotice" IsVisible="{Binding ConfirmDataPortDelete}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Usunąć klucz DataPort tej firmy? Kolejne zapytania będą wymagały ponownego wpisania klucza."/>
+                  <WrapPanel ItemSpacing="8"><Button Content="Usuń klucz" Click="DeleteDataPortKeyClick" AutomationProperties.AutomationId="ConfirmDeleteDataPortKey"/><Button Content="Anuluj" Click="CancelDataPortDeleteClick"/></WrapPanel>
+                </StackPanel>
+              </Border>
+              <Button Content="Konto i dokumentacja DataPort" Click="DataPortWebsiteClick" ToolTip.Tip="https://dataport.pl/api" HorizontalAlignment="Left"/>
+              <TextBlock Classes="settingsText" Text="Konto zakładasz samodzielnie. Limit dzienny jest wspólny dla całego konta i odnawia się o północy czasu UTC. Dane mogą być starsze niż w rejestrze GUS."/>
+            </StackPanel></Panel>
+
+            <Panel IsVisible="{Binding IsCompanySmsPart}"><desktop:CompanySmsSettingsView DataContext="{Binding CompanyIntegrations.Sms}"/></Panel>
+          </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

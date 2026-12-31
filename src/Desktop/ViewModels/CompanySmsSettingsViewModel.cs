@@ -73,6 +73,16 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool CanManage => isOpen() && !host.IsBusy() && settings != null && hasIntegrationsRight();
+    // ADR-110: niezapisane zmiany; stan na liście działów.
+    private SettingsSnapshot? saved;
+    public bool IsDirty => saved?.IsDirty == true;
+    public bool? IsSwitchedOn => settings?.IsEnabled;
+    private string?[] Values() => [isEnabled.ToString(), senderName, dateFormat.Code, daysBefore, sendTime, .. Items.Select(x => x.Value().ToString()), .. Templates.Where(x => !x.IsProgram).Select(x => x.Value().ToString())];
+    public void Discard()
+    {
+        if (settings is { } value) Accept(value);
+        NewVariable = "";
+    }
     public bool IsEnabled { get => isEnabled; set { isEnabled = value; Changed(); } }
     public string SenderName { get => senderName; set { senderName = value ?? ""; Changed(); } }
     public string Status => settings is not { } s ? "Stan niepobrany"
@@ -120,7 +130,7 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
 
     public async Task Load()
     {
-        settings = null;
+        settings = null; saved?.Forget();
         try { Accept(await api.SmsCompany(companyId)); }
         catch (NotSupportedException) { }
     }
@@ -133,13 +143,17 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
         dateFormat = DateChoices.FirstOrDefault(x => x.Code == value.DateFormat) ?? DateChoices[0];
         (daysBefore, sendTime) = (value.DaysBefore.ToString(System.Globalization.CultureInfo.InvariantCulture), value.SendTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         Items.Clear();
-        foreach (var x in value.Items) Items.Add(new(x));
+        foreach (var x in value.Items) Items.Add(Watch(new SmsItemRow(x)));
         var chosen = current?.Name;
         Templates.Clear(); current = null;
         Templates.Add(new(new(0, SmsTemplates.ProgramName, SmsTemplates.Program, !value.Templates.Any(x => x.IsDefault)), true));
-        foreach (var x in value.Templates) Templates.Add(new(x, false));
+        foreach (var x in value.Templates) Templates.Add(Watch(new SmsTemplateRow(x, false)));
         Current = Templates.FirstOrDefault(x => x.Name == chosen) ?? Templates.First(x => x.IsDefault);
+        (saved ??= new(Values)).Accept();
+        Changed(nameof(IsDirty));
     }
+
+    private T Watch<T>(T row) where T : INotifyPropertyChanged { row.PropertyChanged += (_, _) => Changed(nameof(IsDirty)); return row; }
 
     public Task Save() => !CanManage ? Task.CompletedTask : host.Run(async () =>
     {
@@ -169,6 +183,7 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
         var number = 1;
         while (names.Contains($"Szablon {number}")) number++;
         var row = new SmsTemplateRow(new(0, $"Szablon {number}", current?.Content ?? SmsTemplates.Program), false);
+        Watch(row);
         Templates.Add(row);
         Current = row;
     }
@@ -200,8 +215,9 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
     {
         if (!CanManage || NewVariable.Trim() is not { Length: > 0 } name) return;
         if (name.Length > SmsItems.MaxName || Items.Any(x => string.Equals(x.Name.Trim(), name, StringComparison.CurrentCultureIgnoreCase))) { host.Report($"Zmienna „{name}” już jest albo ma za długą nazwę."); return; }
-        Items.Add(new(new(SmsItems.NewCode(name, Items.Select(x => x.Code)), name)));
+        Items.Add(Watch(new SmsItemRow(new(SmsItems.NewCode(name, Items.Select(x => x.Code)), name))));
         NewVariable = "";
+        Changed(nameof(IsDirty));
         Changed(nameof(Snippets));
     }
 
@@ -209,6 +225,7 @@ public sealed class CompanySmsSettingsViewModel(IVatowiecApiClient api, Guid com
     {
         if (!CanManage || !row.IsOwn) return;
         Items.Remove(row);
+        Changed(nameof(IsDirty));
         Changed(nameof(Snippets));
     }
 

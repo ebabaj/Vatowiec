@@ -144,7 +144,7 @@ public sealed partial class MainViewModel
     private void InstallationChanged() { Changed(nameof(HasUnsavedChanges)); Changed(nameof(InstallationOperations)); }
 
     // Wpisany klucz odblokowuje swój przycisk zapisu.
-    public void SecretChanged() { if (IsInstallationFrame) InstallationChanged(); }
+    public void SecretChanged() { if (IsInstallationFrame) InstallationChanged(); else CompanySettingsChanged(); }
 
     // Ctrl+S: pierwszy dostępny zapis działu.
     public void SaveInstallationSection() => SaveFirst(InstallationOperations);

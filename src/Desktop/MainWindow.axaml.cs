@@ -133,14 +133,12 @@ public partial class MainWindow : Window, IProgramWindow
         {
             if (e.Property == IsVisibleProperty && e.NewValue is true) Avalonia.Threading.Dispatcher.UIThread.Post(() => NewContractorNumberInput.Focus());
         };
-        model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; KsefCertificatePassword.Text = ""; } };
-        // ADR-110: klucze wpisane w Ustawieniach instalacji czyta i czyści tylko operacja działu; poza ustawieniami pola są puste.
-        model.Secrets = new SecretFields(model.SecretChanged, InstallationScreen.SecretBoxes);
-        model.PropertyChanged += (_, _) => { if (!model.IsInstallationFrame) model.Secrets?.Clear(); };
+        // ADR-110: klucze wpisane w ustawieniach (instalacji i firmy) czyta i czyści tylko operacja działu; poza ustawieniami pola są puste.
+        model.Secrets = new SecretFields(model.SecretChanged, [.. InstallationScreen.SecretBoxes, .. CompanySettingsScreen.SecretBoxes]);
+        model.PropertyChanged += (_, _) => { if (!model.IsInstallationFrame && !model.IsDataPortSettings) model.Secrets?.Clear(); };
         // ADR-059: klawiatura — po zmianie ekranu (lista, karta) albo zamknięciu menu kursor trafia do treści:
         // na zaznaczony wiersz tabeli albo do karty. Strzałki chodzą po wierszach, a nie otwierają menu.
         model.PropertyChanged += (_, _) => ScheduleContentFocus(false);
-        model.SettingsPlaceRequested += ShowSettingsPlace;
         ApplicationMenu.Closed += (_, _) => ScheduleContentFocus(true);
         AddHandler(GotFocusEvent, (_, e) => focusedRows = (e.Source as Avalonia.Visual)?.FindAncestorOfType<ListBoxItem>(true) is { } row
             && row.FindAncestorOfType<ConfigurableTable>() is not null ? row.FindAncestorOfType<ListBox>() : null, RoutingStrategies.Bubble, true);
@@ -306,11 +304,6 @@ public partial class MainWindow : Window, IProgramWindow
     private void CloseCompanyBackupsClick(object? sender, RoutedEventArgs e) => model.CloseCompanyBackups();
     // ADR-092 §11.20: przyciski pierwszych kroków prowadzą do właściwych ekranów.
     private void CompanyStartClick(object? sender, RoutedEventArgs e) => Run(() => (sender as Control)?.DataContext is CompanyStartAction action ? action.Run() : Task.CompletedTask);
-    private void ShowSettingsPlace(string place) => Dispatcher.UIThread.Post(() =>
-    {
-        if (this.GetVisualDescendants().OfType<Control>().FirstOrDefault(x => x.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetAutomationId(x) == place) is not { } target) return;
-        target.BringIntoView(new Avalonia.Rect(0, 0, target.Bounds.Width, target.Bounds.Height + 120)); target.Focus(); // razem z przyciskiem zapisu pod polem
-    }, DispatcherPriority.Background);
     private void BackupFromReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.BackupFromReminder() ?? Task.CompletedTask);
     private void SnoozeBackupReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.SnoozeBackupReminder() ?? Task.CompletedTask);
     private void ApplyConnectionCodeClick(object? sender, RoutedEventArgs e) => model.ApplyConnectionCode();
@@ -565,47 +558,7 @@ public partial class MainWindow : Window, IProgramWindow
     private void CurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.LoadCurrencyHistory() ?? Task.CompletedTask);
     private void PreviousCurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.PreviousCurrencyHistory() ?? Task.CompletedTask);
     private void NextCurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.NextCurrencyHistory() ?? Task.CompletedTask);
-    private void SaveDataPortKeyClick(object? sender, RoutedEventArgs e) => Run(async () =>
-    {
-        var key = DataPortKeyInput.Text ?? "";
-        DataPortKeyInput.Text = "";
-        if (model.CompanyIntegrations is { } integrations) await integrations.SaveDataPortKey(key);
-    });
-    private void RefreshDataPortStatusClick(object? sender, RoutedEventArgs e) => Run(async () => { DataPortKeyInput.Text = ""; await model.RefreshDataPortStatus(); });
-    private void RequestDataPortDeleteClick(object? sender, RoutedEventArgs e) { DataPortKeyInput.Text = ""; model.CompanyIntegrations?.RequestDataPortDelete(); }
-    private void DeleteDataPortKeyClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyIntegrations?.DeleteDataPortKey() ?? Task.CompletedTask);
-    private void CancelDataPortDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.CancelDataPortDelete();
-    // ADR-053: token FakturaXL — pole czyszczone po zapisie, token nigdy nie wraca do okna.
-    private void SaveFakturaXlTokenClick(object? sender, RoutedEventArgs e) => Run(async () =>
-    {
-        var token = FakturaXlTokenInput.Text ?? "";
-        FakturaXlTokenInput.Text = "";
-        if (model.CompanyIntegrations is { } integrations) await integrations.SaveFakturaXlToken(token);
-    });
-    private void RequestFakturaXlDeleteClick(object? sender, RoutedEventArgs e) { FakturaXlTokenInput.Text = ""; model.CompanyIntegrations?.RequestFakturaXlDelete(); }
-    private void DeleteFakturaXlTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyIntegrations?.DeleteFakturaXlToken() ?? Task.CompletedTask);
-    private void CancelFakturaXlDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.CancelFakturaXlDelete();
     private void FakturaXlClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenFakturaXl());
-    // ADR-055: KSeF — ustawienia firmy i skrzynka faktur.
-    private void SaveKsefSettingsClick(object? sender, RoutedEventArgs e) => Run(async () =>
-    {
-        var token = KsefTokenInput.Text;
-        KsefTokenInput.Text = "";
-        if (model.CompanyIntegrations is { } integrations) await integrations.SaveKsefSettings(token);
-    });
-    private void RequestKsefDeleteClick(object? sender, RoutedEventArgs e) { KsefTokenInput.Text = ""; model.CompanyIntegrations?.RequestKsefDelete(); }
-    private void DeleteKsefTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyIntegrations?.DeleteKsefToken() ?? Task.CompletedTask);
-    private void CancelKsefDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.CancelKsefDelete();
-    // ADR-099: hasło pliku certyfikatu służy tylko do jednego odczytu; pole czyścimy od razu.
-    private void SaveKsefCertificateClick(object? sender, RoutedEventArgs e) => Run(async () =>
-    {
-        var password = KsefCertificatePassword.Text;
-        KsefCertificatePassword.Text = "";
-        if (model.CompanyIntegrations is { } integrations) await integrations.SaveKsefCertificate(password);
-    });
-    private void RequestKsefCertificateDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.RequestKsefCertificateDelete();
-    private void DeleteKsefCertificateClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyIntegrations?.DeleteKsefCertificate() ?? Task.CompletedTask);
-    private void CancelKsefCertificateDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.CancelKsefCertificateDelete();
     private void KsefClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKsef());
     private void VatRegistersClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatRegisters());
     // RAPORTY: katalog „Dokumenty\[Firma]\Raporty” na tym komputerze (decyzja właściciela 2026-12-11).
@@ -615,35 +568,6 @@ public partial class MainWindow : Window, IProgramWindow
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
         return Task.CompletedTask;
     });
-    private void CloseDataPortSettingsClick(object? sender, RoutedEventArgs e) => model.CloseDataPortSettings();
-    private void SaveTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.TaxSettings.Save());
-    private void SaveDocumentSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.DocumentSettings.Save());
-    private void ConfirmTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.TaxSettings.Confirm());
-    private void AddVatDeductionProportionClick(object? sender, RoutedEventArgs e) => model.TaxSettings.AddVatDeductionProportionYear();
-    private void AddTaxYearClick(object? sender, RoutedEventArgs e) => model.TaxSettings.AddTaxYear();
-    private void SaveTaxYearClick(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is ViewModels.TaxYearRow row) Run(() => model.TaxSettings.SaveTaxYear(row));
-    }
-    private void DeleteTaxYearClick(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is ViewModels.TaxYearRow row) Run(() => model.TaxSettings.DeleteTaxYear(row));
-    }
-    private void ClosePeriodsClick(object? sender, RoutedEventArgs e) => Run(() => model.TaxSettings.ClosePeriods());
-    private void OpenPeriodClick(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is ViewModels.ClosedPeriodRow row) Run(() => model.TaxSettings.OpenPeriod(row));
-    }
-    private void SaveVatDeductionProportionClick(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is ViewModels.VatDeductionProportionRow row) Run(() => model.TaxSettings.SaveVatDeductionProportion(row));
-    }
-    private void CancelInactiveTaxOfficeClick(object? sender, RoutedEventArgs e) => model.TaxSettings.CancelInactiveTaxOffice();
-    private void DataPortWebsiteClick(object? sender, RoutedEventArgs e)
-    {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://dataport.pl/api") { UseShellExecute = true }); }
-        catch (System.ComponentModel.Win32Exception) { /* URL remains visible for manual navigation. */ }
-    }
     private void VerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.LoadVerifications() ?? Task.CompletedTask);
     private void PreviousVerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.PreviousVerifications() ?? Task.CompletedTask);
     private void NextVerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.NextVerifications() ?? Task.CompletedTask);
@@ -733,6 +657,12 @@ public partial class MainWindow : Window, IProgramWindow
         {
             if (e.Key == Key.Escape) { e.Handled = true; model.CloseGusSettings(); }
             else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; model.SaveInstallationSection(); }
+            return;
+        }
+        if (model.IsDataPortSettings)
+        {
+            if (e.Key == Key.Escape) { e.Handled = true; model.CloseDataPortSettings(); }
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; model.SaveCompanySection(); }
             return;
         }
         if (model.IsUsersSettings)

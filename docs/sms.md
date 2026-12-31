@@ -27,8 +27,8 @@ SMS-y idą przez płatny serwis [sms-fly.pl](https://sms-fly.pl). Trafia do nieg
 Ustawienia są w **Ustawienia firmy → SMS-y**. Na początku działa „Szablon programu”. Żeby mieć własną treść:
 
 1. Wybierz **Nowy szablon**, nadaj mu nazwę i popraw treść. Przyciski pod treścią wstawiają kwoty, terminy i nazwy w miejscu kursora.
-2. **Podgląd** pokaże SMS z przykładowymi kwotami i liczbę jego części.
-3. Zaznacz **Domyślny**, jeśli ten szablon ma się otwierać od razu, i wybierz **Zapisz ustawienia SMS**. Szablonu z błędem program nie zapisze i napisze, co poprawić.
+2. **Podgląd SMS-a** pokaże SMS z przykładowymi kwotami i liczbę jego części.
+3. Zaznacz **Domyślny**, jeśli ten szablon ma się otwierać od razu, i wybierz **Zapisz**. Szablonu z błędem program nie zapisze i napisze, co poprawić.
 
 | W szablonie | Co wpisze program |
 |---|---|

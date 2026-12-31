@@ -14,7 +14,7 @@ public sealed record JpkVatFormChoice(string? Code)
 }
 
 // ADR-069 §6.2: wiersz tabeli współczynników z art. 90 — rok, wstępny, ostateczny, uwagi. Nowy rok ma pustą wersję.
-public sealed class VatDeductionProportionRow : EditorRow
+public sealed class VatDeductionProportionRow : SettingsRow
 {
     private string year = "", preliminary = "", final = "", notes = "";
     public VatDeductionProportionRow(VatDeductionProportionResponse? value)
@@ -25,9 +25,12 @@ public sealed class VatDeductionProportionRow : EditorRow
         final = DocumentText.Format(value.FinalPercent);
         notes = value.Notes ?? "";
         RowVersion = value.RowVersion;
+        Saved();
     }
     public string? RowVersion { get; }
-    public bool IsNew => RowVersion is null;
+    public override bool IsNew => RowVersion is null;
+    protected override string?[] Values() => [preliminary, final, notes];
+    internal override bool IsSameAs(SettingsRow other) => other is VatDeductionProportionRow x && (x.Year, x.RowVersion) == (Year, RowVersion);
     public string Year { get => year; set => Set(ref year, value ?? ""); }
     public string Preliminary { get => preliminary; set => Set(ref preliminary, value ?? ""); }
     public string Final { get => final; set => Set(ref final, value ?? ""); }
@@ -41,7 +44,7 @@ public sealed record TaxCodeChoice(string? Code, string Label)
 }
 
 // ADR-081 §2.1: wiersz „forma opodatkowania od miesiąca” — rok i miesiąc od, forma, zaliczki, status VAT, uwagi.
-public sealed class TaxYearRow : EditorRow
+public sealed class TaxYearRow : SettingsRow
 {
     public static readonly TaxCodeChoice[] Forms = [.. IncomeTaxForms.All.Select(x => new TaxCodeChoice(x, IncomeTaxForms.Label(x)))];
     public static readonly TaxCodeChoice[] Advances = [new(null, "(nie ustalono)"), .. AdvancePaymentModes.All.Select(x => new TaxCodeChoice(x, AdvancePaymentModes.Label(x)))];
@@ -65,9 +68,12 @@ public sealed class TaxYearRow : EditorRow
         lumpSumRate = LumpSumRates.FirstOrDefault(x => x.Code is { } code && decimal.Parse(code, CultureInfo.InvariantCulture) == value.LumpSumRate) ?? LumpSumRates[0];
         notes = value.Notes ?? "";
         RowVersion = value.RowVersion;
+        Saved();
     }
     public string? RowVersion { get; }
-    public bool IsNew => RowVersion is null;
+    public override bool IsNew => RowVersion is null;
+    protected override string?[] Values() => [form.Code, advance.Code, status.Code, lumpSumRate.Code, notes];
+    internal override bool IsSameAs(SettingsRow other) => other is TaxYearRow x && (x.Year, x.FromMonth, x.RowVersion) == (Year, FromMonth, RowVersion);
     public string Year { get => year; set => Set(ref year, value ?? ""); }
     public string FromMonth { get => fromMonth; set => Set(ref fromMonth, value ?? ""); }
     public TaxCodeChoice Form { get => form; set { if (value is not null) { Set(ref form, value); Notify(nameof(IsLumpSum)); } } }
@@ -101,8 +107,21 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
     private string vatTaxOfficeSearch = "", incomeTaxOfficeSearch = "";
     private bool confirmInactiveTaxOffice;
     private bool jpkMergeEntryParts = true;
+    private SettingsSnapshot? saved;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    // ADR-110: niezapisane zmiany — urzędy i JPK osobno, bo mają własny zapis; wiersze zapisuje się pojedynczo.
+    public bool IsOfficesDirty => saved?.IsDirty == true;
+    public bool HasPeriodsToClose => !string.IsNullOrWhiteSpace(closeFrom);
+    public bool IsDirty => IsOfficesDirty || TaxYears.Any(x => x.IsDirty) || VatDeductionProportions.Any(x => x.IsDirty) || closeFrom.Length + closeTo.Length + closeNotes.Length > 0;
+    internal CompanyTaxSettingsResponse? Settings => settings;
+    public void Discard()
+    {
+        if (settings is { } value) Accept(value);
+        closeFrom = closeTo = closeNotes = "";
+        Refresh();
+    }
 
     // ADR-069 §7.6: łączenie zwykłych wierszy ewidencji jednego dokumentu w miesiącu w jeden wiersz pliku JPK.
     public bool JpkMergeEntryParts
@@ -129,6 +148,8 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
     public bool HasSettings => isScreenOpen() && settings is not null;
     public bool CanEdit => HasSettings && !isBusy() && settings!.CanEdit;
     public bool ConfirmInactiveTaxOffice => confirmInactiveTaxOffice;
+    // Z prawem do zmian dopisek nic nie wnosi.
+    public bool ShowsPermission => settings is not { CanEdit: true };
     public string Permission => settings is null ? "Parametrów nie pobrano." : settings.CanEdit
         ? "Możesz zmienić urzędy i rodzaj pliku JPK tej firmy. Każda zmiana trafia do historii zmian."
         : "Zmiana wymaga prawa „Parametry podatkowe firmy” albo roli administratora instalacji.";
@@ -166,6 +187,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
         if (!CanEdit) return;
         var next = VatDeductionProportions.Select(x => int.TryParse(x.Year, out var y) ? y : 0).DefaultIfEmpty(DateTime.Today.Year - 1).Max() + 1;
         VatDeductionProportions.Insert(0, new VatDeductionProportionRow(null) { Year = next.ToString(CultureInfo.InvariantCulture) });
+        Changed(nameof(IsDirty));
     }
 
     public Task SaveVatDeductionProportion(VatDeductionProportionRow row)
@@ -177,7 +199,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
                 throw new ArgumentException("Rok: wpisz rok, np. 2026.");
             var request = new VatDeductionProportionRequest(DocumentText.Decimal(row.Preliminary, "Współczynnik wstępny"),
                 DocumentText.Decimal(row.Final, "Współczynnik ostateczny"), DocumentText.Text(row.Notes), row.RowVersion);
-            Accept(await api!.SaveVatDeductionProportion(companyId!.Value, year, request));
+            Accept(await api!.SaveVatDeductionProportion(companyId!.Value, year, request), savedProportion: row);
             report($"Zapisano współczynnik z art. 90 na rok {year}.");
         });
     }
@@ -186,6 +208,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
     {
         if (!CanEdit) return;
         TaxYears.Insert(0, new TaxYearRow(null, settings?.LumpSumRates) { Year = DateTime.Today.Year.ToString(CultureInfo.InvariantCulture) });
+        Changed(nameof(IsDirty));
     }
 
     public Task SaveTaxYear(TaxYearRow row)
@@ -195,7 +218,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
         {
             var (year, month) = YearMonth(row);
             var request = new TaxYearSettingRequest(row.Form.Code, row.Advance.Code, row.Status.Code, DocumentText.Text(row.Notes), row.RowVersion, row.LumpSumRateValue);
-            Accept(await api!.SaveTaxYear(companyId!.Value, year, month, request));
+            Accept(await api!.SaveTaxYear(companyId!.Value, year, month, request), savedYear: row);
             report($"Zapisano formę opodatkowania od {month:00}.{year}.");
         });
     }
@@ -203,11 +226,11 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
     public Task DeleteTaxYear(TaxYearRow row)
     {
         if (!CanEdit) return Task.CompletedTask;
-        if (row.IsNew) { TaxYears.Remove(row); return Task.CompletedTask; }
+        if (row.IsNew) { TaxYears.Remove(row); Changed(nameof(IsDirty)); return Task.CompletedTask; }
         return run(async () =>
         {
             var (year, month) = YearMonth(row);
-            Accept(await api!.DeleteTaxYear(companyId!.Value, year, month, row.RowVersion!));
+            Accept(await api!.DeleteTaxYear(companyId!.Value, year, month, row.RowVersion!), savedYear: row);
             report($"Usunięto wpis formy opodatkowania od {month:00}.{year}.");
         });
     }
@@ -295,7 +318,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
     public async Task Read(IVatowiecApiClient client, Guid company)
     {
         api = client; companyId = company;
-        settings = null; confirmInactiveTaxOffice = false;
+        settings = null; saved?.Forget(); confirmInactiveTaxOffice = false;
         try
         {
             if (taxOffices.Length == 0) taxOffices = await client.TaxOffices();
@@ -305,7 +328,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
         catch (ApiException ex) when (ex.StatusCode == 403) { settings = null; }
     }
 
-    private void Accept(CompanyTaxSettingsResponse value)
+    private void Accept(CompanyTaxSettingsResponse value, TaxYearRow? savedYear = null, VatDeductionProportionRow? savedProportion = null)
     {
         if (companyId is null || value.CompanyId != companyId) throw new ApiException(502, "API zwróciło parametry innej firmy. Odmowa wyświetlenia.");
         settings = value; confirmInactiveTaxOffice = false;
@@ -315,15 +338,14 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
         incomeTaxOffice = Office(value.IncomeTaxOfficeCode, value.IncomeTaxOfficeName);
         jpkVatForm = JpkVatFormChoices.FirstOrDefault(x => x.Code == value.JpkVatForm) ?? JpkVatFormChoices[0];
         jpkMergeEntryParts = value.JpkMergeEntryParts;
-        VatDeductionProportions.Clear();
-        foreach (var row in value.Proportions) VatDeductionProportions.Add(new VatDeductionProportionRow(row));
-        TaxYears.Clear();
-        foreach (var row in value.TaxYears.OrderByDescending(x => x.Period)) TaxYears.Add(new TaxYearRow(row, value.LumpSumRates));
+        SettingsRow.Replace(VatDeductionProportions, value.Proportions.Select(x => new VatDeductionProportionRow(x)), savedProportion, () => Changed(nameof(IsDirty)));
+        SettingsRow.Replace(TaxYears, value.TaxYears.OrderByDescending(x => x.Period).Select(x => new TaxYearRow(x, value.LumpSumRates)), savedYear, () => Changed(nameof(IsDirty)));
         ClosedPeriods.Clear();
         foreach (var row in value.ClosedPeriods.OrderBy(x => x.Area).ThenByDescending(x => x.Period))
             ClosedPeriods.Add(new ClosedPeriodRow(row.Area, row.Period, $"{ClosedPeriodAreas.Month(row.Period)} — {ClosedPeriodAreas.Label(row.Area)} — zamknął(a) {row.ActorName}"
                 + (row.Notes is null ? "" : $" — {row.Notes}")));
         vatTaxOfficeSearch = incomeTaxOfficeSearch = "";
+        (saved ??= new(() => [vatTaxOffice?.Code, incomeTaxOffice?.Code, jpkVatForm.Code, jpkMergeEntryParts.ToString()])).Accept();
     }
 
     public Task Save() => Save(false);
@@ -356,7 +378,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
     public void Reset()
     {
         api = null; companyId = null;
-        settings = null; confirmInactiveTaxOffice = false; vatTaxOfficeSearch = incomeTaxOfficeSearch = "";
+        settings = null; saved?.Forget(); confirmInactiveTaxOffice = false; vatTaxOfficeSearch = incomeTaxOfficeSearch = "";
         jpkMergeEntryParts = true; VatDeductionProportions.Clear(); TaxYears.Clear(); ClosedPeriods.Clear(); closeFrom = closeTo = closeNotes = "";
     }
 

@@ -108,6 +108,7 @@ public sealed partial class MainViewModel
         "TaxReturn" => taxReturn?.Tab,
         "LegacyImport" or "LegacyContractors" or "LegacyProducts" => legacyImport?.Tab,
         nameof(ActiveScreen.InstallationSettings) or nameof(ActiveScreen.CompanyOperations) => InstallationSectionItem.Title,
+        nameof(ActiveScreen.CompanySettings) => CompanySectionItem.Title,
         nameof(ActiveScreen.TaxRules) => taxRules?.PartLabel,
         nameof(ActiveScreen.JpkDefinitions) => jpkDefinitions?.SelectedSection?.Label,
         "Documents" => documents?.PanelLabel,

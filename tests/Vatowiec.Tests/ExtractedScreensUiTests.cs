@@ -150,8 +150,16 @@ public sealed partial class DesktopTests
         {
             model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
             await model.OpenDataPortSettings();
+            await Shown<Button>(window, "OpenDataPortSection"); Click(window, "OpenDataPortSection");
             var status = await Shown<TextBlock>(window, "DataPortStatus");
             Assert.Equal("Nie skonfigurowano", status.Text);
+            Find<TextBox>(window, "DataPortKey").Text = "klucz-fikcyjny";
+            await Until(() => Find<Button>(window, "SaveDataPortKey").IsEffectivelyEnabled);
+            // Wpisany klucz też jest zmianą: przejście dalej pyta, a porzucenie czyści pole.
+            Click(window, "OpenKsefSettings"); await Until(() => model.DiscardPrompt);
+            model.ConfirmDiscard(); await Until(() => model.CompanySection == CompanySections.Ksef);
+            Assert.Equal(0, api.KeySaves); Assert.True(string.IsNullOrEmpty(Find<TextBox>(window, "DataPortKey").Text));
+            await Shown<TextBlock>(window, "KsefSettingsStatus");
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == model.CurrentCompany);
             Assert.Contains("Brak certyfikatu i tokenu KSeF", Find<TextBlock>(window, "KsefSettingsStatus").Text);
             var environment = Find<ComboBox>(window, "KsefEnvironment");
@@ -163,6 +171,11 @@ public sealed partial class DesktopTests
             await Until(() => api.KsefSaves.Count == 1);
             Assert.Equal(("token-fikcyjny", 30), (api.KsefSaves[0].Token, api.KsefSaves[0].IntervalMinutes));
             await Until(() => Find<TextBlock>(window, "KsefSettingsStatus").Text?.Contains("Token zapisany") == true);
+            Assert.True(string.IsNullOrEmpty(Find<TextBox>(window, "KsefToken").Text)); Assert.False(model.HasUnsavedChanges);
+            await Until(() => !Find<Button>(window, "SaveKsefSettings").IsEffectivelyEnabled);
+            Snapshot(window, "firma-ksef");
+            Click(window, "OpenFakturaXlSettings"); await Shown<TextBox>(window, "FakturaXlToken"); Snapshot(window, "firma-fakturaxl");
+            Click(window, "OpenDataPortSection"); await Shown<TextBox>(window, "DataPortKey"); Snapshot(window, "firma-dataport");
             Click(window, "CloseCompanySettings");
             await Until(() => model.CompanyIntegrations == null);
         });
@@ -178,6 +191,11 @@ public sealed partial class DesktopTests
         {
             model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
             await model.OpenDataPortSettings();
+            await Shown<ComboBox>(window, "VatTaxOffice");
+            Click(window, "OpenVatDeduction"); await Shown<ItemsControl>(window, "VatDeductionProportions"); Snapshot(window, "firma-odliczanie");
+            Click(window, "OpenClosedPeriods"); await Shown<TextBox>(window, "CloseFrom"); Snapshot(window, "firma-okresy");
+            Click(window, "OpenTaxOffices"); await Shown<ComboBox>(window, "VatTaxOffice"); Snapshot(window, "firma-urzedy");
+            Click(window, "OpenTaxForm"); await Shown<Button>(window, "SaveTaxYear"); Snapshot(window, "firma-forma");
             window.Width = window.MinWidth;
             var save = await Shown<Button>(window, "SaveTaxYear");
             var row = model.TaxSettings.TaxYears[0];

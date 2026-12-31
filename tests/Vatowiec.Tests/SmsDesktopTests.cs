@@ -474,9 +474,11 @@ public sealed partial class DesktopTests
         {
             model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
             await model.OpenDataPortSettings();
+            await Shown<Button>(window, "OpenCompanySms"); Click(window, "OpenCompanySms");
             var enabled = await Shown<CheckBox>(window, "CompanySmsEnabled");
             await Until(() => enabled.IsEffectivelyEnabled);
             enabled.IsChecked = true;
+            await Until(() => Find<Button>(window, "SaveCompanySms").IsEffectivelyEnabled);
             Click(window, "SaveCompanySms");
             await Until(() => Find<SelectableTextBlock>(window, "CompanySmsStatus").Text!.Contains("jest włączona"));
             // Szablon: nowy, wstawka w miejscu kursora, własna zmienna, podgląd i zapis.
@@ -495,7 +497,7 @@ public sealed partial class DesktopTests
             Click(window, "CompanySmsSample");
             await Until(() => Find<SelectableTextBlock>(window, "CompanySmsSampleText").Text!.Contains("1 234,00"));
             Snapshot(window, "sms-firma-gora");
-            Find<Button>(window, "SaveCompanySms").BringIntoView(); await Task.Delay(150);
+            Find<SelectableTextBlock>(window, "CompanySmsSampleText").BringIntoView(); await Task.Delay(150);
             Snapshot(window, "sms-firma");
             Click(window, "SaveCompanySms");
             await Until(() => api.Calendar.SavedCompany?.Templates?.Length == 1);

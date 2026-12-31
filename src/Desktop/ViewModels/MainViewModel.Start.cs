@@ -29,8 +29,8 @@ public sealed partial class MainViewModel
     {
         OwnCompany = CanEditContractors ? OpenOwnCompany : null,
         TaxOffices = OpenDataPortSettings,
-        TaxForm = () => OpenCompanySettingsAt("AddTaxYear"),
-        Integrations = () => OpenCompanySettingsAt("KsefToken"),
+        TaxForm = () => OpenCompanySettings(CompanySections.TaxForm),
+        Integrations = () => OpenCompanySettings(CompanySections.Ksef),
         AddDocument = CanEditDocuments ? AddFirstDocument : null,
         Ksef = CanViewDocuments ? OpenKsef : null,
         JpkImport = CanEditDocuments && CanEditContractors ? OpenVatImport : null,
@@ -42,14 +42,6 @@ public sealed partial class MainViewModel
     {
         await OpenDocuments();
         if (documents is { } list) await list.AddRow();
-    }
-
-    // Miejsce długiego ekranu ustawień, które okno ma pokazać po otwarciu (AutomationId pola).
-    public event Action<string>? SettingsPlaceRequested;
-    private async Task OpenCompanySettingsAt(string place)
-    {
-        await OpenDataPortSettings();
-        if (IsDataPortSettings) SettingsPlaceRequested?.Invoke(place);
     }
 
     // Karta własnej firmy (kontrahent 0) do edycji; zamknięcie wraca na pulpit, bo to on jest pod kartą.
