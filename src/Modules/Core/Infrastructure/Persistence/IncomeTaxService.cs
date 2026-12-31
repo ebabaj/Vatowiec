@@ -28,11 +28,14 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock, Ta
         List<TaxAdjustment> Adjustments, List<IncomeTaxPayment> Payments, List<TaxSimplifiedBase> Bases, List<TaxLoss> Losses, List<IncomeTaxCalculation> Saved,
         TaxOwnValueItem[] Own, IncomeTaxMonthSummary[] Months);
 
-    private async Task<Loaded> Load(int year, int? contactId, bool? yearEndInventory, CancellationToken ct)
+    // Dane firmy wspólne dla wszystkich podatników roku — czytane raz, więc każdy wspólnik jest liczony z tej samej księgi (§11.8).
+    private sealed record FirmYear(int Year, IncomeTaxOwner[] Owners, IncomeTaxMonth[] Ledger, IncomeTaxFirmTerms[] Terms, IncomeTaxOwnedContribution[] Contributions,
+        KpirInventorySummary[] Inventories);
+
+    private async Task<FirmYear> Firm(int year, int? contactId, CancellationToken ct)
     {
         var owners = await _store.Owners(ct);
-        if (TaxItemStore.Taxpayer(year, contactId, owners) is not { } id)
-            return new(owners, null, "Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null, [], [], [], [], [], [], [], []);
+        if (TaxItemStore.Taxpayer(year, contactId, owners) is null) return new(year, owners, [], [], [], []);
         var (january, december) = (year * 100 + 1, year * 100 + 12);
         var ledger = await db.KpirEntries.AsNoTracking().Where(x => x.Period >= january && x.Period <= december).GroupBy(x => x.Period)
             .Select(g => new
@@ -41,6 +44,19 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock, Ta
                 Revenue = g.Sum(x => (x.SalesRevenue ?? 0) + (x.OtherRevenue ?? 0)),
                 Costs = g.Sum(x => (x.PurchaseGoods ?? 0) + (x.IncidentalCosts ?? 0) + (x.Salaries ?? 0) + (x.OtherExpenses ?? 0))
             }).ToListAsync(ct);
+        return new(year, owners, [.. ledger.Select(x => new IncomeTaxMonth(x.Key, x.Revenue, x.Costs))], await _store.Firm(ct), await _store.Contributions(year, ct),
+            await new KpirInventoryService(db, clock).List(year, year, ct));
+    }
+
+    private async Task<Loaded> Load(int year, int? contactId, bool? yearEndInventory, CancellationToken ct) =>
+        await Load(await Firm(year, contactId, ct), contactId, yearEndInventory, ct);
+
+    private async Task<Loaded> Load(FirmYear firm, int? contactId, bool? yearEndInventory, CancellationToken ct)
+    {
+        var (year, owners) = (firm.Year, firm.Owners);
+        if (TaxItemStore.Taxpayer(year, contactId, owners) is not { } id)
+            return new(owners, null, "Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null, [], [], [], [], [], [], [], []);
+        var (january, december) = (year * 100 + 1, year * 100 + 12);
         var adjustments = await db.TaxAdjustments.AsNoTracking().Where(x => x.ContactId == id && x.Period >= january && x.Period <= december)
             .OrderBy(x => x.Period).ThenBy(x => x.Id).ToListAsync(ct);
         var payments = await db.IncomeTaxPayments.AsNoTracking().Where(x => x.ContactId == id && x.Period >= january && x.Period <= december)
@@ -50,14 +66,12 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock, Ta
         var losses = await db.TaxLosses.AsNoTracking().Where(x => x.ContactId == id).OrderBy(x => x.Year).ToListAsync(ct);
         var saved = await db.IncomeTaxCalculations.AsNoTracking().Where(x => x.ContactId == id && x.Period >= january && x.Period <= december)
             .OrderBy(x => x.Period).ThenByDescending(x => x.Version).ToListAsync(ct);
-        var inventories = await new KpirInventoryService(db, clock).List(year, year, ct);
-        var last = _store.LastPeriod(year, ledger.Select(x => x.Key).Concat(adjustments.Select(x => x.Period)).Concat(bases.Select(x => x.FromPeriod)));
+        var last = _store.LastPeriod(year, firm.Ledger.Select(x => x.Period).Concat(adjustments.Select(x => x.Period)).Concat(bases.Select(x => x.FromPeriod)));
         var withInventory = yearEndInventory ?? saved.FirstOrDefault(x => x.Period == december)?.YearEndInventory ?? false;
         var own = await _store.OwnValues(id, year, ct);
-        var source = new IncomeTaxSource(year, last, id, owners, await _store.Firm(ct), [.. ledger.Select(x => new IncomeTaxMonth(x.Key, x.Revenue, x.Costs))],
-            await _store.Contributions(year, ct), [.. adjustments.Select(x => new IncomeTaxAdjustmentAmount(x.Period, x.Kind, x.Amount))],
+        var source = new IncomeTaxSource(year, last, id, owners, firm.Terms, firm.Ledger, firm.Contributions, [.. adjustments.Select(x => new IncomeTaxAdjustmentAmount(x.Period, x.Kind, x.Amount))],
             [.. payments.Select(x => new IncomeTaxPaymentAmount(x.Period, x.Amount))],
-            losses.SelectMany(x => x.Deductions).Where(x => x.Year == year).Sum(x => x.Amount), inventories,
+            losses.SelectMany(x => x.Deductions).Where(x => x.Year == year).Sum(x => x.Amount), firm.Inventories,
             [.. bases.Select(x => new IncomeTaxSimplifiedBase(x.FromPeriod, x.ReturnYear, x.Income))], withInventory, TaxItemStore.Amounts(own));
         var (problem, input) = IncomeTaxSetup.Build(book, source);
         var periods = input is null ? [] : IncomeTaxCalculator.Calculate(book, input);
@@ -88,10 +102,26 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock, Ta
             x.SimplifiedIncome, x.SimplifiedReturnYear, TaxStepResult.TaxDeduction(steps), steps), x.ActorName, x.SavedAtUtc);
     }
 
-    public async Task<IncomeTaxYearResponse> Year(int year, int? contactId, bool? yearEndInventory, CancellationToken ct)
+    public async Task<IncomeTaxYearResponse> Year(int year, int? contactId, bool? yearEndInventory, CancellationToken ct) =>
+        await Response(year, await Load(year, contactId, yearEndInventory, ct), await _store.ClosedPeriods(year, ct), ct);
+
+    // §11.8: rozliczenia wszystkich podatników — każde dokładnie takie samo jak odczytane osobno (Year), w kolejności właścicieli. Wybór spisu
+    // na 31 grudnia jest osobny dla każdego; bez wyboru — jak w zapisanym rozliczeniu grudnia. Bez podatnika — jedna odpowiedź z przyczyną.
+    public async Task<IncomeTaxYearResponse[]> Everyone(int year, IReadOnlyDictionary<int, bool>? yearEndInventory, CancellationToken ct)
     {
-        var data = await Load(year, contactId, yearEndInventory, ct);
+        var firm = await Firm(year, null, ct);
         var closed = await _store.ClosedPeriods(year, ct);
+        var result = new List<IncomeTaxYearResponse>();
+        foreach (var contactId in firm.Owners.Length == 0 ? [null] : firm.Owners.Select(x => (int?)x.ContactId))
+        {
+            bool? inventory = contactId is { } id && yearEndInventory?.TryGetValue(id, out var chosen) == true ? chosen : null;
+            result.Add(await Response(year, await Load(firm, contactId, inventory, ct), closed, ct));
+        }
+        return [.. result];
+    }
+
+    private async Task<IncomeTaxYearResponse> Response(int year, Loaded data, HashSet<int> closed, CancellationToken ct)
+    {
         var rows = data.Periods.Select(x =>
         {
             var saved = data.Saved.FirstOrDefault(s => s.Period == x.Period) is { } row ? Saved(row) : null;

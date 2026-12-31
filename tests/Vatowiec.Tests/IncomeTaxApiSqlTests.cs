@@ -98,6 +98,9 @@ public sealed class IncomeTaxApiSqlTests
         // Bez podatnika i bez formy opodatkowania program niczego nie liczy — mówi, czego brakuje.
         Task<IncomeTaxYearResponse> Year(string query = "") => Ok<IncomeTaxYearResponse>(clerkClient.GetAsync(root + "/2027" + query));
         Assert.Contains("Właściciel", (await Year()).Problem);
+        Task<IncomeTaxYearResponse[]> Everyone(string query = "") => Ok<IncomeTaxYearResponse[]>(clerkClient.GetAsync(root + "/2027/all" + query)); // §11.8
+        Assert.Contains("Właściciel", Assert.Single(await Everyone()).Problem);
+        await Refused(clerkClient.GetAsync(root + "/1/all"), HttpStatusCode.BadRequest, "validation_failed");
         var contact = new ContractorContact(0, "Fikcyjny") { FirstName = "Jan", PositionId = ContactPosition.OwnerId, TaxOfficeCode = "1210" };
         db.ContractorContacts.Add(contact);
         var kind = (await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Symbol == "FS")).Id;
@@ -116,6 +119,8 @@ public sealed class IncomeTaxApiSqlTests
         Assert.Null(year.Problem);
         Assert.Equal((contact.Id, IncomeTaxForms.Scale, "PIT-2027-1", false), (year.ContactId!.Value, year.Form, year.RulesVersion, year.CanEditLosses));
         Assert.Equal("Jan Fikcyjny", Assert.Single(year.Owners).Name);
+        Assert.Equal(JsonSerializer.Serialize(year), JsonSerializer.Serialize(Assert.Single(await Everyone($"?withInventory={contact.Id}&withInventory={int.MaxValue}&withoutInventory=1"))));
+        Assert.True(Assert.Single(await Ok<IncomeTaxYearResponse[]>(ownerClient.GetAsync(root + "/2027/all"))).CanEditLosses);
         var january = Assert.Single(year.Periods);
         Assert.Equal((202701, 60_000m, 3_600m, 3_600m, (IncomeTaxSaved?)null), (january.Values.Period, january.Values.Income, january.Values.Due!.Value, january.Values.ToPay!.Value, january.Saved));
 

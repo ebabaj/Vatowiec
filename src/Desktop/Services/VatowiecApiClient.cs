@@ -74,6 +74,7 @@ public interface IVatowiecApiClient : IDisposable
     Task DeleteSocialContribution(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
     // ADR-084: zaliczki na podatek dochodowy; path — rodzaj danych z IncomeTaxItems.
     Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => throw new NotSupportedException();
+    Task<IncomeTaxYearResponse[]> IncomeTaxEveryone(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory) => throw new NotSupportedException();
     Task<string> IncomeTaxPrint(Guid companyId, int year, int contactId, bool? yearEndInventory) => throw new NotSupportedException();
     Task<IncomeTaxUnpaidCandidate[]> IncomeTaxUnpaid(Guid companyId, int year, int contactId) => throw new NotSupportedException();
     Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => throw new NotSupportedException();
@@ -1087,6 +1088,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) =>
         Get<IncomeTaxYearResponse>($"api/v1/companies/{companyId}/income-tax/{year}?" + (contactId is { } id ? $"contactId={id}&" : "")
             + (yearEndInventory is { } value ? $"yearEndInventory={(value ? "true" : "false")}" : ""));
+    public Task<IncomeTaxYearResponse[]> IncomeTaxEveryone(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory) =>
+        Get<IncomeTaxYearResponse[]>($"api/v1/companies/{companyId}/income-tax/{year}/all?" + string.Join("&", yearEndInventory.Select(x => $"{(x.Value ? "withInventory" : "withoutInventory")}={x.Key}")));
     public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) =>
         Get<IncomeTaxSaved[]>($"api/v1/companies/{companyId}/income-tax/calculations?contactId={contactId}&period={period}");
     public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value) =>
