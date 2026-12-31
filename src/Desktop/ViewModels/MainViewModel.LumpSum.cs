@@ -56,7 +56,7 @@ public sealed partial class MainViewModel
                 hint: "Np. raport miesięczny kasy albo dowód wewnętrzny — kwoty według stawek wpisujesz sam."),
             DocumentOperation("Wycofaj z ewidencji", "RevenueWithdraw", () => Fire(r.Withdraw), () => r.CanWithdraw,
                 hint: r.CanEdit ? "Usuwa wskazany wpis z ewidencji (dokument zostaje). Miesiąc, daty, kwoty i uwagi poprawia się w komórce (F2)." : null),
-            DocumentOperation("Drukuj ewidencję (HTML)", "RevenuePrint", () => Fire(() => PrintRevenue(r)), () => FileOpener != null && r.CanPrint, gap: true,
+            DocumentOperation("Zapisz ewidencję do PDF", "RevenuePrint", () => Fire(() => PrintRevenue(r)), () => r.CanPrint, gap: true,
                 hint: r.CanPrint
                     ? "Ewidencja wybranych miesięcy według wzoru: strona tytułowa, podsumowania stron i sumy od początku miesiąca. Plik w Dokumenty\\[Firma]\\Raporty\\Ewidencja przychodów. Wygląd ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
                     : $"Wydruk obejmuje miesiące jednego roku, od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)} — zmień okres."),
@@ -68,21 +68,17 @@ public sealed partial class MainViewModel
 
     private Task PrintRevenue(RevenueViewModel screen) => Run(async () =>
     {
-        if (FileOpener is not { } open || selectedCompany is not { } company || api is null || !screen.CanPrint) return;
+        if (selectedCompany is not { } company || api is null || !screen.CanPrint) return;
         var (from, to) = (screen.Period.From, screen.Period.To);
         var html = await api.RevenuePrint(company.CompanyId, from, to);
-        var path = await PrintFiles.Save(company.Name, PrintFiles.RevenueFolder, $"Ewidencja_przychodow_{from / 100}-{from % 100:00}_{to / 100}-{to % 100:00}.html", html);
-        await open(path);
-        Report("Wydruk ewidencji zapisano w " + path + ".");
+        await SavePrint(company.Name, PrintFiles.RevenueFolder, $"Ewidencja_przychodow_{from / 100}-{from % 100:00}_{to / 100}-{to % 100:00}", html, "Wydruk ewidencji");
     });
 
     private Task PrintLumpSum(LumpSumViewModel screen) => Run(async () =>
     {
-        if (FileOpener is not { } open || selectedCompany is not { } company || api is null || screen.ContactId is not { } contact) return;
+        if (selectedCompany is not { } company || api is null || screen.ContactId is not { } contact) return;
         var html = await api.LumpSumPrint(company.CompanyId, screen.Year, contact);
-        var path = await PrintFiles.Save(company.Name, PrintFiles.IncomeTaxFolder, $"Ryczalt_{screen.Year}_{PrintFiles.NamePart(screen.OwnerName)}.html", html);
-        await open(path);
-        Report("Wydruk rozliczenia zapisano w " + path + ".");
+        await SavePrint(company.Name, PrintFiles.IncomeTaxFolder, $"Ryczalt_{screen.Year}_{PrintFiles.NamePart(screen.OwnerName)}", html, "Wydruk rozliczenia");
     });
 
     private void OpenRevenueDocument(RevenueViewModel screen)
@@ -179,7 +175,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Historia wersji", "LumpSumHistory", () => Fire(() => t.Open(TaxYearViewModel.History)), () => t.HasPeriod),
         DocumentOperation("Pokaż ewidencję", "LumpSumRecords", () => Fire(() => OpenLumpSumRecords(t)), () => t.HasPeriod, gap: true,
             hint: "Ewidencja przychodów od początku roku do zaznaczonego okresu. „Zamknij” wraca do ryczałtu."),
-        DocumentOperation("Drukuj (HTML)", "LumpSumPrint", () => Fire(() => PrintLumpSum(t)), () => FileOpener != null && t.HasYearSummary && t.Problem.Length == 0,
+        DocumentOperation("Zapisz do PDF", "LumpSumPrint", () => Fire(() => PrintLumpSum(t)), () => t.HasYearSummary && t.Problem.Length == 0,
             hint: "Rozliczenie roku wybranego właściciela z zestawieniem według stawek do PIT-28 — otwiera się w przeglądarce."),
         DocumentOperation("Odśwież", "LumpSumRefresh", () => Fire(t.Refresh), () => true, gap: true),
         CloseOperation("LumpSumClose", CloseDocumentArea)

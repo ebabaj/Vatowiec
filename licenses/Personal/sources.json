@@ -108,5 +108,25 @@
     "source": "https://raw.githubusercontent.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/f8172402e711c043a59bef81bba2609cf1fb9f46/LICENSE.txt",
     "file": "AzureAD-azure-activedirectory-identitymodel-extensions-for-dotnet-f8172402e711c043a59bef81bba2609cf1fb9f46.txt",
     "sha256": "cba03f5387b05405e56b688376421acae396136af4b5116738dc6e5160f87ddd"
+  },
+  "PuppeteerSharp/26.3.0": {
+    "source": "https://raw.githubusercontent.com/hardkoded/puppeteer-sharp/de4284b467eea8585d15782db3bf51d3f975e44d/LICENSE",
+    "file": "hardkoded-puppeteer-sharp-de4284b467eea8585d15782db3bf51d3f975e44d.txt",
+    "sha256": "1279093ab7ba45de583d84ad5f84871d0478b4ea28ca57de2c3c6504bc419c5d"
+  },
+  "ReactiveExtensionsSharp/0.3.0": {
+    "source": "https://raw.githubusercontent.com/hardkoded/ReactiveExtensions-Sharp/787712268f4bedf5945d43082d450042be275bce/LICENSE",
+    "file": "hardkoded-ReactiveExtensions-Sharp-787712268f4bedf5945d43082d450042be275bce.txt",
+    "sha256": "8c30e2ac5dc4210eb553058bbcfaadd549ba3b589fadcc078a61225e8839117e"
+  },
+  "WebDriverBiDi/0.0.61": {
+    "source": "https://raw.githubusercontent.com/webdriverbidi-net/webdriverbidi-net/2225bef98a499d9564f71c66ba70cf8e8a13902f/LICENSE",
+    "file": "webdriverbidi-net-2225bef98a499d9564f71c66ba70cf8e8a13902f.txt",
+    "sha256": "0d7155f64009670ec2835cdb899318496f17fb4764b2875877f5eefdbcc5ae53"
+  },
+  "Microsoft.IO.RecyclableMemoryStream/4.0.1": {
+    "source": "https://raw.githubusercontent.com/Microsoft/Microsoft.IO.RecyclableMemoryStream/e4f9a2594930e2fdc877d20e9e81c2caf60706f3/LICENSE",
+    "file": "microsoft-RecyclableMemoryStream-e4f9a2594930e2fdc877d20e9e81c2caf60706f3.txt",
+    "sha256": "7d6aa3550cf7aeb25ef542f616d8ead585633e3b607c65e1db4aa804e4971a91"
   }
 }

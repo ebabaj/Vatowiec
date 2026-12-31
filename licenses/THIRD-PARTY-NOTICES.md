@@ -233,6 +233,17 @@ Klient VATowca rysuje kod QR przelewu podatkowego (ADR-101) niezmodyfikowanym pa
 - Pakiet: https://www.nuget.org/packages/Net.Codecrete.QrCodeGenerator/3.2.1
 - Źródło: https://github.com/manuelbl/QrCodeGenerator, commit `6d9546ee4c8fd514e9aa4a5a65ea7133ab9c19e4`
 
+# PuppeteerSharp i biblioteki zależne
+
+Klient VATowca zapisuje wydruki do PDF (ADR-111), sterując przeglądarką Microsoft Edge albo Google Chrome zainstalowaną
+w systemie. Używa niezmodyfikowanych pakietów NuGet na licencji **MIT**: [PuppeteerSharp/LICENSE.txt](PuppeteerSharp/LICENSE.txt).
+Przeglądarki nie dołącza.
+
+- **PuppeteerSharp 26.3.0**: https://github.com/hardkoded/puppeteer-sharp, commit `de4284b467eea8585d15782db3bf51d3f975e44d`
+- **ReactiveExtensionsSharp 0.3.0**: https://github.com/hardkoded/ReactiveExtensions-Sharp, commit `787712268f4bedf5945d43082d450042be275bce`
+- **WebDriverBiDi 0.0.61**: https://github.com/webdriverbidi-net/webdriverbidi-net, commit `2225bef98a499d9564f71c66ba70cf8e8a13902f`
+- **Microsoft.IO.RecyclableMemoryStream 4.0.1**: https://github.com/Microsoft/Microsoft.IO.RecyclableMemoryStream, commit `e4f9a2594930e2fdc877d20e9e81c2caf60706f3`
+
 # eLiczydło (przejęte rozwiązania)
 
 Część rozwiązań VATowca powstała na podstawie otwartego programu **eLiczydło**, licencja **MIT**,

@@ -66,8 +66,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Wycofaj…", "AssetsWithdraw", () => Fire(t.Withdraw), () => t.CanEdit && t.CurrentStatement is not null && AdministrationPrompts != null,
             hint: "Usuwa odpisy zestawienia, jego dokument i wpis w księdze. Wycofuje się od ostatniego miesiąca."),
         DocumentOperation("Pokaż dokument", "AssetsStatementDocument", () => OpenAssetDocument(t), () => t.DocumentToOpen is not null),
-        DocumentOperation("Drukuj zestawienie", "AssetsStatementPrint", () => Fire(() => PrintAssets($"statement?id={t.CurrentStatement!.Id}", $"Odpisy_{t.CurrentStatement.Number}")),
-            () => FileOpener != null && t.CurrentStatement is not null, gap: true),
+        DocumentOperation("Zapisz zestawienie do PDF", "AssetsStatementPrint", () => Fire(() => PrintAssets($"statement?id={t.CurrentStatement!.Id}", $"Odpisy_{t.CurrentStatement.Number}")),
+            () => t.CurrentStatement is not null, gap: true),
         .. AssetTableOperations(t), CloseOperation("AssetsBack", () => Fire(t.Back), t.IsStatements ? "Wróć do listy środków (Esc)" : "Wróć do zestawień (Esc)")
     ] : [
         DocumentOperation("Pokaż kartę (Ctrl+O)", "AssetsOpen", () => Fire(t.OpenCard), () => t.CanOpenCard),
@@ -76,11 +76,11 @@ public sealed partial class MainViewModel
             hint: "Lista odpisów do sprawdzenia i zatwierdzenia — od najwcześniejszego niezatwierdzonego miesiąca."),
         DocumentOperation("Zestawienia odpisów", "AssetsStatements", () => Fire(t.OpenStatements), () => true, hint: "Zatwierdzone odpisy — podgląd, wydruk i wycofanie."),
         DocumentOperation("Pokaż dokument", "AssetsDocument", () => OpenAssetDocument(t), () => t.DocumentToOpen is not null, hint: "Dokument nabycia."),
-        DocumentOperation("Drukuj ewidencję", "AssetsPrint", () => Fire(() => PrintAssets($"register?year={t.PrintYear}", $"Ewidencja_srodkow_trwalych_{t.PrintYear}")),
-            () => FileOpener != null && t.PrintYear is not null, gap: true, hint: "Ewidencja środków trwałych i wartości niematerialnych z odpisami roku podanego nad tabelą."),
-        DocumentOperation("Drukuj tabelę odpisów", "AssetsPrintYear", () => Fire(() => PrintAssets($"year?year={t.PrintYear}", $"Tabela_amortyzacji_{t.PrintYear}")),
-            () => FileOpener != null && t.PrintYear is not null, hint: "Odpisy roku podanego nad tabelą, miesiąc po miesiącu."),
-        DocumentOperation("Drukuj wyposażenie", "AssetsPrintEquipment", () => Fire(() => PrintAssets("equipment", "Ewidencja_wyposazenia")), () => FileOpener != null),
+        DocumentOperation("Zapisz ewidencję do PDF", "AssetsPrint", () => Fire(() => PrintAssets($"register?year={t.PrintYear}", $"Ewidencja_srodkow_trwalych_{t.PrintYear}")),
+            () => t.PrintYear is not null, gap: true, hint: "Ewidencja środków trwałych i wartości niematerialnych z odpisami roku podanego nad tabelą."),
+        DocumentOperation("Zapisz tabelę odpisów do PDF", "AssetsPrintYear", () => Fire(() => PrintAssets($"year?year={t.PrintYear}", $"Tabela_amortyzacji_{t.PrintYear}")),
+            () => t.PrintYear is not null, hint: "Odpisy roku podanego nad tabelą, miesiąc po miesiącu."),
+        DocumentOperation("Zapisz wyposażenie do PDF", "AssetsPrintEquipment", () => Fire(() => PrintAssets("equipment", "Ewidencja_wyposazenia")), () => true),
         .. AssetTableOperations(t), CloseOperation("AssetsClose", CloseDocumentArea)
     ];
 
@@ -99,11 +99,11 @@ public sealed partial class MainViewModel
             hint: "Zdarzeń się nie usuwa — cofnięte zostaje w historii.") } : [],
         .. card.CanCorrect ? new[] { DocumentOperation("Koryguj odpisy", "AssetCorrect", card.StartCorrection, () => !card.IsCorrecting, hint: card.CorrectionText) } : [],
         DocumentOperation("Pokaż dokument", "AssetDocument", () => OpenAssetDocument(t), () => card.DocumentToOpen is not null && !card.IsUnsaved && !card.IsDirty, hint: "Dokument nabycia."),
-        DocumentOperation("Drukuj OT", "AssetPrintAcceptance", () => Fire(() => PrintAssets($"acceptance?id={card.Id}", $"OT_{card.InventoryNumber}")), () => CanPrintCard(card), gap: true,
+        DocumentOperation("Zapisz OT do PDF", "AssetPrintAcceptance", () => Fire(() => PrintAssets($"acceptance?id={card.Id}", $"OT_{card.InventoryNumber}")), () => CanPrintCard(card), gap: true,
             hint: "Dokument przyjęcia środka do używania."),
-        DocumentOperation("Drukuj LT", "AssetPrintDisposal", () => Fire(() => PrintAssets($"disposal?id={card.Id}", $"LT_{card.InventoryNumber}")), () => CanPrintCard(card) && card.IsEnded,
+        DocumentOperation("Zapisz LT do PDF", "AssetPrintDisposal", () => Fire(() => PrintAssets($"disposal?id={card.Id}", $"LT_{card.InventoryNumber}")), () => CanPrintCard(card) && card.IsEnded,
             hint: "Dokument likwidacji albo innego zakończenia używania — po zapisaniu zdarzenia."),
-        .. card.IsDepreciated ? new[] { DocumentOperation("Drukuj plan odpisów", "AssetPrintPlan", () => Fire(() => PrintAssets($"plan?id={card.Id}", $"Plan_odpisow_{card.InventoryNumber}")),
+        .. card.IsDepreciated ? new[] { DocumentOperation("Zapisz plan odpisów do PDF", "AssetPrintPlan", () => Fire(() => PrintAssets($"plan?id={card.Id}", $"Plan_odpisow_{card.InventoryNumber}")),
             () => CanPrintCard(card)) } : [],
         DocumentOperation("Usuń kartę…", "AssetDelete", () => Fire(t.DeleteCard), () => card.CanDelete && AdministrationPrompts != null, gap: true,
             hint: card.IsLocked ? "Karta ma zatwierdzone odpisy — zakończenie używania zapisuje się zdarzeniem." : null),
@@ -111,7 +111,7 @@ public sealed partial class MainViewModel
         CloseOperation("AssetBack", CloseAssetCard, t.SourceDocument is not null ? "Wróć do dokumentu (Esc)" : "Wróć do listy (Esc)")
     ];
 
-    private bool CanPrintCard(AssetEditor card) => FileOpener != null && card is { IsUnsaved: false, IsDirty: false };
+    private bool CanPrintCard(AssetEditor card) => card is { IsUnsaved: false, IsDirty: false };
 
     public void CloseAssetCard()
     {
@@ -135,11 +135,9 @@ public sealed partial class MainViewModel
 
     private Task PrintAssets(string query, string name) => Run(async () =>
     {
-        if (FileOpener is not { } open || selectedCompany is not { } company || api is null) return;
+        if (selectedCompany is not { } company || api is null) return;
         var html = await api.AssetPrint(company.CompanyId, query);
-        var path = await PrintFiles.Save(company.Name, PrintFiles.AssetFolder, PrintFiles.NamePart(name) + ".html", html);
-        await open(path);
-        Report("Wydruk zapisano w " + path + ".");
+        await SavePrint(company.Name, PrintFiles.AssetFolder, PrintFiles.NamePart(name), html, "Wydruk");
     });
 
     private void OpenAssetDocument(AssetsViewModel screen)

@@ -52,9 +52,9 @@ public sealed partial class MainViewModel
 
     private Task PreviewPrintTemplate(PrintTemplatesViewModel p) => Run(async () =>
     {
-        if (FileOpener is not { } open || await p.Preview() is not { } path) return;
-        await open(path);
-        Report("Podgląd na danych przykładowych: " + path + (p.IsDirty ? " (treść niezapisana)." : "."));
+        if (FileOpener is not { } open || await p.Preview() is not { } file) return;
+        ReportPrinted("Podgląd na danych przykładowych zapisano w " + file.Path + (p.IsDirty ? " (treść niezapisana)." : "."), file);
+        await open(file.Path);
     });
 
     private async Task ResetPrintTemplate(PrintTemplatesViewModel p)

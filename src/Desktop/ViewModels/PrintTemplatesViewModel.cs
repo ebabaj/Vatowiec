@@ -81,15 +81,12 @@ public sealed class PrintTemplatesViewModel(IVatowiecApiClient api) : INotifyPro
         return $"Przywrócono domyślny szablon wydruku „{restored.Name}”. Poprzednia treść została w historii zmian.";
     }
 
-    // Podgląd treści z pola (także niezapisanej) na danych przykładowych — plik HTML do otwarcia w przeglądarce.
-    public async Task<string?> Preview()
+    // Podgląd treści z pola (także niezapisanej) na danych przykładowych — plik PDF, taki jak późniejszy wydruk (ADR-111).
+    public async Task<PrintedFile?> Preview()
     {
         if (current is not { } t) return null;
         var html = await api.PreviewPrintTemplate(t.Code, Normalize(content));
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "VATowiec", "Podgląd wydruków")).FullName;
-        var path = Path.Combine(directory, $"Podgląd_{t.Code}.html");
-        await File.WriteAllTextAsync(path, html, new UTF8Encoding(true));
-        return path;
+        return await PrintFiles.Save(Path.Combine(Path.GetTempPath(), "VATowiec", "Podgląd wydruków", $"Podgląd_{t.Code}"), html);
     }
 
     // Kopia treści z pola do pliku — do pracy w zewnętrznym edytorze; obok opis zmiennych.

@@ -16,12 +16,14 @@ public sealed class DeclarationsDesktopTests : IDisposable
 
     public DeclarationsDesktopTests()
     {
+        PdfPrinter.RendererForTests.Value = html => new(Encoding.UTF8.GetBytes(html)); // UPO w PDF bez przeglądarki (ADR-111)
         DeclarationsViewModel.PendingDelay = TimeSpan.Zero;
     }
 
     public void Dispose()
     {
         ReportFolders.DocumentsRootForTests.Value = null;
+        PdfPrinter.RendererForTests.Value = null;
         JpkViewerRunner.ExecutableForTests.Value = null;
         DeclarationsViewModel.LauncherForTests.Value = null;
         if (Directory.Exists(root)) Directory.Delete(root, true);
@@ -159,7 +161,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
     }
 
     [Fact]
-    public async Task OpenUpo_WithoutPdf_SavesXmlAndOpensHtmlVisualization_AndUnreadableUpoFallsBackToXml()
+    public async Task OpenUpo_WithoutPdf_SavesXmlAndOpensPdfVisualization_AndUnreadableUpoFallsBackToXml()
     {
         var screen = Screen();
         var folder = ReportFolders.EnsureJpk("Firma: Test");
@@ -169,7 +171,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
         Assert.True(screen.CanOpenUpo);
 
         await screen.OpenUpo();
-        var html = JpkPreviews.PathOf("Firma: Test", "UPO_abc.xml", Sha("<pobrany/>"));
+        var html = JpkPreviews.BasePathOf("Firma: Test", "UPO_abc.xml", Sha("<pobrany/>")) + ".pdf";
         Assert.Equal(Path.Combine(folder, "Podglądy"), Path.GetDirectoryName(html));
         Assert.Equal(html, opened[^1]);
         Assert.Equal("<html>UPO</html>", await File.ReadAllTextAsync(html));
@@ -443,7 +445,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(folder, "UPO_abc.xml"), "<cudze/>");
         await File.WriteAllTextAsync(Path.Combine(folder, "UPO_abc (2).html"), "cudzy podgląd");
         await screen.OpenUpo();
-        Assert.Equal(JpkPreviews.PathOf("Firma: Test", "UPO_abc (2).xml", Sha("<pobrany/>")), opened[^1]);
+        Assert.Equal(JpkPreviews.BasePathOf("Firma: Test", "UPO_abc (2).xml", Sha("<pobrany/>")) + ".pdf", opened[^1]);
         Assert.Equal("cudzy podgląd", await File.ReadAllTextAsync(Path.Combine(folder, "UPO_abc (2).html")));
         Assert.Equal("<cudze/>", await File.ReadAllTextAsync(Path.Combine(folder, "UPO_abc.xml")));
     }

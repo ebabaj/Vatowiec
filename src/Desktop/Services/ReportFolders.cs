@@ -51,7 +51,7 @@ public static class ReportFolders
     public static string For(string companyName, string? formCode) => EuSummaryForms.IsKnown(formCode) ? EuSummary(companyName)
         : TaxReturnForms.IsKnown(formCode) ? TaxReturns(companyName) : Jpk(companyName);
 
-    /// <summary>Podglądy HTML deklaracji i UPO — katalog, w którym program sam nadpisuje i usuwa pliki.</summary>
+    /// <summary>Podglądy deklaracji i UPO — katalog, w którym program sam nadpisuje i usuwa pliki.</summary>
     public static string JpkPreviews(string companyName) => Path.Combine(Jpk(companyName), JpkPreviewsFolderName);
 
     /// <summary>Tworzy (gdy trzeba) i zwraca katalog raportów firmy.</summary>

@@ -824,10 +824,12 @@
           </WrapPanel>
         </StackPanel>
       </StackPanel>
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
         <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{Binding MessageBrush}" VerticalAlignment="Center"
                    AutomationProperties.AutomationId="StatusMessage" />
-        <Button Grid.Column="1" Content="Zgłoś błąd" Click="ReportShownErrorClick" IsVisible="{Binding CanReportError}"
+        <Button Grid.Column="1" Content="Otwórz" Click="OpenPrintedClick" IsVisible="{Binding CanOpenPrinted}"
+                ToolTip.Tip="Otwórz zapisany wydruk" AutomationProperties.AutomationId="OpenPrinted"/>
+        <Button Grid.Column="2" Content="Zgłoś błąd" Click="ReportShownErrorClick" IsVisible="{Binding CanReportError}"
                 ToolTip.Tip="Przygotuj zgłoszenie tego błędu dla autora programu" AutomationProperties.AutomationId="ReportShownError"/>
       </Grid>
     </StackPanel></Border>

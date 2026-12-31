@@ -63,7 +63,7 @@ public sealed partial class MainViewModel
             hint: "Miejsce, w którym poprawia się dane z zaznaczonej uwagi. „Zamknij” wraca do pliku."),
         DocumentOperation("Uzupełnij kontrahentów…", "JpkLedgerFill", () => Fire(t.FillCounterparties), () => t.CanFill && AdministrationPrompts != null,
             hint: "Wpisuje z kartoteki brakujący kraj, nazwę i adres kontrahenta we wpisach tego okresu."),
-        DocumentOperation("Drukuj podsumowanie", "JpkLedgerPrint", () => Fire(() => PrintJpkLedger(t)), () => FileOpener != null && t.PrintRequest is not null, gap: true),
+        DocumentOperation("Zapisz podsumowanie do PDF", "JpkLedgerPrint", () => Fire(() => PrintJpkLedger(t)), () => t.PrintRequest is not null, gap: true),
         DocumentOperation("Deklaracje", "JpkLedgerDeclarations", () => Fire(OpenDeclarations), () => true, hint: "Tabela wytworzonych plików: wysyłka do MF, status i UPO."),
         CloseOperation("JpkLedgerClose", CloseDocumentArea)
     ];
@@ -86,10 +86,8 @@ public sealed partial class MainViewModel
 
     private Task PrintJpkLedger(JpkLedgerViewModel screen) => Run(async () =>
     {
-        if (FileOpener is not { } open || selectedCompany is not { } company || api is null || screen.PrintRequest is not { } request || screen.Period is not { } period) return;
+        if (selectedCompany is not { } company || api is null || screen.PrintRequest is not { } request || screen.Period is not { } period) return;
         var html = await api.JpkLedgerPrint(company.CompanyId, request);
-        var path = await PrintFiles.Save(company.Name, PrintFiles.JpkFolder, $"Podsumowanie_{request.Kind}_{period.From:yyyyMMdd}-{period.To:yyyyMMdd}.html", html);
-        await open(path);
-        Report("Podsumowanie pliku zapisano w " + path + ".");
+        await SavePrint(company.Name, PrintFiles.JpkFolder, $"Podsumowanie_{request.Kind}_{period.From:yyyyMMdd}-{period.To:yyyyMMdd}", html, "Podsumowanie pliku");
     });
 }

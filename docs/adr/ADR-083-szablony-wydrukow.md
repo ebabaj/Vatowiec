@@ -6,6 +6,8 @@
 - **Data:** 2026-12-14
 - **Powiązane:** ADR-082 (księga przychodów i rozchodów, spis z natury §8), ADR-029 (ustawienia instalacji),
   ADR-064/065 (wizualizacja PDF faktur generatorem MF), ADR-074 (wizualizacja UPO), ADR-079 (standard ekranu).
+- **Zmienione przez:** [ADR-111](ADR-111-wydruki-w-pdf.md) (2026-12-31) — wydruk zapisuje się od razu jako PDF, a nie HTML
+  otwierany w przeglądarce. Szablony, zmienne i podział na strony bez zmian; nazwy plików niżej mają teraz `.pdf`.
 
 ## 1. Problem
 

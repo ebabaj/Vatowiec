@@ -77,5 +77,5 @@ Dla starszych okresów program sam wybiera poprzedni wzór pliku. Są one dostę
 
 ## 8. Wydruk podsumowania
 
-**Drukuj podsumowanie** tworzy wydruk z okresem, sumami, obliczeniem dochodu, uwagami i różnicami korekty. Zapisuje się obok plików JPK, a jego wygląd
+**Zapisz podsumowanie do PDF** tworzy plik z okresem, sumami, obliczeniem dochodu, uwagami i różnicami korekty. Zapisuje się obok plików JPK, a jego wygląd
 zmienia administrator instalacji: [wydruki](wydruki.md).

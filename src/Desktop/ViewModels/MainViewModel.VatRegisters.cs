@@ -72,9 +72,9 @@ public sealed partial class MainViewModel
             DocumentOperation("Pokaż dokument (Ctrl+O)", "VatRegisterOpenDocument", () => OpenVatRegisterDocument(v), () => v.CanOpenDocument),
             DocumentOperation("Wycofaj z ewidencji", "VatRegisterWithdraw", () => Fire(v.Withdraw), () => v.CanWithdraw,
                 hint: v.CanEdit ? "Usuwa wskazany wiersz z ewidencji (dokument zostaje). Miesiąc, kwoty i uwagi wiersza poprawia się w komórce (F2)." : null),
-            DocumentOperation("Drukuj ewidencję VAT (HTML)", "VatRecordsPrint", () => Fire(() => PrintVatRecords(v)), () => FileOpener != null, gap: true,
+            DocumentOperation("Zapisz ewidencję VAT do PDF", "VatRecordsPrint", () => Fire(() => PrintVatRecords(v)), () => true, gap: true,
                 hint: "Cała ewidencja VAT wybranych miesięcy: sprzedaż i zakup ze wszystkich rejestrów w kolejności pliku JPK (bez filtrów tabeli) i podsumowanie pól deklaracji JPK_V7 w pełnych złotych. Plik w Dokumenty\\[Firma]\\Raporty\\Rejestry VAT. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."),
-            DocumentOperation("Drukuj rejestr (HTML)", "VatRegisterPrint", () => Fire(() => PrintVatRegister(v)), () => FileOpener != null,
+            DocumentOperation("Zapisz rejestr do PDF", "VatRegisterPrint", () => Fire(() => PrintVatRegister(v)), () => true,
                 hint: "Ewidencja z ekranu — rejestr, miesiące, „tylko do JPK”, filtry i kolejność tabeli — z sumą strony, przeniesieniem i podsumowaniem miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\Rejestry VAT. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."),
             SheetOperation("VatRegisterSheet", v.TableId, () => VatEntryColumns, () => v.Rows) },
         .. UndoOperation(v.Linked, "VatRegisterUndoDocument"),
@@ -85,28 +85,24 @@ public sealed partial class MainViewModel
     // ADR-083 §3.3: wydruk ewidencji według szablonu instalacji „Rejestr VAT” z kryteriami ekranu.
     private Task PrintVatRegister(VatRegistersViewModel screen) => Run(async () =>
     {
-        if (FileOpener is not { } open || selectedCompany is not { } company || api is null) return;
+        if (selectedCompany is not { } company || api is null) return;
         var request = screen.Request();
         var html = await api.VatRegisterPrint(company.CompanyId, request);
         var (from, to) = (request.Period.From, request.Period.To);
         var side = request.Register == VatRegisterSides.Purchase ? "zakup" : "sprzedaz";
         var register = request.VatRegisterId is null ? "" : "_" + PrintFiles.NamePart(screen.Register.Label);
-        var name = $"Rejestr_VAT_{side}{register}_{from / 100}-{from % 100:00}" + (to == from ? "" : $"_{to / 100}-{to % 100:00}") + ".html";
-        var path = await PrintFiles.Save(company.Name, PrintFiles.VatRegisterFolder, name, html);
-        await open(path);
-        Report("Wydruk ewidencji zapisano w " + path + (request.Filters is { Length: > 0 } ? " (z filtrami tabeli)." : "."));
+        var name = $"Rejestr_VAT_{side}{register}_{from / 100}-{from % 100:00}" + (to == from ? "" : $"_{to / 100}-{to % 100:00}");
+        await SavePrint(company.Name, PrintFiles.VatRegisterFolder, name, html, "Wydruk rejestru VAT", request.Filters is { Length: > 0 } ? " (z filtrami tabeli)" : "");
     });
 
     // ADR-083 §3.4: cała ewidencja VAT miesięcy ekranu według szablonu instalacji „Ewidencja VAT”.
     private Task PrintVatRecords(VatRegistersViewModel screen) => Run(async () =>
     {
-        if (FileOpener is not { } open || selectedCompany is not { } company || api is null) return;
+        if (selectedCompany is not { } company || api is null) return;
         var (from, to) = (screen.Period.Value.From, screen.Period.Value.To);
         var html = await api.VatRecordsPrint(company.CompanyId, from, to);
-        var name = $"Ewidencja_VAT_{from / 100}-{from % 100:00}" + (to == from ? "" : $"_{to / 100}-{to % 100:00}") + ".html";
-        var path = await PrintFiles.Save(company.Name, PrintFiles.VatRegisterFolder, name, html);
-        await open(path);
-        Report("Wydruk ewidencji VAT zapisano w " + path + ".");
+        var name = $"Ewidencja_VAT_{from / 100}-{from % 100:00}" + (to == from ? "" : $"_{to / 100}-{to % 100:00}");
+        await SavePrint(company.Name, PrintFiles.VatRegisterFolder, name, html, "Wydruk ewidencji VAT");
     });
 
     private void OpenVatRegisterDocument(VatRegistersViewModel screen)

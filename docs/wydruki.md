@@ -5,7 +5,14 @@ Szablon można zmienić bez nowej wersji programu: **Ustawienia instalacji → W
 od razu na wszystkich stanowiskach i we wszystkich firmach tej instalacji. Zmieniać szablony może tylko administrator
 instalacji. Każda zmiana jest zapisywana w historii (kto, kiedy, treść przed i po).
 
-Podstawa techniczna: [ADR-083](adr/ADR-083-szablony-wydrukow.md).
+Podstawa techniczna: [ADR-083](adr/ADR-083-szablony-wydrukow.md) i [ADR-111](adr/ADR-111-wydruki-w-pdf.md).
+
+**Każdy wydruk zapisuje się od razu jako plik PDF** w `Dokumenty\[Firma]\Raporty`. Nic nie otwiera się samo: na dole okna program podaje, gdzie jest
+plik, a obok jest przycisk **Otwórz**. Ponowny zapis tego samego wydruku zastępuje poprzedni plik. Jeżeli masz go otwartego w programie, który go blokuje,
+VATowiec poprosi o zamknięcie.
+
+PDF tworzy po cichu Microsoft Edge, który jest w Windows 10 i 11, a gdy go nie ma — Google Chrome. Dane nie wychodzą z komputera. Bez obu przeglądarek program
+zapisze wydruk jako HTML i o tym powie.
 
 ## 1. Ekran „Wydruki”
 
@@ -14,7 +21,7 @@ Podstawa techniczna: [ADR-083](adr/ADR-083-szablony-wydrukow.md).
   **Jak zmienić wydruk** — skrót tej instrukcji.
 - Operacje po prawej:
   - **Podgląd (dane przykładowe)** — wypełnia treść z pola (także niezapisaną) fikcyjnymi danymi i otwiera wynik
-    w przeglądarce. Niczego nie zapisuje.
+    w PDF. Szablonu nie zapisuje.
   - **Zapisz szablon** — program sprawdza składnię i próbne wypełnienie. Szablon z błędem nie zostanie zapisany,
     a komunikat wskaże miejsce błędu.
   - **Przywróć domyślny…** — wraca do szablonu dostarczonego z programem (Twoja treść zostaje w historii).
@@ -51,9 +58,9 @@ Pełny opis języka Liquid (filtry `upcase`, `date`, `replace`, pętle, warunki)
 
 ## 3. Księga przychodów i rozchodów (`kpir`)
 
-Wydruk uruchamia się w księdze: DOKUMENTY → Księga przychodów i rozchodów → **Drukuj księgę (HTML)**. Obejmuje
+Wydruk uruchamia się w księdze: DOKUMENTY → Księga przychodów i rozchodów → **Zapisz księgę do PDF**. Obejmuje
 miesiące wybrane w filtrze okresu, w obrębie jednego roku. Plik trafia do
-`Dokumenty\[Firma]\Raporty\KPiR\KPiR_RRRR-MM_RRRR-MM.html` i otwiera się w przeglądarce (druk albo „Drukuj do PDF”).
+`Dokumenty\[Firma]\Raporty\KPiR\KPiR_RRRR-MM_RRRR-MM.pdf`.
 
 Szablon domyślny odtwarza wzór z rozporządzenia: strona tytułowa, tabela kolumn wzoru roku (17 kolumn do 2025 r.,
 19 od 2026 r.), na każdej stronie wiersze „Suma strony”, „Przeniesienie z poprzedniej strony” i „Razem od początku
@@ -94,16 +101,16 @@ kilka firm o różnej działalności, użyj warunku: `{% if firma.nip == "000000
 
 **Logo albo nagłówek biura** — dopisz na początku `<body>` dowolny HTML, np.
 `<div style="text-align:right">Biuro Rachunkowe Przykład</div>`. Obrazek można wstawić jako adres `data:` (obraz
-zakodowany w tekście) — wydruk to jeden plik, bez osobnych plików obrazów.
+zakodowany w tekście). Obrazu podanego adresem z internetu program nie pobierze i o tym powie.
 
 **Bez strony tytułowej** — usuń blok `<div class="tytul"> … </div>`.
 
 ## 4. Rejestr VAT (`vat-register`)
 
-Wydruk z ekranu DOKUMENTY → Rejestry VAT → **Drukuj rejestr (HTML)**. Drukuje dokładnie to, co widać w tabeli:
+Wydruk z ekranu DOKUMENTY → Rejestry VAT → **Zapisz rejestr do PDF**. Zapisuje dokładnie to, co widać w tabeli:
 wybrany rejestr (albo wszystkie rejestry sprzedaży lub zakupu), miesiące, „tylko do JPK”, filtry i kolejność.
 Bez sortowania wiersze idą w kolejności pliku JPK, z jego Lp. Plik:
-`Dokumenty\[Firma]\Raporty\Rejestry VAT\Rejestr_VAT_sprzedaz_RRRR-MM.html` (albo `…_zakup_…`, z nazwą rejestru).
+`Dokumenty\[Firma]\Raporty\Rejestry VAT\Rejestr_VAT_sprzedaz_RRRR-MM.pdf` (albo `…_zakup_…`, z nazwą rejestru).
 
 Szablon domyślny ma kolumny kwot tylko dla pól ewidencji użytych w drukowanych wierszach — w pętli:
 
@@ -122,9 +129,9 @@ dodaje kolumny netto i VAT według stawek: `{{ w.netto_wedlug_stawek | kwota }}`
 
 ## 5. Ewidencja VAT w całości (`vat-records`)
 
-Wydruk z ekranu DOKUMENTY → Rejestry VAT → **Drukuj ewidencję VAT (HTML)**. Drukuje miesiące wybrane na ekranie, ale
+Wydruk z ekranu DOKUMENTY → Rejestry VAT → **Zapisz ewidencję VAT do PDF**. Zapisuje miesiące wybrane na ekranie, ale
 **całą ewidencję** — sprzedaż i zakup ze wszystkich rejestrów, w kolejności pliku JPK, bez filtrów tabeli. Plik:
-`Dokumenty\[Firma]\Raporty\Rejestry VAT\Ewidencja_VAT_RRRR-MM.html`.
+`Dokumenty\[Firma]\Raporty\Rejestry VAT\Ewidencja_VAT_RRRR-MM.pdf`.
 
 Szablon drukuje po kolei części z listy `ewidencje` (najpierw sprzedaż, potem zakup); każda część ma te same zmienne
 co `ewidencja` w wydruku rejestru (rozdział 4), także `kolumny`, `suma`, `miesiace`. Strony każdej części:
@@ -144,15 +151,15 @@ i zwrotów wydruk nie zna, dlatego nie pokazuje kwoty do zapłaty.
 
 ## 6. Spis z natury (`kpir-inventory`)
 
-Wydruk z formularza spisu: DOKUMENTY → Księga przychodów i rozchodów → Spisy z natury → spis → **Drukuj spis (HTML)**.
-Drukuje stan formularza, także niezapisany. Plik: `Dokumenty\[Firma]\Raporty\Spisy z natury\Spis_z_natury_RRRR-MM-DD.html`.
+Wydruk z formularza spisu: DOKUMENTY → Księga przychodów i rozchodów → Spisy z natury → spis → **Zapisz spis do PDF**.
+Zapisuje stan formularza, także niezapisany. Plik: `Dokumenty\[Firma]\Raporty\Spisy z natury\Spis_z_natury_RRRR-MM-DD.pdf`.
 Zmienne: zakładka „Zmienne” (`spis.*`, lista `pozycje`, `firma.*`, `wydruk.*`).
 
 ## 7. Zaliczki na podatek dochodowy (`income-tax`)
 
-Wydruk z ekranu DOKUMENTY → Zaliczki na podatek dochodowy → **Drukuj (HTML)**: cały rok wybranego właściciela. Okres
+Wydruk z ekranu DOKUMENTY → Zaliczki na podatek dochodowy → **Zapisz do PDF**: cały rok wybranego właściciela. Okres
 zapisany drukuje się z kwotami zapisanej wersji, niezapisany — z bieżącego obliczenia, z dopiskiem „niezapisane”. Plik:
-`Dokumenty\[Firma]\Raporty\Podatek dochodowy\Zaliczki_PIT_RRRR_<właściciel>.html`.
+`Dokumenty\[Firma]\Raporty\Podatek dochodowy\Zaliczki_PIT_RRRR_<właściciel>.pdf`.
 
 Okresy drukuje pętla `{% for o in rozliczenie.okresy %}`; tylko okresy zapisane: `{% if o.zapisano %}…{% endif %}`.
 Kwoty od przychodów do podatku są liczone od początku roku; `zaliczka_nalezna`, `do_wplaty` i `wplacono` dotyczą samego
@@ -160,21 +167,21 @@ okresu. Poza tym są listy `wplaty` i `korekty` oraz `podatnik.*`.
 
 ## 8. Ewidencja przychodów (`revenue-records`)
 
-Wydruk z ekranu DOKUMENTY → Ewidencja przychodów (ryczałt) → **Drukuj ewidencję (HTML)**: miesiące jednego roku, w kolumnach
-wzoru ewidencji. Plik: `Dokumenty\[Firma]\Raporty\Ewidencja przychodów\Ewidencja_przychodow_RRRR-MM_RRRR-MM.html`.
+Wydruk z ekranu DOKUMENTY → Ewidencja przychodów (ryczałt) → **Zapisz ewidencję do PDF**: miesiące jednego roku, w kolumnach
+wzoru ewidencji. Plik: `Dokumenty\[Firma]\Raporty\Ewidencja przychodów\Ewidencja_przychodow_RRRR-MM_RRRR-MM.pdf`.
 
 Liczbę wpisów na stronie zmienia liczba w wierszu `{% assign strony = ewidencja | strony: 24 %}`. Każdy miesiąc zaczyna nową
 stronę. Kolumny stawek drukuje pętla `{% for k in ewidencja.kolumny %}`; sumy stron i przeniesienia liczy program.
 
 ## 9. Ryczałt (`lump-sum`)
 
-Wydruk z ekranu DOKUMENTY → Ryczałt → **Drukuj (HTML)**: cały rok wybranego właściciela — okresy, zestawienie roczne do
+Wydruk z ekranu DOKUMENTY → Ryczałt → **Zapisz do PDF**: cały rok wybranego właściciela — okresy, zestawienie roczne do
 przepisania do PIT-28, najem prywatny, korekty i wpłaty. Okres niezapisany ma dopisek „niezapisane”. Plik:
-`Dokumenty\[Firma]\Raporty\Podatek dochodowy\Ryczalt_RRRR_<właściciel>.html`.
+`Dokumenty\[Firma]\Raporty\Podatek dochodowy\Ryczalt_RRRR_<właściciel>.pdf`.
 
 ## 10. Środki trwałe i wyposażenie (`asset-*`)
 
-Siedem wydruków z ekranu DOKUMENTY → Środki trwałe i wyposażenie. Pliki: `Dokumenty\[Firma]\Raporty\Środki trwałe\….html`.
+Siedem wydruków z ekranu DOKUMENTY → Środki trwałe i wyposażenie. Pliki: `Dokumenty\[Firma]\Raporty\Środki trwałe\….pdf`.
 
 | Kod | Wydruk | Skąd |
 | --- | --- | --- |
@@ -190,8 +197,8 @@ Dane środka mają we wszystkich siedmiu te same nazwy, więc fragment szablonu 
 
 ## 11. Podsumowanie pliku JPK (`jpk-ledger`)
 
-Wydruk z ekranu RAPORTY → Pliki JPK: księga, ryczałt, środki trwałe → **Drukuj podsumowanie**: okres, sumy, obliczenie dochodu (księga),
-uwagi i różnice korekty od złożonego pliku. Plik: `Dokumenty\[Firma]\Raporty\JPK\Podsumowanie_<rodzaj>_<od>-<do>.html`.
+Wydruk z ekranu RAPORTY → Pliki JPK: księga, ryczałt, środki trwałe → **Zapisz podsumowanie do PDF**: okres, sumy, obliczenie dochodu (księga),
+uwagi i różnice korekty od złożonego pliku. Plik: `Dokumenty\[Firma]\Raporty\JPK\Podsumowanie_<rodzaj>_<od>-<do>.pdf`.
 
 To wydruk dla firmy, nie wizualizacja całego pliku. Wiersze księgi, ewidencji i środków trwałych drukują wydruki z §6–§10.
 

@@ -75,6 +75,7 @@ w PDF). Arkusz `upo.xsl` z repozytorium wlodekf/wjpk nie ma licencji — nie kop
 4. HTML tworzy API na żądanie (`GET …/declarations/{id}/files/UpoHtml`, prawa jak pobranie pliku), nic nie zapisuje
    w bazie. „Pokaż UPO” (RAPORTY → Deklaracje): PDF dołączony przez użytkownika, inaczej ta wizualizacja zapisana
    w podkatalogu `Podglądy` (ADR-072 §2.2, odświeżana przy każdym otwarciu); UPO nieczytelne jako poświadczenie — otwiera XML.
+   Od 2026-12-31 klient zapisuje i otwiera tę wizualizację jako PDF ([ADR-111](ADR-111-wydruki-w-pdf.md)).
 
 ## 6. UPO dołączone ręcznie (2026-12-24)
 

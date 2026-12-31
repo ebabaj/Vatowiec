@@ -240,6 +240,10 @@ to jako wysłanie danych do chmury), w sieci bez zmian. Nowy komunikat o kopiach
 (`SettingsSectionList`), a obok tylko wybrany dział; operacje są w kolumnie po prawej. Działy wymieniają wyłącznie `InstallationSections` i `CompanySections` — nowe ustawienie to dział albo pole istniejącego działu,
 nigdy kolejna sekcja długiego ekranu. Dział z dużą tabelą otwiera własny ekran i wraca na swoje miejsce listy. Klucze i hasła czyta i czyści tylko `ISecretFields`; wpisany klucz to niezapisana zmiana, o którą program pyta.
 W zakresie ADR-110 agent sam robi commity (tytuł `ADR-110: …`) i push, bez wydania.
+**Wydruki od razu w PDF (właściciel 2026-12-31: „Zapisuj wszystkie wydruki, które teraz są tworzone w html od razu w pliku .pdf”, [ADR-111](docs/adr/ADR-111-wydruki-w-pdf.md)):** API nadal zwraca HTML z szablonu, a klient
+zapisuje PDF i niczego sam nie otwiera (przy komunikacie jest „Otwórz”). Na PDF zamienia wyłącznie `PdfPrinter`, zapisuje `PrintFiles`, a ekran woła `MainViewModel.SavePrint` — nowy wydruk robi tak samo. Bez parametru firmy
+i instalacji. Biblioteka PuppeteerSharp steruje Edge albo Chrome z systemu, bez sieci; Playwright odrzucono, bo prawie podwaja instalator. Nie włączaj `Tagged` ani `Outline`: duży wydruk wtedy nie powstaje. Bez przeglądarki zostaje
+HTML z ostrzeżeniem. Podgląd pliku JPK z JpkViewer to strona do przeszukiwania i zostaje w HTML.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**
@@ -958,7 +962,7 @@ referencyjnym, bez UPO i bez kodu końcowego (200, 300, 4xx). UPO przyjmujemy ty
 (base64 SHA-256 pliku JPK — sprawdzone na danych właściciela) zgadzają się z deklaracją; UPO trafia do bazy plików roku.
 Prawdziwe odpowiedzi bramki (dane podatnika) tylko w `materiały/upo`; testy automatyczne wyłącznie na atrapach.
 Wizualizacja UPO (właściciel 2026-12-13: „chcę takiego pdf […] xml odpada, może być html”, ADR-074 §5): „Pokaż UPO” bez
-dołączonego PDF otwiera HTML w układzie urzędowego poświadczenia MF, tworzony przez API z UPO XML (`JpkUpoHtml`,
+dołączonego PDF otwiera PDF (ADR-111) w układzie urzędowego poświadczenia MF, z HTML tworzonego przez API z UPO XML (`JpkUpoHtml`,
 `DeclarationFileKinds.UpoHtml`) — własny kod, bez cudzego `upo.xsl` (wlodekf/wjpk nie ma licencji) i bez znaku MF.
 **ADR-075 (przyjęty „Akceptuję wdrażaj” i wdrożony 2026-12-11, polecenie właściciela „czas na generator plików jpk”) —
 [generator JPK_V7M(3)/V7K(3)](docs/adr/ADR-075-generator-jpk-v7.md):** ewidencja z `doc.VatRegisterEntries`

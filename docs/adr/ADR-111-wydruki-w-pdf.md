@@ -51,3 +51,11 @@ Własnej przeglądarki program nie pobiera i nie dołącza. Używa Microsoft Edg
 - Nowa zależność klienta z licencjami w `licenses/`. Serwer i usługa Operations się nie zmieniają. Bez migracji bazy.
 - PDF zamienia wyłącznie `PdfPrinter`, a zapisuje `PrintFiles` — nowy wydruk nie uruchamia przeglądarki sam.
 - Dawne pliki HTML zostają na dysku.
+
+## 6. Stan wdrożenia (2026-12-31)
+
+- Klient: `PdfPrinter` (HTML → PDF), `PrintFiles` (zapis), `MainViewModel.Prints.cs` (komunikat i „Otwórz”). Przyciski „Drukuj … (HTML)” nazywają się teraz „Zapisz … do PDF”.
+- Testy: wszystkie rodzaje wydruków na danych przykładowych, UPO, rozmiar kartki według szablonu, brak sieci, duży wydruk, zablokowany plik, brak przeglądarki
+  (`PrintPdfTests`) i zapis księgi w prawdziwym oknie (`PrintToPdf_InRealWindow`).
+- **Znane ograniczenie, starsze od tej zmiany:** strona wydruku liczona przez program (np. 22 wpisy księgi) może zająć kilka kartek, gdy wiersze są wysokie. Na każdej z nich powtarza się wtedy
+  ta sama „Suma strony”, a „Strona 1 z 2” nie zgadza się z liczbą kartek. Przy druku z przeglądarki było tak samo. Liczbę wpisów na stronie zmienia się w szablonie (docs/wydruki.md §3).

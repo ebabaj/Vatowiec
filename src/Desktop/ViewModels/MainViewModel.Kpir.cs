@@ -71,7 +71,7 @@ public sealed partial class MainViewModel
             DocumentOperation("Pokaż dokument (Ctrl+O)", "KpirOpenDocument", () => OpenKpirDocument(k), () => k.CanOpenDocument),
             DocumentOperation("Wycofaj z księgi", "KpirWithdraw", () => Fire(k.Withdraw), () => k.CanWithdraw,
                 hint: k.CanEdit ? "Usuwa wskazany wpis z księgi (dokument zostaje). Miesiąc, datę, opis, kwoty i uwagi poprawia się w komórce (F2)." : null),
-            DocumentOperation("Drukuj księgę (HTML)", "KpirPrint", () => Fire(() => PrintKpirBook(k)), () => FileOpener != null && k.Period.From / 100 == k.Period.To / 100, gap: true,
+            DocumentOperation("Zapisz księgę do PDF", "KpirPrint", () => Fire(() => PrintKpirBook(k)), () => k.Period.From / 100 == k.Period.To / 100, gap: true,
                 hint: k.Period.From / 100 == k.Period.To / 100
                     ? "Księga wybranych miesięcy według wzoru roku: strona tytułowa, sumy stron, przeniesienia i podsumowania miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\KPiR. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
                     : "Wydruk obejmuje miesiące jednego roku — wybierz okres w jednym roku."),
@@ -89,7 +89,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Usuń pozycję", "KpirInventoryRemoveItem", inventory.RemoveItem, () => inventory.CanRemoveItem),
         DocumentOperation("Wskaźnik kosztów ubocznych", "KpirInventoryIndex", () => Fire(inventory.LoadIndex), () => inventory.Date is not null, gap: true,
             hint: "Koszty uboczne zakupu / zakup towarów i materiałów z księgi od początku roku (objaśnienia do wzoru księgi, pkt 21)."),
-        DocumentOperation("Drukuj spis (HTML)", "KpirInventoryPrint", () => Fire(() => PrintInventory(inventory)), () => FileOpener != null && inventory.Date is not null,
+        DocumentOperation("Zapisz spis do PDF", "KpirInventoryPrint", () => Fire(() => PrintInventory(inventory)), () => inventory.Date is not null,
             hint: "Arkusz spisu do podpisu: pozycje, łączna wartość, klauzula „Spis zakończono na pozycji …” i miejsce na podpisy. Plik w Dokumenty\\[Firma]\\Raporty\\Spisy z natury."),
         CloseOperation("KpirInventoryClose", () => CloseInventory(k), "Zamknij spis")
     ];
@@ -103,26 +103,22 @@ public sealed partial class MainViewModel
     // ADR-083: arkusz spisu tworzy serwer według szablonu instalacji ze stanu formularza (także niezapisanego).
     private Task PrintInventory(KpirInventoryEditor inventory) => Run(async () =>
     {
-        if (FileOpener is not { } open || selectedCompany is not { } company || api is null) return;
+        if (selectedCompany is not { } company || api is null) return;
         KpirInventoryDraft draft;
         try { draft = inventory.Draft(); }
         catch (ArgumentException error) { Report(error.Message); return; }
         var html = await api.KpirInventoryPrint(company.CompanyId, draft);
-        var path = await PrintFiles.Save(company.Name, PrintFiles.InventoryFolder, $"Spis_z_natury_{draft.Date:yyyy-MM-dd}.html", html);
-        await open(path);
-        Report("Arkusz spisu z natury zapisano w " + path + (inventory.IsChanged ? " (z niezapisanymi zmianami formularza)." : "."));
+        await SavePrint(company.Name, PrintFiles.InventoryFolder, $"Spis_z_natury_{draft.Date:yyyy-MM-dd}", html, "Arkusz spisu z natury", inventory.IsChanged ? " (z niezapisanymi zmianami formularza)" : "");
     });
 
     // ADR-083: księga wybranych miesięcy jednego roku według szablonu instalacji.
     private Task PrintKpirBook(KpirViewModel screen) => Run(async () =>
     {
-        if (FileOpener is not { } open || selectedCompany is not { } company || api is null) return;
+        if (selectedCompany is not { } company || api is null) return;
         var (from, to) = (screen.Period.From, screen.Period.To);
         if (from / 100 != to / 100) { Report("Wydruk księgi obejmuje miesiące jednego roku — wybierz okres w jednym roku."); return; }
         var html = await api.KpirPrint(company.CompanyId, from, to);
-        var path = await PrintFiles.Save(company.Name, PrintFiles.KpirFolder, $"KPiR_{from / 100}-{from % 100:00}_{to / 100}-{to % 100:00}.html", html);
-        await open(path);
-        Report("Wydruk księgi zapisano w " + path + ".");
+        await SavePrint(company.Name, PrintFiles.KpirFolder, $"KPiR_{from / 100}-{from % 100:00}_{to / 100}-{to % 100:00}", html, "Wydruk księgi");
     });
 
     private void OpenKpirDocument(KpirViewModel screen)

@@ -24,6 +24,9 @@
     <!-- ADR-076: sprawdzanie podpisu XAdES pliku metadanych InitUpload (SignedXml). -->
     <!-- ADR-101: kod QR przelewu podatkowego (MIT, bez zależności). -->
     <PackageVersion Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
+    <!-- ADR-111: wydruki w PDF przeglądarką z systemu (MIT). Microsoft.Extensions.Logging w wersji pozostałych pakietów .NET 10. -->
+    <PackageVersion Include="PuppeteerSharp" Version="26.3.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.16" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />

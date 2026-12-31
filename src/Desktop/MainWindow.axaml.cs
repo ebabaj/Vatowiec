@@ -515,6 +515,7 @@ public partial class MainWindow : Window, IProgramWindow
     }
     private void ReportBugClick(object? sender, RoutedEventArgs e) => Run(() => new BugReportWindow(model.CreateBugReport(fromMessage: false)).ShowDialog(this));
     private void ReportShownErrorClick(object? sender, RoutedEventArgs e) => Run(() => new BugReportWindow(model.CreateBugReport(fromMessage: true)).ShowDialog(this));
+    private void OpenPrintedClick(object? sender, RoutedEventArgs e) => Run(model.OpenPrinted);
     private void AboutClick(object? sender, RoutedEventArgs e) => Run(async () => await HelpDialogs.About(this, await model.ReadAbout()));
     private void LicensesClick(object? sender, RoutedEventArgs e) => Run(() => HelpDialogs.Licenses(this, ViewModels.HelpInfo.Licenses()));
     private void NewContractorClick(object? sender, RoutedEventArgs e) { model.NewContractor(); NewContractorNumberInput.Focus(); }

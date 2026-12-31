@@ -228,9 +228,9 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         return local;
     }
 
-    // UPO do czytania: dołączony PDF, a bez niego wizualizacja HTML w układzie poświadczenia MF (tworzy ją API z UPO XML,
+    // UPO do czytania: dołączony PDF, a bez niego wizualizacja w układzie poświadczenia MF, zapisana jako PDF (ADR-111; tworzy ją API z UPO XML,
     // zapisywana w katalogu podglądów i odświeżana przy każdym otwarciu). Plik, którego nie da się odczytać jako UPO — otwiera się XML.
-    // UPO XML (dowód z podpisem MF) zawsze trafia obok deklaracji, także gdy oglądamy PDF albo HTML.
+    // UPO XML (dowód z podpisem MF) zawsze trafia obok deklaracji, także gdy oglądamy PDF.
     public Task OpenUpo()
     {
         if (selected is not { } row) return Task.CompletedTask;
@@ -253,7 +253,10 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
                 await OpenFile(row, DeclarationFileKinds.UpoXml);
                 return;
             }
-            Shell(await JpkPreviews.Save(companyName, xml, await File.ReadAllBytesAsync(xml), Convert.FromBase64String(file.ContentBase64)));
+            var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(xml)));
+            var shown = await PrintFiles.Save(JpkPreviews.BasePathOf(companyName, xml, sha), System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(file.ContentBase64)));
+            if (shown.Warning.Length > 0) report("Podgląd UPO: " + shown.Path + "." + shown.Warning);
+            Shell(shown.Path);
         });
     }
 

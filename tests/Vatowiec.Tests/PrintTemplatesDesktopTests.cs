@@ -20,6 +20,7 @@ public sealed class PrintTemplatesDesktopTests : IDisposable
     public async Task EditSaveResetPreviewAndFiles()
     {
         PrintTemplatesViewModel.FolderForTests.Value = folder;
+        PdfPrinter.RendererForTests.Value = html => new(Encoding.UTF8.GetBytes("PDF " + html));
         var api = new FakeApi();
         var model = new PrintTemplatesViewModel(api);
         await model.Load();
@@ -38,8 +39,9 @@ public sealed class PrintTemplatesDesktopTests : IDisposable
 
         var preview = await model.Preview();
         Assert.Equal("<p>{{ firma.nazwa | upcase }}</p>", api.Previewed);
-        Assert.Contains("PODGLĄD", await File.ReadAllTextAsync(preview!));
-        File.Delete(preview!);
+        Assert.Equal(".pdf", Path.GetExtension(preview!.Path));
+        Assert.Equal("PDF <html>PODGLĄD</html>", await File.ReadAllTextAsync(preview.Path));
+        File.Delete(preview.Path);
 
         Assert.Contains("Zapisano szablon", await model.Save());
         Assert.Equal((PrintKindCodes.Kpir, "<p>{{ firma.nazwa | upcase }}</p>", (string?)null), api.Saved);
