@@ -467,6 +467,23 @@ internal class WorkspaceTestApi : IVatowiecApiClient
         if (RemovalQuestion is { } question && agreement?.Token != question.Token) throw new ApiException(409, "Potwierdź.") { Code = DocumentConfirmation.Code, Confirmation = question };
         DocumentList = [.. DocumentList.Where(x => x.Id != documentId)]; return Task.CompletedTask;
     }
+    // ADR-092 §11.29: usuwanie wielu dokumentów naraz; RemovalAnswer — odmowa serwera, a domyślnie pytanie „zgoda-<Id>”.
+    public Func<DocumentRemovalItem, bool, DocumentRemovalResult?>? RemovalAnswer;
+    public List<DocumentRemovalRequest> RemovalBatches = [];
+    public Task<DocumentRemovalResult[]> RemoveDocuments(Guid companyId, DocumentRemovalRequest value)
+    {
+        Assert.InRange(value.Items.Length, 1, DocumentBatchRequest.MaxItems);
+        RemovalBatches.Add(value);
+        List<DocumentRemovalResult> results = [];
+        foreach (var item in value.Items)
+        {
+            if (RemovalAnswer?.Invoke(item, value.Preview) is { } answer) { results.Add(answer); continue; }
+            if (value.Preview || item.Agreement != $"zgoda-{item.DocumentId}") { results.Add(new(item.DocumentId, Questions: new($"zgoda-{item.DocumentId}", [new("document_removal", "Usunąć?") { InRegisters = true }]))); continue; }
+            DocumentList = [.. DocumentList.Where(x => x.Id != item.DocumentId)];
+            results.Add(new(item.DocumentId, true));
+        }
+        return Task.FromResult(results.ToArray());
+    }
     // ADR-092 §11.24: pytanie serwera przed usunięciem.
     public DocumentConfirmation? RemovalQuestion;
     public List<(int Id, DocumentAgreement? Agreement, bool Ask)> Removals = [];

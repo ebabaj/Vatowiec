@@ -362,6 +362,44 @@ public sealed class DocumentDesktopTests
         Assert.Empty(api.DocumentList); Assert.Equal((7, "zgoda", true), (api.Removals[^1].Id, api.Removals[^1].Agreement!.Token, api.Removals[^1].Ask));
     }
 
+    // §11.29: „Usuń dokument” dla wszystkich zaznaczonych — jedno pytanie, a czego usunąć się nie da, zostaje zaznaczone z powodem.
+    [Fact]
+    public async Task RemovingMarkedDocuments_AsksOnce_AndKeepsRefusedMarked()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        api.DocumentList = [.. Enumerable.Range(1, 60).Select(i => api.DocumentList[0] with { Id = i, Number = $"FV {i}/2026" })];
+        var corrected = false;
+        api.RemovalAnswer = (item, preview) => item.DocumentId switch
+        {
+            // Wysłana sprzedaż: odmowa już przy sprawdzeniu.
+            60 => new(60, Code: "document_in_sent_jpk", Message: "Jest w wysłanym pliku JPK_V7M za 12.2026. Wystaw korektę do zera."),
+            // Dokument wskazany przez zaznaczoną korektę: serwer przyjmuje go dopiero za drugim razem.
+            1 when !preview && !corrected => Referenced(),
+            2 when preview => new(2, Questions: new("zgoda-2", [new(DocumentQuestion.Sent, "Dokument jest w wysłanym pliku JPK_V7K za 02.2026."), new("document_removal", "Usunąć?")])),
+            _ => null
+        };
+        DocumentRemovalResult Referenced() { corrected = true; return new(1, Code: "document_referenced", Message: "Wskazuje go korekta."); }
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = model.Documents!;
+        List<string> asked = []; var agree = false;
+        screen.Confirm = text => { asked.Add(text); return Task.FromResult(agree); };
+        await screen.MarkAll();
+        Assert.True(screen.CanRemove); Assert.Contains("60 dokumentów", screen.RemoveHint);
+        await screen.Remove();
+        var text = Assert.Single(asked);
+        Assert.StartsWith("Usunąć 59 dokumentów?", text);
+        Assert.Contains("ich wpisy w rejestrze VAT, księdze albo ewidencji przychodów (dotyczy: 58 dokumentów)", text);
+        Assert.Contains("JPK_V7K za 02.2026. (dotyczy: 1 dokument)", text); Assert.Contains("Nie da się usunąć: 1.", text); Assert.Contains("FV 60/2026: Jest w wysłanym", text);
+        Assert.Equal(60, api.DocumentList.Length); Assert.All(api.RemovalBatches, x => Assert.True(x.Preview)); Assert.All(api.RemovalBatches, x => Assert.Equal(60, x.Together!.Length));
+
+        agree = true;
+        await screen.Remove();
+        Assert.Equal(60, Assert.Single(api.DocumentList).Id);
+        Assert.Equal(60, screen.Selected?.Id);
+        Assert.Contains("Usunięto: 59 dokumentów.", model.Message); Assert.Contains("Nie usunięto: 1. FV 60/2026: Jest w wysłanym pliku", model.Message);
+    }
+
     // ADR-057 krok 5: lista dokumentów na wspólnej tabeli — porcje przy przewijaniu, miesiąc i zapamiętana data podziału.
     [Fact]
     public async Task Documents_LoadInChunksByMonthAndRememberDateKind()

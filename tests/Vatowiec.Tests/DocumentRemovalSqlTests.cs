@@ -78,7 +78,7 @@ public sealed class DocumentRemovalSqlTests
     }
 
     [PreservedVatSqlFact]
-    public async Task SaleInKsefOrSentJpk_CannotBeRemoved_PurchaseOnlyAfterCorrection()
+    public async Task SaleInKsefOrSentJpk_CannotBeRemoved_PurchaseAsksAboutCorrection()
     {
         await using var f = await Fixture.Open();
         var sale = await DocumentSaleSqlTests.Sale.Open(f);
@@ -91,13 +91,13 @@ public sealed class DocumentRemovalSqlTests
         Assert.Equal("document_removal", (await Asked(f, id)).Questions[0].Code);
         await Declare(f, DeclarationStatus.Accepted);
         Assert.Contains("korektę do zera", (await Refused(await Delete(f, id), "document_in_sent_jpk")).Message);
-        Assert.Contains("wyślij korektę", (await Refused(await Delete(f, bought), "document_in_sent_jpk")).Message);
-
-        // Zakup: wycofanie z ewidencji i wysłanie korekty bez niego.
-        await Withdraw(f, bought);
-        await Refused(await Delete(f, bought), "document_in_sent_jpk");
-        await Declare(f, DeclarationStatus.Sent);
+        // Zakup (§11.29): ostrzeżenie o korekcie wysłanego pliku, a po zgodzie wpis znika razem z dokumentem.
+        var asked = (await Asked(f, bought)).Questions;
+        Assert.Equal([DocumentQuestion.Sent, "document_removal"], asked.Select(x => x.Code));
+        Assert.Contains($"JPK_V7M za {Today:MM.yyyy}", asked[0].Message); Assert.Contains("korektę tego pliku", asked[0].Message);
+        Assert.Single(await f.Entries(bought));
         await Agree(f, bought);
+        Assert.Empty(await f.Entries(bought)); Assert.False(await f.Db.Documents.AnyAsync(x => x.Id == bought));
         // Sprzedaż była w pliku wysłanym wcześniej — wycofanie niczego nie zmienia.
         await Withdraw(f, id);
         await Declare(f, DeclarationStatus.Sent);
@@ -105,6 +105,44 @@ public sealed class DocumentRemovalSqlTests
 
         var ksef = (await f.Create(f.Data(f.Sale, Today, "1111111111-20261201-0123456789AB-01"))).Id;
         await Refused(await Delete(f, ksef), "document_in_ksef");
+    }
+
+    // §11.29: wiele dokumentów naraz — sprawdzenie niczego nie usuwa, odmowa jednego nie zatrzymuje pozostałych.
+    [PreservedVatSqlFact]
+    public async Task ManyDocuments_AreRemovedWithEntries_AndRefusedOnesStay()
+    {
+        await using var f = await Fixture.Open();
+        var sale = await DocumentSaleSqlTests.Sale.Open(f);
+        await sale.Earlier(14);
+        await sale.Series(f.Sale, "{NR}/{RRRR}", document: true, continuity: true);
+        int a = await Sold(sale), b = await Sold(sale), last = await Sold(sale);
+        var bought = (await f.Create(f.Data(f.Purchase, Today))).Id;
+        await Ok<DocumentFieldsResponse>(f.Send(bought, new(Guid.NewGuid(), [new(DocumentFields.VatRegister, VatRegister.PurchaseId.ToString(), null)])));
+        var ksef = (await f.Create(f.Data(f.Sale, Today, "1111111111-20261201-0123456789AB-01"))).Id;
+        // b wskazuje a (np. korekta): a da się usunąć tylko razem z nim i po nim.
+        f.Db.DocumentRelations.Add(new DocumentRelation { DocumentId = b, RelatedDocumentId = a, RelationKindId = (await f.Db.DocumentRelationKinds.FirstAsync()).Id }); await f.Db.SaveChangesAsync();
+        async Task<DocumentRemovalResult[]> Send(bool preview, int[]? together, params (int Id, string? Token)[] items)
+        {
+            var list = new List<DocumentRemovalItem>();
+            foreach (var x in items) list.Add(new(x.Id, await f.Version(x.Id), x.Token));
+            return await Ok<DocumentRemovalResult[]>(f.Edit.PostAsJsonAsync(Root + "/documents/removal", new DocumentRemovalRequest([.. list], preview, together)));
+        }
+        Assert.Equal("document_referenced", Assert.Single(await Send(true, null, (a, null))).Code);
+        var plan = await Send(true, [b], (a, null), (bought, null), (ksef, null));
+        Assert.Equal([null, null, "document_in_ksef"], plan.Select(x => x.Code));
+        Assert.All(plan[..2], x => Assert.True(x.Questions!.Questions.Single(q => q.Code == "document_removal").InRegisters));
+        var tokenB = Assert.Single(await Send(true, null, (b, null))).Questions!.Token;
+        Assert.Equal(5, await f.Db.Documents.CountAsync(x => new[] { a, b, last, bought, ksef }.Contains(x.Id)));
+
+        // Bez zgody nic nie znika.
+        Assert.NotNull(Assert.Single(await Send(false, null, (bought, null))).Questions);
+        var done = await Send(false, null, (a, plan[0].Questions!.Token), (bought, plan[1].Questions!.Token), (b, tokenB), (ksef, "x"));
+        Assert.Equal([false, true, true, false], done.Select(x => x.Removed)); Assert.Equal("document_referenced", done[0].Code);
+        // Zgoda na a obowiązuje dalej, choć w międzyczasie usunięto następny numer serii.
+        Assert.True(Assert.Single(await Send(false, null, (a, plan[0].Questions!.Token))).Removed);
+        Assert.Equal([last, ksef], await f.Db.Documents.Where(x => new[] { a, b, last, bought, ksef }.Contains(x.Id)).Select(x => x.Id).OrderBy(x => x).ToArrayAsync());
+        Assert.Empty(await f.Entries(bought)); Assert.Empty(await f.Entries(a));
+        Assert.Equal(No(17), (await sale.Data(last)).Header.Number);
     }
 
     [PreservedVatSqlFact]

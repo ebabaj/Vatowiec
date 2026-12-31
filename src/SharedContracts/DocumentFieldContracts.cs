@@ -79,14 +79,22 @@ public sealed record DocumentBatchRequest(DocumentBatchItem[] Items, bool Previe
 public sealed record DocumentBatchResult(int DocumentId, DocumentFieldsResponse? Saved = null, DocumentConfirmation? Questions = null, string? Code = null, string? Message = null);
 
 // Pytanie przed zapisem (§4.3–4.4). Code: vat_sent (miesiąc wysłany), vat_period (inny miesiąc), vat_left (ewidencja zostaje
-// bez zmian), vat_out (dokument wypada z ewidencji), vat_recalculated, ledger_period, ledger_left, ledger_out, mixed_values, document_removal, number_gap.
+// bez zmian), vat_out (dokument wypada z ewidencji), vat_recalculated, ledger_period, ledger_left, ledger_out, mixed_values, document_removal, document_sent, number_gap.
 public sealed record DocumentQuestion(string Code, string Message)
 {
-    public const string NumberGap = "number_gap";
+    public const string NumberGap = "number_gap", Sent = "document_sent";
+    // Tylko document_removal: z dokumentem znikną jego wpisy w rejestrze VAT, księdze albo ewidencji przychodów.
+    public bool InRegisters { get; init; }
     // ADR-092 §11.24, tylko number_gap: numer, którego dotyczy luka, i zmiany, które ją usuną (null — nie da się albo nie ma czego przenumerować).
     public string? Field { get; init; }
     public DocumentNumberChange[]? Renumber { get; init; }
 }
+
+// ADR-092 §11.29: usunięcie wielu dokumentów, każdy w osobnej transakcji. Preview niczego nie usuwa: przy każdym dokumencie podaje pytania ze znacznikiem
+// zgody (Agreement przy usuwaniu) albo powód odmowy. Together — wszystkie dokumenty usuwane razem, także z innych porcji (tylko Preview).
+public sealed record DocumentRemovalItem(int DocumentId, string RowVersion, string? Agreement = null);
+public sealed record DocumentRemovalRequest(DocumentRemovalItem[] Items, bool Preview = false, int[]? Together = null);
+public sealed record DocumentRemovalResult(int DocumentId, bool Removed = false, DocumentConfirmation? Questions = null, string? Code = null, string? Message = null);
 
 // Odpowiedź na pytania: zgoda i numery, dla których następne dokumenty mają być przenumerowane.
 public sealed record DocumentAgreement(string Token, string[] Renumber);

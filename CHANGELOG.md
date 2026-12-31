@@ -8,6 +8,9 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **Usuwanie wielu dokumentów naraz.** Zaznacz dokumenty (Ctrl+A — wszystkie z listy) i naciśnij „Usuń dokument”. Program pyta raz i usuwa je razem z wpisami w rejestrze VAT, księdze
+  i ewidencji przychodów. Zakup z wysłanego JPK też da się teraz usunąć bez wcześniejszego wycofywania z ewidencji: program uprzedza, że może być potrzebna korekta pliku. Sprzedaży,
+  która jest w KSeF albo w wysłanym JPK, nadal nie usuniesz, bo taką fakturę koryguje się do zera. Takie dokumenty zostają na liście zaznaczone, z podanym powodem.
 - **Wydruki od razu w PDF.** Księga, ewidencje i rejestry VAT, spis z natury, zaliczki, ryczałt, środki trwałe i podsumowanie plików JPK zapisują się od razu jako pliki PDF
   w `Dokumenty\[Firma]\Raporty`. Przeglądarka już się nie otwiera: program podaje, gdzie jest plik, a obok jest przycisk „Otwórz”. W PDF jest też „Pokaż UPO” i podgląd
   szablonu wydruku. Szablony zmienione przez administratora działają bez poprawek. [Instrukcja](docs/wydruki.md).

@@ -10,7 +10,7 @@ namespace Vatowiec.Desktop.ViewModels;
 // ADR-049: ekran DOKUMENTY — lista i formularz całego dokumentu. Operacje wykonuje MainViewModel.Run
 // (zajętość, błędy, komunikat); ten model trzyma stan ekranu. ADR-057 krok 5: lista na wspólnej tabeli —
 // miesiąc według wybranej daty, sortowanie i autofiltr z nagłówka (MainViewModel), porcje przy przewijaniu.
-public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, bool canSearchContractors,
+public sealed partial class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, bool canSearchContractors,
     Func<Func<Task>, Task> run, Action<string> report, string? dateKind = null, Action<string>? dateKindChosen = null,
     Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, bool canEditContractors = false,
     Func<int, bool, Task>? openContractor = null) : INotifyPropertyChanged, ICountedTable
@@ -775,11 +775,12 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             ?? choices.Lookups.Kinds.FirstOrDefault(x => x.IsActive)?.Id;
     }
 
-    // Usunięcie zaznaczonego dokumentu z listy; pustego wiersza — bez pytania.
-    public bool CanRemove => CanEdit && editor is null && selected is not null;
-    public const string RemovalRules = "Dokument z ewidencji program usuwa razem z jej wpisami, po pytaniu. Nie usuwa się sprzedaży, która jest w KSeF albo w wysłanym JPK — taką fakturę koryguje się do zera.";
-    public string RemoveHint => "Usuwa zaznaczony dokument. Historia zmian zostaje. " + RemovalRules;
-    public Task Remove() => run(async () =>
+    // Usunięcie zaznaczonych dokumentów z listy (kilka — DocumentsViewModel.Removal); jednego pustego wiersza — bez pytania.
+    public bool CanRemove => CanEdit && editor is null && (selected is not null || IsMany);
+    public const string RemovalRules = "Dokument z ewidencji program usuwa razem z jej wpisami, po jednym pytaniu. Nie usuwa się sprzedaży, która jest w KSeF albo w wysłanym JPK — taką fakturę koryguje się do zera.";
+    public string RemoveHint => (IsMany ? $"Usuwa zaznaczone: {DocumentBatchViewModel.Documents(marked.Count)}." : "Usuwa zaznaczony dokument. Kilka naraz: Shift+strzałki, Ctrl+kliknięcie albo Ctrl+A (wszystkie z listy).") +
+        " Historia zmian zostaje. " + RemovalRules;
+    public Task Remove() => IsMany ? RemoveMarked() : run(async () =>
     {
         if (!CanRemove || selected is not { } row) return;
         if (!await Removed(row.Id, row.RowVersion, !IsBlank(row))) return;

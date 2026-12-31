@@ -189,7 +189,8 @@ osobnej „Nowej sprzedaży”. Przy zakupie rejestru VAT i kategorii księgowej
 dokumentu, a wzór definiuje użytkownik w „Seriach numeracji”; następny numer dokumentu liczy wyłącznie `DocumentNumbering.Next`, a bez serii (tylko FS) `DocumentNumberSequence`.
 Wiersz tabeli odświeżony po zapisie podmienia w kliencie wyłącznie `TableRows.Replace` (inaczej ginie kursor i pisany tekst). Nie zmieniaj szerokości kolumn — ustawia je użytkownik.
 **Usuwanie dokumentu i ciągłość numerów (właściciel 2026-12-26: „wdrażaj”, ADR-092 §11.24):** dokument usuwa się razem z wpisami ewidencji po jednym pytaniu. Sprzedaży z numerem KSeF albo
-z wysłanego JPK nie usuwa się nigdy (tylko korekta do zera), zakup z wysłanego JPK — dopiero po wysłaniu korekty bez niego; zakupu z KSeF nie trzeba ujmować w żadnej ewidencji. Co jest w wysłanym pliku,
+z wysłanego JPK nie usuwa się nigdy (tylko korekta do zera), zakup z wysłanego JPK — po zgodzie, z ostrzeżeniem o korekcie pliku (właściciel 2026-12-31: „Miało się wycofywać automatycznie”, §11.29); „Usuń dokument” usuwa wszystkie zaznaczone po jednym pytaniu
+(`POST …/documents/removal`, klient `DocumentsViewModel.Removal`), a tych, których się nie da, nie pomija bez powodu. Zakupu z KSeF nie trzeba ujmować w żadnej ewidencji. Co jest w wysłanym pliku,
 rozstrzyga wyłącznie `SentDocuments`. Ciągłość kontroluje tylko seria z ptaszkiem „Kontroluj ciągłość numerów”: o luce pyta serwer (`number_gap`, reguły w `DocumentSeries`), a klient wyłącznie przez
 `DocumentNumberQuestions` („Zostaw lukę”, „Przenumeruj następne”, „Anuluj”) — program sam nie numeruje od nowa. Przy zakupie stawkę podpowiada kartoteka towarów i usług, a bez niej ustawienie firmy;
 termin i formę zapłaty — tylko warunki na karcie kontrahenta, nigdy wcześniejsze faktury. Nowe klasy testów SQL oznaczaj `[Collection("LocalSql")]`, bo uruchomione równolegle blokują się nawzajem.

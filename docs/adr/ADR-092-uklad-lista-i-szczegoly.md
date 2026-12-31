@@ -756,7 +756,7 @@ powinna usuwać dokument z ewidencji”; „wysłany JPK, KSeF to brak możliwo�
 | ewidencja jest w zamkniętym miesiącu | odmowa `period_closed` |
 | sprzedaż z numerem KSeF | odmowa `document_in_ksef` — tylko korekta do zera |
 | sprzedaż z wysłanego JPK, także już wycofana z ewidencji | odmowa `document_in_sent_jpk` — tylko korekta do zera |
-| zakup z wysłanego JPK | odmowa, dopóki nie wycofasz go z ewidencji i nie wyślesz korekty pliku bez niego |
+| zakup z wysłanego JPK | ostrzega o korekcie pliku i po zgodzie usuwa razem z wpisami (zmiana z 2026-12-31, §11.29; wcześniej odmowa) |
 | zakup z KSeF, którego nie ma w wysłanym JPK | można usunąć; faktura zostaje w „Fakturach z KSeF” |
 
 Zakupu z KSeF nie trzeba wykazywać w żadnej ewidencji. Bez zmian zostają odmowy dla dokumentu z kartą albo zestawieniem środków trwałych, ze wskazaniem
@@ -866,3 +866,21 @@ Polecenie właściciela 2026-12-29. W formularzu istniejącego dokumentu są dwi
   o skutki i ograniczeniami faktur z KSeF. Gdy się nie uda, dokument zostaje otwarty z wpisaną treścią. O niezapisaną propozycję wpisu na zakładce ewidencji
   program pyta osobno, bo „Zapisz” jej nie obejmuje.
 - **Po zamknięciu** program wraca do ekranu, z którego otwarto dokument, i zaznacza ostatnio oglądany. Lista ma tyle wierszy, ile miała, także po zapisie.
+
+### 11.29 Usuwanie zaznaczonych dokumentów i zakupu z wysłanego JPK (2026-12-31)
+
+Właściciel 2026-12-31, gdy chciał usunąć dokumenty lutego i zaimportować je ponownie: „Nie mogę zaznaczyć wszystkich na raz i usunąć, nie mogę usunąć
+pojedynczo, bo mam najpierw wycofywać z ewidencji. Miało się wycofywać automatycznie”.
+
+- **Zakup z wysłanego JPK** (i dokument wewnętrzny) usuwa się jak każdy inny: jedno pytanie, a wpisy ewidencji znikają razem z dokumentem. Pytanie
+  zaczyna się od ostrzeżenia (`document_sent`), że trzeba będzie wysłać korektę pliku, chyba że dokument wróci z tą samą treścią. Zgadza się to z zasadą
+  §4.4: zmiana wysłanego miesiąca pyta, nigdy nie blokuje. Plik w Deklaracjach zostaje, a o różnicy przypomina kalendarz terminów („Sprawdź korektę”).
+- **Bez zmian** zostaje zakaz usuwania sprzedaży z numerem KSeF albo z wysłanego JPK (tylko korekta do zera) oraz pozostałe odmowy z §11.24.
+- **Wiele naraz:** „Usuń dokument” działa dla wszystkich zaznaczonych (Shift, Ctrl, Ctrl+A). Program najpierw sprawdza je bez zapisu, a potem pyta raz
+  o całość: ile dokumentów, ile z wpisami w ewidencjach, które wysłane pliki będą wymagały korekty i czego usunąć się nie da. Te ostatnie zostają na liście
+  zaznaczone, z powodem na pasku. Każdy dokument usuwa się w osobnej transakcji, więc odmowa jednego nie zatrzymuje pozostałych.
+- **Luki w numeracji** przy usuwaniu wielu dokumentów zostają (program zaproponuje wolne numery później). Przenumerować następne można, usuwając pojedynczo.
+- **Dokumenty powiązane** (faktura i jej korekta, zaliczka i faktura końcowa) da się usunąć razem, gdy zaznaczone są oba.
+
+Serwer: `POST …/documents/removal` (najwyżej 50, `Preview` niczego nie usuwa, `Together` — wszystkie usuwane razem), usuwa wyłącznie `DocumentWriter.Delete`.
+Zgoda dotyczy dokumentu, jego wersji i wpisów; gdy zmieniły się od sprawdzenia, dokument zostaje. Klient: `DocumentsViewModel.Removal`.

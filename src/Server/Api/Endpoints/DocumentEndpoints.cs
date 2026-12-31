@@ -50,6 +50,8 @@ public static class DocumentEndpoints
                 await writer.Delete(documentId, rowVersion, ask == true, agreement, renumber?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), actor, ct);
                 return Results.NoContent();
             }));
+        root.MapPost("/documents/removal", (Guid companyId, DocumentRemovalRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Save(companyId, http, s, (writer, actor, ct) => Remove(writer, value, actor, ct)));
         DocumentPdfEndpoints.Map(root);
     }
 
@@ -238,6 +240,29 @@ public static class DocumentEndpoints
             writer.Forget();
             try { results.Add(new(item.DocumentId, await writer.Patch(item.DocumentId, item.Request, actor, ct, value.Preview))); }
             catch (DocumentConfirmationException question) { results.Add(new(item.DocumentId, Questions: question.Confirmation)); }
+            catch (VatEntryException error) { results.Add(new(item.DocumentId, Code: error.Code, Message: error.Message)); }
+            catch (Exception error) when (Failure(error) is { } failure) { results.Add(new(item.DocumentId, Code: failure.Code, Message: failure.Message)); }
+        }
+        return Results.Json(results, Json);
+    }
+
+    // ADR-092 §11.29: usuwanie zaznaczonych dokumentów, każdy w osobnej transakcji.
+    private static async Task<IResult> Remove(DocumentWriter writer, DocumentRemovalRequest? value, VatEntryActor actor, CancellationToken ct)
+    {
+        if (value?.Items is not { Length: > 0 and <= DocumentBatchRequest.MaxItems } items || items.Any(x => x is null) || items.DistinctBy(x => x.DocumentId).Count() != items.Length)
+            return Error(400, "document_batch_invalid", $"Podaj od 1 do {DocumentBatchRequest.MaxItems} różnych dokumentów.");
+        var together = value.Preview ? (value.Together ?? []).Concat(items.Select(x => x.DocumentId)).ToHashSet() : null;
+        var results = new List<DocumentRemovalResult>(items.Length);
+        foreach (var item in items)
+        {
+            writer.Forget();
+            try
+            {
+                await writer.Delete(item.DocumentId, item.RowVersion, true, value.Preview ? null : item.Agreement, null, actor, ct, many: true, together);
+                results.Add(new(item.DocumentId, true));
+            }
+            catch (DocumentConfirmationException question) { results.Add(new(item.DocumentId, Questions: question.Confirmation)); }
+            catch (DocumentConflictException) { results.Add(new(item.DocumentId, Code: "document_conflict", Message: "Dokument zmienił się od odczytu listy. Odśwież listę.")); }
             catch (VatEntryException error) { results.Add(new(item.DocumentId, Code: error.Code, Message: error.Message)); }
             catch (Exception error) when (Failure(error) is { } failure) { results.Add(new(item.DocumentId, Code: failure.Code, Message: failure.Message)); }
         }

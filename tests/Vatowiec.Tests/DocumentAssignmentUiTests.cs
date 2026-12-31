@@ -102,6 +102,18 @@ public sealed class DocumentAssignmentUiTests
         await TableUi.Press(A, Ctrl);
         await Until(() => documents.Marked.Count == 130 && !model.IsBusy);
         Assert.Equal(130, list.Selection.SelectedItems.Count);
+        // §11.29: „Usuń dokument” dla wszystkich zaznaczonych — jedno okno z pytaniem; „Anuluj” niczego nie usuwa.
+        api.RemovalAnswer = (item, _) => item.DocumentId == 2 ? new(2, Code: "document_in_sent_jpk", Message: "Tego dokumentu nie da się usunąć — jest w wysłanym pliku JPK_V7K za 02.2026. Wystaw do niego korektę do zera.")
+            : item.DocumentId % 2 == 1 ? new(item.DocumentId, Questions: new($"zgoda-{item.DocumentId}", [new(DocumentQuestion.Sent, "Dokument jest w wysłanym pliku JPK_V7K za 02.2026. Po usunięciu trzeba będzie wysłać korektę tego pliku, chyba że dodasz dokument ponownie z tą samą treścią."), new("document_removal", "Usunąć?") { InRegisters = true }])) : null;
+        InstallationSecurityUiTests.Click(window, "RemoveDocument");
+        await Until(() => window.OwnedWindows.Count == 1); await Task.Delay(150);
+        var question = window.OwnedWindows[0];
+        Save(question, Path.Combine(output, "removal-many.png"));
+        Assert.Contains(question.GetVisualDescendants().OfType<TextBlock>(), x => x.Text?.StartsWith("Usunąć 129 dokumentów?", StringComparison.Ordinal) == true);
+        question.GetVisualDescendants().OfType<Button>().Single(x => x.IsCancel).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Until(() => window.OwnedWindows.Count == 0 && !model.IsBusy);
+        Assert.Equal((130, 130), (api.DocumentList.Length, documents.Marked.Count));
+
         documents.Assign();
         var first = panel.GetVisualDescendants().OfType<ComboBox>().Single(x => AutomationProperties.GetAutomationId(x) == "AssignVatCategory");
         await Until(() => first.IsFocused);

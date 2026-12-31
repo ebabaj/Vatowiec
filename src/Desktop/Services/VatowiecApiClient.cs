@@ -228,6 +228,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) => throw new NotSupportedException();
     // ADR-092 §11.24: ask — serwer pyta także o dokument, którego nie ma w ewidencjach.
     Task DeleteDocument(Guid companyId, int documentId, string rowVersion, DocumentAgreement? agreement = null, bool ask = false) => throw new NotSupportedException();
+    Task<DocumentRemovalResult[]> RemoveDocuments(Guid companyId, DocumentRemovalRequest value) => throw new NotSupportedException();
     Task<DocumentSeriesGaps[]> NumberingGaps(Guid companyId, int seriesId) => throw new NotSupportedException();
     // ADR-092: pola dokumentu z tabeli razem z ewidencją VAT i księgą; liczby przy zakładkach miesięcy.
     Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value) => throw new NotSupportedException();
@@ -589,6 +590,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         return await Send<DocumentFieldsResponse>(request);
     }
     public Task<DocumentSeriesGaps[]> NumberingGaps(Guid companyId, int seriesId) => Get<DocumentSeriesGaps[]>($"api/v1/companies/{companyId}/numbering-series/{seriesId}/gaps");
+    public Task<DocumentRemovalResult[]> RemoveDocuments(Guid companyId, DocumentRemovalRequest value) => Post<DocumentRemovalResult[]>($"api/v1/companies/{companyId}/documents/removal", value);
     public async Task DeleteDocument(Guid companyId, int documentId, string rowVersion, DocumentAgreement? agreement = null, bool ask = false)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
