@@ -82,3 +82,16 @@ Bez przedłużenia od 1 stycznia wraca 23%, więc stawkę paliwa w kartotece tow
 | Dz.U. 2026 poz. 1771 (#8 i #10) | certyfikat i token ograniczone do jednego NIP | bez zmian; program loguje się zawsze w kontekście NIP firmy |
 | Dz.U. 2026 poz. 1771 (#8 i #10) | uprawnienie do identyfikatorów zbiorczych | bez wpływu, program ich nie używa |
 | Dz.U. 2026 poz. 1776 (#9) | program pilotażowy leczenia zapalenia stawów | bez wpływu, składki zdrowotnej nie dotyczy |
+
+## 7. Zgłoszenia #12–#15 — wynik sprawdzenia (2026-12-31)
+
+| Akt | Czego dotyczy | Program |
+|---|---|---|
+| Dz.U. 2026 poz. 1803 (#12 i #15) | § 1: termin w § 11c rozporządzenia o obniżonych stawkach VAT przesunięty z 31.12.2026 na 31.01.2027; § 2: obowiązuje od dnia ogłoszenia (29.12.2026) | kod bez zmian, nieaktualny był tylko zapis w §5: stawka 8% na paliwa zostaje do 31.01.2027 |
+| Dz.U. 2026 poz. 1800 (#13) | właściwość urzędów skarbowych od 1.01.2027: informacja OKI-IN, podatek od wartości aktywów osób spoza Polski, zgłoszenia i deklaracje z art. 138w i 138y oraz wpłata z art. 138z ustawy o VAT | bez wpływu, program nie sporządza tych dokumentów ani wpłat |
+| Dz.U. 2026 poz. 1801 (#13) | przeciwdziałanie praniu pieniędzy (m.in. rejestr beneficjentów rzeczywistych, system SIGIIF); art. 2: sposób przekazywania informacji z art. 84a § 2 Ordynacji; od 1.01.2027, część od 1.04.2027, 1.10.2027 i 1.01.2028 | bez wpływu, program nie przekazuje tych informacji i nie korzysta z tego rejestru |
+| Dz.U. 2026 poz. 1783, 1784 i 1792 (#14) | świadczenia zdrowotne: trombektomia, program pilotażowy po traumie, opieka hospicyjna | bez wpływu, składki zdrowotnej nie dotyczą |
+
+**Paliwa (zastępuje „Otwarte” z §5):** 8% obowiązuje do 31.01.2027. Stawkę paliwa w kartotece towarów trzeba zmienić na 23%
+dopiero od 1.02.2027, o ile termin nie zostanie znowu przesunięty. Listy towarów z § 11c nie było w pobranym materiale
+(rozporządzenie bazowe ma tekst sprzed dodania tego paragrafu); to, że chodzi o paliwa, wynika z §5 (Dz.U. 2026 poz. 1288).
