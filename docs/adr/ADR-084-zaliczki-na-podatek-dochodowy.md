@@ -216,7 +216,7 @@ wskazania należy do niego; przy kilku wstrzymuje zapis. `PersonName` zostaje (n
 
 **DOKUMENTY → „Zaliczki na podatek dochodowy”**, według standardu ADR-079:
 
-- nad tabelą: rok i podatnik (wybór widoczny tylko przy kilku);
+- nad tabelą: rok i podatnik (wybór widoczny tylko przy kilku; pierwsza pozycja „Wszyscy podatnicy” — §11.8);
 - tabela roku — zawsze 12 miesięcy, a przy zaliczkach kwartalnych także podsumowania kwartałów (§11.7): przychody, koszty, dochód, strata z lat ubiegłych, składki społeczne,
   składka zdrowotna, podstawa, podatek, zaliczka należna, wpłacono, data wpłaty, do wpłaty, termin, stan („nie zapisano”,
   „zapisano”, „zmieniło się po zapisie”). Komórki edytowalne: wpłacono, data wpłaty, uwagi; reszta jest wyliczana;
@@ -410,3 +410,37 @@ ustawień podatkowych firmy.
   „Zamknij”.
 - Testy: `IncomeTaxMonthsTests`, `IncomeTaxMonthsSqlTests` (porównanie z sumami księgi oraz z zaliczkami miesięcznymi i kwartalnymi dwojga
   wspólników), `IncomeTaxDesktopTests` i `IncomeTax_PeriodsStepsAndPayments_InRealWindow`.
+
+### 11.8. Wszyscy podatnicy w jednej tabeli (2026-12-31)
+
+Polecenie właściciela: zbiorczy widok rozliczeń wszystkich wspólników na istniejącym ekranie, bez przebudowy kalkulatora i modelu danych. Migracji nie ma.
+Instrukcja: [docs/zaliczki-na-podatek-dochodowy.md](../zaliczki-na-podatek-dochodowy.md).
+
+- **Wybór.** Pozycja „Wszyscy podatnicy” jest pierwsza na liście podatników i tylko wtedy, gdy właścicieli jest co najmniej dwóch. Ekran nadal otwiera się z jednym podatnikiem;
+  wybór pamięta do końca pracy z firmą. Termin z kalendarza otwiera zawsze rozliczenie tej osoby, której dotyczy.
+- **Odczyt.** `GET …/income-tax/{rok}/all` zwraca tablicę tych samych odpowiedzi co odczyt jednego podatnika. Dane firmy (księga, składki, spisy, ustawienia) `IncomeTaxService` czyta raz,
+  więc wszyscy są liczeni z tej samej księgi. Liczą nadal wyłącznie `IncomeTaxCalculator` i `IncomeTaxMonths`. Wariant spisu na 31 grudnia podaje się dla każdej osoby osobno
+  (`withInventory`, `withoutInventory`).
+- **Tabela.** Osobny układ `IncomeTaxEveryone` z kolumnami „Podatnik”, „Udział”, „Forma opodatkowania” i „Zaliczki”. Kolumny składek, odliczeń, podstawy i podatku mają w nazwie
+  „narastająco”, bo stoją obok kwot za okres.
+- **Zaznaczony wiersz wskazuje podatnika i okres.** `TaxYearViewModel.ContactId` podąża za zaznaczeniem, dlatego wszystkie operacje działają bez zmian. Zaznaczony może być tylko wiersz
+  widoczny: gdy filtr ukryje tę osobę, zaznaczenie przechodzi na widoczny wiersz, a przy pustej liście operacje są nieaktywne.
+- **Wpłata w komórce** należy do podatnika ze swojego wiersza, a nie z zaznaczenia, bo Enter i Tab przesuwają zaznaczenie w trakcie zapisu.
+- **Widoki szczegółowe** pokazują jednego podatnika. Inna osoba wybrana w takim widoku zostaje wskazana po „Wróć do rozliczenia”.
+- **Sumy.** Pasek stanu liczy miesiące i kwartały osobno. „Razem” w arkuszu sumuje tylko kwoty „za okres”: dla każdego podatnika miesiące, a gdy filtr zostawił same jego kwartały —
+  kwartały. Kwot narastających, zaliczek i wpłat się nie sumuje.
+- **Przeszkody.** Problem jednej osoby (np. dwa sposoby wpłat w roku) jest podany z nazwiskiem i nie wstrzymuje pozostałych.
+- Testy: `IncomeTaxEveryoneTests`, `IncomeTaxEveryoneSqlTests` (trzech wspólników, udziały zmienione w maju, skala i podatek liniowy, miesięcznie i kwartalnie — porównanie z odczytem
+  pojedynczym i sumami księgi), `IncomeTax_EveryTaxpayerInOneTable_InRealWindow`.
+
+**Ekran „Ryczałt” — analiza.** Taki sam widok jest możliwy i nie wymaga zmian w `LumpSumCalculator` ani w bazie. Wybór „Wszyscy podatnicy”, podatnik z zaznaczonego wiersza, wpłaty
+w komórkach, powrót z widoków i dopisywanie nazwiska są we wspólnej klasie `TaxYearViewModel`; ekran włącza je przez `OffersEveryone`. Do zrobienia zostałyby cztery rzeczy:
+
+1. odczyt wszystkich właścicieli w `LumpSumService` z jednorazowym odczytem ewidencji przychodów, wzorem `IncomeTaxService.Everyone`;
+2. podatnik w wierszach okresów (`ContactId`) i liczenie na odpowiedzi jego, a nie wybranej osoby;
+3. osobny układ tabeli z kolumną „Podatnik”;
+4. przegląd operacji zależnych od osoby: najem prywatny, stawki, zestawienie do PIT-28 i ustawienia roku (`JointRent`, sposób liczenia).
+
+Dwie różnice wobec zaliczek trzeba uwzględnić. Okresy ryczałtu nie mają dziś kwot „za okres” ani dwunastu miesięcy, więc arkusz nie miałby czego sumować bez dodania takich kwot. Najem
+rozliczany przez jednego małżonka za oboje dotyczy tylko jego rozliczenia i nie jest udziałem w firmie. Polecenie obejmowało analizę, więc ryczałtu nie zmieniono; wdrożenie wymaga
+osobnej decyzji właściciela.

@@ -8,6 +8,9 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **Zaliczki wszystkich wspólników w jednej tabeli.** Na ekranie „Zaliczki na podatek dochodowy” lista podatników ma pozycję „Wszyscy podatnicy”. Obok siebie widać udział każdej osoby,
+  przychody, koszty, dochód, składki, odliczenia, zaliczkę, wpłatę i to, co jeszcze zostało do zapłaty, także przy różnych formach opodatkowania i udziałach zmienionych w trakcie roku.
+  Wpłaty wpisujesz w komórkach, a operacje po prawej dotyczą osoby i okresu z zaznaczonego wiersza. [Instrukcja](docs/zaliczki-na-podatek-dochodowy.md).
 - **Usuwanie wielu dokumentów naraz.** Zaznacz dokumenty (Ctrl+A — wszystkie z listy) i naciśnij „Usuń dokument”. Program pyta raz i usuwa je razem z wpisami w rejestrze VAT, księdze
   i ewidencji przychodów. Zakup z wysłanego JPK też da się teraz usunąć bez wcześniejszego wycofywania z ewidencji: program uprzedza, że może być potrzebna korekta pliku. Sprzedaż
   z KSeF albo z wysłanego JPK usuniesz tylko wtedy, gdy pochodzi z importu. Wpisaną w VATowcu koryguje się do zera; zostaje na liście zaznaczona, z podanym powodem.
