@@ -144,6 +144,26 @@ o co prosi ADR-084. Stratę odlicza się wtedy w zaliczkach z księgi.
 
 Prawa jak w ADR-084: odczyt `ViewDocuments`, zapis `EditDocuments`, stawka podstawowa — parametry podatkowe firmy.
 
+### 5.1 Wszyscy podatnicy w jednej tabeli (2026-12-31)
+
+Polecenie właściciela („Tak, wdrażaj w ryczałcie”) po analizie z [ADR-084 §11.8](ADR-084-zaliczki-na-podatek-dochodowy.md). Zasady wyboru, zaznaczenia, wpłat w komórkach i powrotów
+z widoków są te same co w zaliczkach i pochodzą ze wspólnej klasy `TaxYearViewModel`. Kalkulator liczy bez zmian, migracji nie ma. Instrukcja: [docs/ryczalt.md](../ryczalt.md).
+
+- **Odczyt.** `GET …/lump-sum/{rok}/all` zwraca tablicę tych samych odpowiedzi co odczyt jednej osoby. Ewidencję przychodów, składki i ustawienia firmy `LumpSumService` czyta raz.
+- **Tabela.** Osobny układ `LumpSumEveryone` z kolumnami „Podatnik”, „Udział”, „Wpłaty” i „Sposób liczenia”. Kwartał ma tu nazwę („1. kwartał 2027”), bo stoi obok miesięcy innych osób.
+  Widok jednej osoby się nie zmienił.
+- **Przychody samego okresu.** Kwoty z obliczenia są od początku roku, ale u osoby, która liczy każdy okres osobno, tylko za okres. Tej samej kolumny nie wolno więc między osobami porównywać
+  ani sumować. Dlatego doszły „Przychody za okres” i „Najem prywatny za okres”, znaczące u wszystkich to samo. Liczy je `LumpSumCalculator.RevenueOf` jako różnicę sum od początku roku:
+  okresy dają razem dokładnie kwotę roku, co do grosza. Do obliczenia ryczałtu te kwoty nie wchodzą.
+- **Sumy.** „Razem” w arkuszu sumuje tylko te dwie kolumny. Każda osoba ma wyłącznie własne okresy rozliczenia (miesiące albo kwartały), więc nic nie liczy się drugi raz.
+- **Najem całego małżeństwa** jest w całości u osoby, która go rozlicza. Nie zależy od udziału i nie przechodzi na innych właścicieli.
+- **Ustawienia roku** należą do osoby, dla której je otwarto. Zaznaczenie wiersza kogoś innego ich nie przenosi; panel ma w tytule nazwisko.
+- **Stawki i zestawienie do PIT-28** pokazują jedną osobę. Inna osoba wybrana w tym widoku zostaje wskazana po powrocie, w tym samym okresie.
+- **Osoba bez rozliczenia** (np. firma na skali, a najem ma tylko jeden wspólnik) nie ma wierszy, więc nie da się jej zaznaczyć. Pod tabelą jest przyczyna z nazwiskiem i wskazówka, że jej dane
+  wpisuje się po wybraniu jej z listy.
+- Testy: `LumpSumEveryoneTests`, `LumpSumEveryoneSqlTests` (trzech wspólników, udziały zmienione w maju, wpłaty miesięczne i kwartalne, dwa sposoby liczenia, najem jednej osoby — porównanie
+  z odczytem pojedynczym i sumą ewidencji), `LumpSum_EveryTaxpayerInOneTable_InRealWindow`.
+
 ## 6. Wydruki (ADR-083)
 
 `revenue-records` — ewidencja przychodów według wzoru od 2026 r. (podsumowanie strony, przeniesienie, suma od początku miesiąca).

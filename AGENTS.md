@@ -615,8 +615,9 @@ i zapis należą tylko do okresu rozliczenia (przy kwartalnych — wiersz kwarta
 
 **Wszyscy podatnicy w zaliczkach (właściciel 2026-12-31, ADR-084 §11.8, instrukcja [docs/zaliczki-na-podatek-dochodowy.md](docs/zaliczki-na-podatek-dochodowy.md)):** wspólna część jest w `TaxYearViewModel` (`IsEveryone`, `OffersEveryone`),
 rozliczenia czyta jednym odczytem `IncomeTaxService.Everyone`, a liczy dalej wyłącznie `IncomeTaxCalculator`. W tym widoku operacja dotyczy podatnika z zaznaczonego, widocznego wiersza, a zapis w komórce — podatnika ze swojego wiersza
-(`IncomeTaxTableRow.ContactId`), nigdy z zaznaczenia; nowa operacja albo kolumna ma robić tak samo. Kwot narastających i zaliczek się nie sumuje, kwartału nie liczy się obok miesięcy tej samej osoby. Ekran „Ryczałt” ma na razie tylko analizę
-(ADR-084 §11.8) — nie wdrażaj tam tego widoku bez polecenia.
+(`IncomeTaxTableRow.ContactId`), nigdy z zaznaczenia; nowa operacja albo kolumna ma robić tak samo. Kwot narastających i zaliczek się nie sumuje, kwartału nie liczy się obok miesięcy tej samej osoby. Tak samo działa ekran „Ryczałt”
+(właściciel 2026-12-31: „Tak, wdrażaj w ryczałcie, rób commity i pushe”, ADR-085 §5.1, instrukcja [docs/ryczalt.md](docs/ryczalt.md)): odczyt `LumpSumService.Everyone`, liczy wyłącznie `LumpSumCalculator`. Kwot z obliczenia ryczałtu nie
+porównuj ani nie sumuj między osobami, bo zależą od sposobu liczenia; służą do tego tylko „Przychody za okres” i „Najem prywatny za okres” (`LumpSumCalculator.RevenueOf`). „Ustawienia roku” należą do osoby, dla której je otwarto.
 
 **Kolumna operacji w niskim oknie (właściciel 2026-12-26: „Popraw okno, żeby przycisk zapisu był widoczny”, ADR-079 §15):** wszystkie operacje mają być widoczne. Rozmiar przycisków wybiera wyłącznie `OperationColumn`
 z `WorkScreenMetrics.OperationSizes`, a przewija dopiero wtedy, gdy nie mieszczą się nawet najciaśniejsze. Nie skracaj zestawu operacji z tego powodu.

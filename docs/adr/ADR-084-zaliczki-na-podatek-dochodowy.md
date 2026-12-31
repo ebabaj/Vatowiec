@@ -442,5 +442,5 @@ w komórkach, powrót z widoków i dopisywanie nazwiska są we wspólnej klasie 
 4. przegląd operacji zależnych od osoby: najem prywatny, stawki, zestawienie do PIT-28 i ustawienia roku (`JointRent`, sposób liczenia).
 
 Dwie różnice wobec zaliczek trzeba uwzględnić. Okresy ryczałtu nie mają dziś kwot „za okres” ani dwunastu miesięcy, więc arkusz nie miałby czego sumować bez dodania takich kwot. Najem
-rozliczany przez jednego małżonka za oboje dotyczy tylko jego rozliczenia i nie jest udziałem w firmie. Polecenie obejmowało analizę, więc ryczałtu nie zmieniono; wdrożenie wymaga
-osobnej decyzji właściciela.
+rozliczany przez jednego małżonka za oboje dotyczy tylko jego rozliczenia i nie jest udziałem w firmie. Polecenie obejmowało analizę, więc ryczałtu wtedy
+nie zmieniono. **Wdrożone 2026-12-31** na osobne polecenie właściciela: [ADR-085 §5.1](ADR-085-ryczalt-od-przychodow-ewidencjonowanych.md).

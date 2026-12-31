@@ -6,6 +6,12 @@ Najważniejsze zmiany widoczne dla użytkowników. Wszystkie dotychczasowe wydan
 Numer wersji to `wydanie.poprawka.wersja bazy`. Ostatnia liczba rośnie, gdy zmienia się budowa bazy danych. Program sam robi wtedy kopię
 danych i dostosowuje je do nowej wersji.
 
+## Następne wydanie
+
+- **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za
+  okres, odliczenia, ryczałt, wpłatę i to, co zostało do zapłaty. Wpłaty wpisujesz w komórkach, a operacje po prawej dotyczą osoby i okresu z zaznaczonego wiersza.
+  [Instrukcja](docs/ryczalt.md).
+
 ## 0.2.7 — 31 grudnia 2026
 
 - **Zaliczki wszystkich wspólników w jednej tabeli.** Na ekranie „Zaliczki na podatek dochodowy” lista podatników ma pozycję „Wszyscy podatnicy”. Obok siebie widać udział każdej osoby,

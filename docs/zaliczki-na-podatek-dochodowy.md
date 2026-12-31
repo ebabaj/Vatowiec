@@ -37,4 +37,4 @@ a gdy filtr zostawił same kwartały — kwartały. Kwot od początku roku, zali
 
 ## Ryczałt
 
-Ekran „Ryczałt” pokazuje na razie jednego podatnika naraz.
+Taki sam widok ma ekran „Ryczałt” — opisuje go [osobna instrukcja](ryczalt.md).
