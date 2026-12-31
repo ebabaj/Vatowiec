@@ -13,6 +13,7 @@ using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Identity;
 using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Tests;
@@ -142,8 +143,31 @@ public sealed class PrintTemplateApiSqlTests
         }
         Assert.Contains("PODATKOWA KSIĘGA PRZYCHODÓW I ROZCHODÓW", await clerkClient.GetStringAsync(root + "/kpir/print?from=209901&to=209901"));
 
+        // ADR-111 §8: stopka — tylko administrator, z CSRF; działa w wydruku firmy i w podglądzie, powtórzony zapis nie dodaje historii.
+        var print = root + "/kpir/print?from=209901&to=209901";
+        Assert.True((await adminClient.GetFromJsonAsync<PrintFooterSetting>(Route + "/footer", Web))!.Show);
+        Assert.Contains("Wydruk z programu", await clerkClient.GetStringAsync(print));
+        Assert.Equal(HttpStatusCode.Forbidden, (await clerkClient.PutAsJsonAsync(Route + "/footer", new PrintFooterSetting(false), Web)).StatusCode);
+        adminClient.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        Assert.Equal(HttpStatusCode.BadRequest, (await adminClient.PutAsJsonAsync(Route + "/footer", new PrintFooterSetting(false), Web)).StatusCode);
+        await GusConfigurationSqlTests.Csrf(adminClient);
+        foreach (var _ in new[] { 1, 2 })
+            using (var off = await adminClient.PutAsJsonAsync(Route + "/footer", new PrintFooterSetting(false), Web))
+                Assert.True(off.StatusCode == HttpStatusCode.OK, await off.Content.ReadAsStringAsync());
+        Assert.False((await adminClient.GetFromJsonAsync<PrintFooterSetting>(Route + "/footer", Web))!.Show);
+        var plain = await clerkClient.GetStringAsync(print);
+        Assert.DoesNotContain("Wydruk z programu", plain);
+        Assert.Contains("Strona 1 z", plain);
+        using (var preview = await adminClient.PostAsJsonAsync(Route + "/kpir/preview", new PrintTemplatePreviewRequest(kpir.DefaultContent), Web))
+            Assert.DoesNotContain("Wydruk z programu", await preview.Content.ReadAsStringAsync());
+        Assert.DoesNotContain((await adminClient.GetFromJsonAsync<PrintTemplateSummary[]>(Route, Web))!, x => x.IsCustomized);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PutAsJsonAsync(Route + "/footer", new PrintFooterSetting(true), Web)).StatusCode);
+        Assert.Contains("Wydruk z programu", await clerkClient.GetStringAsync(print));
+        var footer = await system.PrintTemplateChanges.AsNoTracking().Where(x => x.ActorId == admin.Id && x.Code == PrintFooter.Code).OrderBy(x => x.Id).ToArrayAsync();
+        Assert.Equal([(null, "nie"), ("nie", null)], footer.Select(x => (x.BeforeContent, x.AfterContent)));
+
         // Historia: zapis i przywrócenie z treścią przed i po oraz trwałym wykonawcą; wyzwalacz chroni ją przed zmianą.
-        var history = await system.PrintTemplateChanges.AsNoTracking().Where(x => x.ActorId == admin.Id).OrderBy(x => x.Id).ToArrayAsync();
+        var history = await system.PrintTemplateChanges.AsNoTracking().Where(x => x.ActorId == admin.Id && x.Code != PrintFooter.Code).OrderBy(x => x.Id).ToArrayAsync();
         Assert.Equal(2, history.Length);
         Assert.Equal((null, custom), (history[0].BeforeContent, history[0].AfterContent));
         Assert.Equal((custom, null), (history[1].BeforeContent, history[1].AfterContent));

@@ -27,8 +27,12 @@ i dostaw, dla których podatnikiem jest nabywca. podatek — VAT należny (sprze
 
 PODZIAŁ NA STRONY (liczy program):
 {% assign strony = ewidencja | strony: 24 %} — 24 wiersze na stronie; strony: 24, true — każdy miesiąc od nowej strony.
+Strony na miarę kartki: {% assign strony = ewidencja | strony: 40, wysokosc: 140, czcionka: 7, kolumny: "nr_dowodu=28; uwagi=20" %}
+— wysokosc: miejsce na wiersze w mm; czcionka: pismo tabeli w pt; kolumny: pola i szerokości kolumn w mm („+” — tekst od nowej
+linii, „:6” — mniejsze pismo w pt). Program sam zaczyna nową stronę, zanim zabraknie miejsca. Opis: docs/wydruki.md §3.
 Każda strona: strona.numer, strona.liczba_stron, strona.ostatnia, strona.liczba_wierszy, strona.wiersze,
-strona.suma_strony, strona.przeniesienie (z poprzedniej strony), strona.razem (od początku wydruku).
+strona.suma_strony, strona.przeniesienie (z poprzedniej strony), strona.razem (od początku wydruku),
+strona.wolne_miejsce (mm, tylko przy podanej wysokości).
 strona.wiersze — wiersze ewidencji (w.rodzaj_wiersza == "wpis") i — gdy wydruk ma kilka miesięcy po kolei — po ostatnim
 wierszu miesiąca podsumowanie miesiąca (w.rodzaj_wiersza == "miesiac": w.nazwa, w.okres, w.liczba_wierszy, w.suma).
 
@@ -37,10 +41,12 @@ rejestr, dokument (symbol rodzaju dokumentu), nr_dowodu, nr_ksef, oznaczenie_kse
 albo wpływu, bez niej — wystawienia), data_wystawienia, data_sprzedazy, data_wplywu, kontrahent_nazwa, kontrahent_nip,
 kontrahent_kraj, kontrahent_kod, rodzaj (zwykły, korekta, ulga na złe długi…), do_jpk, w_sumach (fałsz dla FP),
 oznaczenia (GTU, procedury, rodzaj dowodu — rozdzielone spacją), kwoty.<pole>, netto, podatek, netto_wedlug_stawek, vat_wedlug_stawek, waluta, kurs,
-odliczenie_procent, opis (opis dokumentu), uwagi.
+odliczenie_procent, opis (opis dokumentu), uwagi, rodzaj_szczegolny (rodzaj wiersza inny niż zwykły, np. korekta), zastrzezenia
+(„poza JPK”, „FP — poza sumami”).
 Kwota pola wybranego w pętli kolumn: {{ w.kwoty[c.pole] | kwota }}.
 
-wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”; wydruk.stopka — czy drukować
+napis „Wydruk z programu…” (Ustawienia instalacji → Wydruki).
 
 FILTRY PROGRAMU: kwota (2 miejsca po przecinku), ilosc (do 4 miejsc), liczba (do 2 miejsc; liczba: 3 — 3 miejsca),
 strony. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

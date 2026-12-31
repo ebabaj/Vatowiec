@@ -64,6 +64,20 @@ public sealed class PrintTemplatesDesktopTests : IDisposable
         Assert.False(model.CanReset);
         Assert.Equal(FakeApi.Default, model.Content);
 
+        // Stopka wydruków: zapis od razu, bez wpływu na szablon; błąd zapisu zostawia poprzedni stan.
+        Assert.True(model.ShowsFooter);
+        Assert.Contains("nie będzie napisu", await model.SetFooter(false));
+        Assert.False(model.ShowsFooter);
+        Assert.False(model.IsDirty);
+        await model.Load();
+        Assert.False(model.ShowsFooter);
+        api.FooterFails = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => model.SetFooter(true));
+        Assert.False(model.ShowsFooter);
+        api.FooterFails = false;
+        Assert.Contains("będzie napis", await model.SetFooter(true));
+        Assert.True(model.ShowsFooter);
+
         await model.Open(PrintKindCodes.KpirInventory);
         Assert.Equal("Spis z natury", model.CurrentKind!.Name);
     }
@@ -75,6 +89,13 @@ public sealed class PrintTemplatesDesktopTests : IDisposable
         public string? Previewed;
         public (string, string?, string?)? Saved;
         public (string, string)? Reset;
+
+        private bool footer = true;
+        public bool FooterFails;
+
+        public Task<PrintFooterSetting> PrintFooter() => Task.FromResult(new PrintFooterSetting(footer));
+        public Task<PrintFooterSetting> SavePrintFooter(PrintFooterSetting value) =>
+            FooterFails ? throw new HttpRequestException() : Task.FromResult(new PrintFooterSetting(footer = value.Show));
 
         private static string Name(string code) => code == "kpir" ? "Księga przychodów i rozchodów" : "Spis z natury";
 

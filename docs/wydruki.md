@@ -17,6 +17,8 @@ zapisze wydruk jako HTML i o tym powie.
 ## 1. Ekran „Wydruki”
 
 - Po lewej lista wydruków; napis „zmieniony w tej instalacji” oznacza, że obowiązuje Twój szablon, a nie domyślny.
+- Pod listą jest pole **Drukuj stopkę „Wydruk z programu VATowiec, data i godzina”**. Odznaczenie usuwa ten napis ze wszystkich wydruków instalacji, a numery stron zostają.
+  Zapisuje się od razu, bez „Zapisz szablon”, i działa także we własnych szablonach.
 - Zakładka **Szablon** — treść szablonu. Zakładka **Zmienne** — dane, które program podaje do wydruku. Zakładka
   **Jak zmienić wydruk** — skrót tej instrukcji.
 - Operacje po prawej:
@@ -83,7 +85,23 @@ roku”, a po każdym miesiącu podsumowanie miesiąca i sumy od początku roku.
 {% endfor %}
 ```
 
-Jeżeli wiersze nie mieszczą się na kartce, zmniejsz liczbę wpisów na stronie (`strony: 18`) albo czcionkę w `<style>`.
+### Żeby strona mieściła się na jednej kartce
+
+Wpis z długą nazwą albo adresem jest wyższy, więc stała liczba wpisów nie wystarcza. Szablony domyślne księgi, ewidencji VAT i ewidencji przychodów podają programowi wymiary, a program
+sam zaczyna nową stronę, zanim zabraknie miejsca:
+
+```liquid
+{% assign strony = ksiega | strony: 40, wysokosc: 135, czcionka: 7, kolumny: "nr_dowodu=19; kontrahent_nazwa=28; kolumna_wolna+opis_kolumny_wolnej:6=10" %}
+```
+
+- `strony: 40` — najwyżej tyle wpisów na stronie;
+- `wysokosc` — miejsce na same wpisy w milimetrach, bez nagłówka tabeli, sum i stopki;
+- `czcionka` — pismo tabeli w punktach, takie jak w `<style>`;
+- `kolumny` — kolumny z długimi tekstami i ich szerokości w milimetrach, takie jak w tabeli. `+` łączy teksty jednej kolumny pisane od nowej linii, a `:6` oznacza mniejsze pismo.
+
+Po zmianie szerokości kolumn albo pisma w `<style>` zmień też te liczby. Gdy strona wychodzi poza kartkę, zmniejsz `wysokosc`.
+
+**Własny szablon zapisany przed tą zmianą** dzieli się nadal tylko według liczby wpisów. Żeby to poprawić, zapisz swój szablon do pliku, przywróć domyślny i przenieś swoje zmiany.
 
 ### Przykłady zmian
 
@@ -97,7 +115,7 @@ Jeżeli wiersze nie mieszczą się na kartce, zmniejsz liczbę wpisów na stroni
 i wpisz tekst w pierwszym wierszu, np. `<div class="pole">usługi informatyczne</div>`. Jeżeli instalacja obsługuje
 kilka firm o różnej działalności, użyj warunku: `{% if firma.nip == "0000000000" %}usługi{% else %}handel{% endif %}`.
 
-**Większa czcionka tabeli** — w części `<style>` zmień `font-size: 7.5pt` w regule `body`.
+**Większa czcionka tabeli** — w części `<style>` zmień `font-size` w regule `body`, a w podziale na strony tak samo `czcionka`.
 
 **Logo albo nagłówek biura** — dopisz na początku `<body>` dowolny HTML, np.
 `<div style="text-align:right">Biuro Rachunkowe Przykład</div>`. Obrazek można wstawić jako adres `data:` (obraz
@@ -122,7 +140,7 @@ Szablon domyślny ma kolumny kwot tylko dla pól ewidencji użytych w drukowanyc
 Stały układ kolumn (np. zawsze netto i VAT 23% i 8%) uzyskasz, wpisując pola wprost: `{{ w.kwoty.K_19 | kwota }}`,
 `{{ w.kwoty.K_20 | kwota }}` — kody pól i ich opisy są w zakładce „Zmienne”. Sumy stron, przeniesienia, podsumowania
 miesięcy i zestawienie pól liczy program, **bez wierszy FP** (faktura do paragonu — tak jak w JPK); wiersz FP jest na
-wydruku z dopiskiem „poza sumami”. Podział na strony: `{% assign strony = ewidencja | strony: 24 %}` (jak w księdze).
+wydruku z dopiskiem „poza sumami”. Podział na strony działa jak w księdze (§3).
 
 Miesiące sprzed października 2020 r. (z importu historii) nie mają pól JPK. Gdy są na wydruku, `ewidencja.wedlug_stawek` jest prawdą, a szablon domyślny
 dodaje kolumny netto i VAT według stawek: `{{ w.netto_wedlug_stawek | kwota }}` i `{{ w.vat_wedlug_stawek | kwota }}`.
@@ -170,7 +188,7 @@ okresu. Poza tym są listy `wplaty` i `korekty` oraz `podatnik.*`.
 Wydruk z ekranu DOKUMENTY → Ewidencja przychodów (ryczałt) → **Zapisz ewidencję do PDF**: miesiące jednego roku, w kolumnach
 wzoru ewidencji. Plik: `Dokumenty\[Firma]\Raporty\Ewidencja przychodów\Ewidencja_przychodow_RRRR-MM_RRRR-MM.pdf`.
 
-Liczbę wpisów na stronie zmienia liczba w wierszu `{% assign strony = ewidencja | strony: 24 %}`. Każdy miesiąc zaczyna nową
+Podział na strony działa jak w księdze (§3). Każdy miesiąc zaczyna nową
 stronę. Kolumny stawek drukuje pętla `{% for k in ewidencja.kolumny %}`; sumy stron i przeniesienia liczy program.
 
 ## 9. Ryczałt (`lump-sum`)

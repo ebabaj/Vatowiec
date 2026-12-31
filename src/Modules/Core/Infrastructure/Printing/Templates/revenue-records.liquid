@@ -1,10 +1,13 @@
 {%- comment -%}
   VATowiec — szablon wydruku „Ewidencja przychodów” (szablon domyślny programu).
   Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
-  Liczba wpisów na stronie: zmień liczbę 24 poniżej. Każdy miesiąc zaczyna się od nowej strony, bo wzór ewidencji sumuje
+  Każdy miesiąc zaczyna się od nowej strony, bo wzór ewidencji sumuje
   przychody od początku miesiąca. Sumy i przeniesienia liczy program.
+  Podział na strony (filtr „strony”): najwyżej tyle wierszy i tyle, ile mieści się na kartce. wysokosc — miejsce na wiersze w mm,
+  czcionka — pismo tabeli w pt, kolumny — szerokości kolumn z długim tekstem w mm (jak w <colgroup>). Po zmianie pisma,
+  marginesów albo nagłówka zmień te liczby i sprawdź podgląd. Opis: docs/wydruki.md §3.
 {%- endcomment -%}
-{%- assign strony = ewidencja | strony: 24 -%}
+{%- assign strony = ewidencja | strony: 40, wysokosc: 148, czcionka: 7, kolumny: "ksef:6=42; nr_dowodu=28; kontrahent_nip=19; uwagi=20" -%}
 {%- assign opisowe = 4 -%}{%- if ewidencja.kolumna_ksef %}{% assign opisowe = opisowe | plus: 1 %}{% endif -%}{%- if ewidencja.kolumna_nip %}{% assign opisowe = opisowe | plus: 1 %}{% endif -%}
 <!DOCTYPE html>
 <html lang="pl">
@@ -22,11 +25,14 @@
   .strona { page-break-after: always; }
   .strona.ostatnia { page-break-after: auto; }
   .naglowek { display: flex; justify-content: space-between; margin-bottom: 2mm; font-size: 8pt; }
-  table { border-collapse: collapse; width: 100%; }
+  table { border-collapse: collapse; width: 100%; line-height: 1.25; }
+  tr { break-inside: avoid; }
+  tfoot { display: table-row-group; } /* sumy raz, na końcu strony */
   th, td { border: 1px solid #000; padding: 1px 2px; vertical-align: top; overflow-wrap: anywhere; }
   th { font-weight: normal; font-size: 6.5pt; text-align: center; vertical-align: middle; background: #f2f2f2; }
   th.lp, th.stawka { white-space: nowrap; }
-  th.lp { width: 7mm; } th.data { width: 16mm; } th.ksef { width: 50mm; } th.dowod { width: 32mm; } th.nip { width: 22mm; }
+  th.lp { width: 7mm; } th.data { width: 14mm; } th.ksef { width: 42mm; } th.dowod { width: 28mm; } th.nip { width: 19mm; }
+  tbody, tfoot { font-size: 7pt; } td.ksef { font-size: 6pt; }
   th.ogolem { width: 17mm; } th.uwagi { width: 20mm; }
   tr.numery th { font-size: 6pt; background: #fff; }
   td.n { text-align: right; white-space: nowrap; }
@@ -97,7 +103,7 @@
         <td class="c">{{ w.lp }}</td>
         <td class="c">{{ w.data_wpisu }}</td>
         <td class="c">{{ w.data_przychodu }}</td>
-        {%- if ewidencja.kolumna_ksef %}<td>{{ w.ksef }}</td>{% endif %}
+        {%- if ewidencja.kolumna_ksef %}<td class="ksef">{{ w.ksef }}</td>{% endif %}
         <td>{{ w.nr_dowodu }}</td>
         {%- if ewidencja.kolumna_nip %}<td>{{ w.kontrahent_nip }}</td>{% endif %}
         {%- for k in ewidencja.kolumny %}<td class="n">{{ w.kwoty[k.klucz] | kwota }}</td>{% endfor %}
@@ -136,13 +142,13 @@
     </tfoot>
   </table>
   <div class="stopka">
-    <span>Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}</span>
+    <span>{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}{% endif %}</span>
     <span>Strona {{ strona.numer }} z {{ strona.liczba_stron }}</span>
   </div>
+  {%- if strona.ostatnia and ewidencja.uwaga %}
+  <div class="male">Uwaga programu: {{ ewidencja.uwaga }}</div>
+  {%- endif %}
 </div>
 {%- endfor %}
-{%- if ewidencja.uwaga %}
-<p class="male">Uwaga programu: {{ ewidencja.uwaga }}</p>
-{%- endif %}
 </body>
 </html>

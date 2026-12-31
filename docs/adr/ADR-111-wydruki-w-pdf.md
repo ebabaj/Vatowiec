@@ -57,5 +57,26 @@ Własnej przeglądarki program nie pobiera i nie dołącza. Używa Microsoft Edg
 - Klient: `PdfPrinter` (HTML → PDF), `PrintFiles` (zapis), `MainViewModel.Prints.cs` (komunikat i „Otwórz”). Przyciski „Drukuj … (HTML)” nazywają się teraz „Zapisz … do PDF”.
 - Testy: wszystkie rodzaje wydruków na danych przykładowych, UPO, rozmiar kartki według szablonu, brak sieci, duży wydruk, zablokowany plik, brak przeglądarki
   (`PrintPdfTests`) i zapis księgi w prawdziwym oknie (`PrintToPdf_InRealWindow`).
-- **Znane ograniczenie, starsze od tej zmiany:** strona wydruku liczona przez program (np. 22 wpisy księgi) może zająć kilka kartek, gdy wiersze są wysokie. Na każdej z nich powtarza się wtedy
-  ta sama „Suma strony”, a „Strona 1 z 2” nie zgadza się z liczbą kartek. Przy druku z przeglądarki było tak samo. Liczbę wpisów na stronie zmienia się w szablonie (docs/wydruki.md §3).
+- Podział na strony i stopka (§7 i §8): `PageLayout`, `PageSpace`, `PrintFooter`, 15 szablonów domyślnych. Test `PrintPagesTests` drukuje do PDF księgę, ewidencje VAT i ewidencję
+  przychodów z krótkimi i bardzo długimi danymi i sprawdza, że liczba kartek równa się liczbie stron.
+
+## 7. Strona wydruku to jedna kartka (polecenie właściciela 2026-12-31: „Popraw podział księgi na strony”)
+
+**Problem.** Program dzielił księgę po 22 wpisy, bez względu na ich wysokość. Długa nazwa albo adres zajmuje kilka linii, więc jedna „strona” rozlewała się na dwie lub trzy kartki: numer strony
+nie zgadzał się z kartką, a „Suma strony” powtarzała się na każdej z nich. Tak samo było w ewidencjach VAT i ewidencji przychodów.
+
+**Decyzja.**
+
+1. Szablon podaje w filtrze `strony` miejsce na wiersze (`wysokosc`, mm), wielkość pisma (`czcionka`, pt) i szerokości kolumn z długimi tekstami (`kolumny`, mm). Program szacuje wysokość każdego
+   wiersza i zaczyna nową stronę, zanim zabraknie miejsca. Sumy stron i przeniesienia nadal liczy C#.
+2. Liczba wpisów na stronie jest zmienna. Liczba w `strony:` zostaje jako górna granica.
+3. Bez `wysokosc` filtr działa jak dawniej, więc **własne szablony instalacji się nie zmieniają**, a ich podział poprawia się dopiero po przeniesieniu tej linii (docs/wydruki.md §3).
+4. Wiersz nie jest przecinany między kartkami, a suma strony drukuje się tylko raz. Wpis wyższy od całej kartki dostaje własną stronę i sam przechodzi na następną.
+5. Wysokość jest szacowana z szerokości znaków Segoe UI, z zapasem, bo sumy muszą być znane przed wydrukiem, a przeglądarka działa u klienta. Pomiar: najwyższa strona 188,5 mm przy 194 mm miejsca.
+
+## 8. Stopka „Wydruk z programu VATowiec…” (właściciel 2026-12-31: „Potrzebuję mieć możliwość wyłączenia stopki”)
+
+1. **Jedno pole dla całej instalacji i wszystkich wydruków**: Ustawienia instalacji → Wydruki. Zapisuje się od razu, domyślnie stopka jest włączona. Znika napis z datą i godziną, a numery stron zostają.
+2. Szablon czyta zmienną `wydruk.stopka`. Własny szablon sprzed tej zmiany, w którym zdanie zostało, też reaguje na ustawienie: `PrintFooter` dodaje warunek przy wydruku, a zapisanej treści nie rusza.
+3. Ustawienie jest wierszem `print.PrintTemplates` o kodzie `wydruk-stopka` i ma tę samą niezmienną historię co szablony. **Bez migracji bazy.**
+4. Wizualizacje faktur z KSeF i UPO nie są szablonami programu i tego ustawienia nie używają.

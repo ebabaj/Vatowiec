@@ -53,7 +53,7 @@ public static class VatRecordsPrintModel
             ["deklaracja"] = summary,
             ["wydruk"] = KpirPrintModel.Printed(data.PrintedAt)
         };
-        return new(model, NamedPages: new Dictionary<string, Func<int, bool, JsonArray>>
+        return new(model, NamedPages: new Dictionary<string, Func<PageLayout, JsonArray>>
         {
             ["sprzedaz"] = salePages,
             ["zakup"] = purchasePages

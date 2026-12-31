@@ -14,8 +14,8 @@ public sealed class PrintTemplateException(string message) : Exception(message);
 // liczony przez program (filtr „strony”: liczba wpisów na stronie, każdy miesiąc od nowej strony). Wydruk z kilku części
 // dzielonych osobno (np. ewidencja sprzedaży i zakupu) podaje NamedPages: filtr wybiera podział po polu „strona” obiektu,
 // na którym go użyto ({% assign strony = e | strony: 24 %}, e.strona = "sprzedaz").
-public sealed record PrintModel(JsonObject Data, Func<int, bool, JsonArray>? Pages = null,
-    IReadOnlyDictionary<string, Func<int, bool, JsonArray>>? NamedPages = null);
+public sealed record PrintModel(JsonObject Data, Func<PageLayout, JsonArray>? Pages = null,
+    IReadOnlyDictionary<string, Func<PageLayout, JsonArray>>? NamedPages = null);
 
 // ADR-083: szablony wydruków w języku Liquid (Fluid). Szablon widzi wyłącznie dane z PrintModel; tekst danych jest
 // kodowany jako HTML; limity kroków, wielkości wyniku, kolekcji i czasu chronią serwer przed błędnym szablonem.
@@ -49,20 +49,24 @@ public static class PrintEngine
         return new(StringValue.Create(input.ToNumberValue(context).ToString(format.TrimEnd('.'), Numbers)));
     }
 
-    // {% assign strony = ksiega | strony: 25 %} albo strony: 25, true (każdy miesiąc od nowej strony).
+    // {% assign strony = ksiega | strony: 25 %} albo strony: 25, true (każdy miesiąc od nowej strony). Argumenty wysokosc, czcionka i kolumny
+    // (PageLayout) dzielą wydruk także według wysokości wierszy.
     private static async ValueTask<FluidValue> Pages(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
-        Func<int, bool, JsonArray>? pages = null;
-        if (context.AmbientValues.TryGetValue(NamedPagesKey, out var named) && named is IReadOnlyDictionary<string, Func<int, bool, JsonArray>> parts)
+        Func<PageLayout, JsonArray>? pages = null;
+        if (context.AmbientValues.TryGetValue(NamedPagesKey, out var named) && named is IReadOnlyDictionary<string, Func<PageLayout, JsonArray>> parts)
         {
             var key = (await input.GetValueAsync("strona", context)).ToStringValue(context);
             parts.TryGetValue(key, out pages);
         }
-        else if (context.AmbientValues.TryGetValue(PagesKey, out var value)) pages = value as Func<int, bool, JsonArray>;
+        else if (context.AmbientValues.TryGetValue(PagesKey, out var value)) pages = value as Func<PageLayout, JsonArray>;
         if (pages is null) return FluidValue.Create(new JsonArray(), context.Options);
         var rows = arguments.Count > 0 ? (int)arguments.At(0).ToNumberValue(context) : 25;
         var monthly = arguments.Count > 1 && arguments.At(1).ToBooleanValue(context);
-        return FluidValue.Create(pages(rows, monthly), context.Options);
+        decimal Named(string name, decimal missing) => arguments.HasNamed(name) ? arguments[name].ToNumberValue(context) : missing;
+        var layout = new PageLayout(rows, monthly, Math.Clamp(Named("wysokosc", 0), 0, 10_000), Math.Clamp(Named("czcionka", 7.5m), 1, 100),
+            arguments.HasNamed("kolumny") ? PageLayout.ParseColumns(arguments["kolumny"].ToStringValue(context)) : null);
+        return FluidValue.Create(pages(layout), context.Options);
     }
 
     // Składnia szablonu — null, gdy poprawna; inaczej opis błędu (z miejscem w szablonie).
@@ -76,6 +80,7 @@ public static class PrintEngine
     public static async Task<string> Render(string content, PrintModel model, CancellationToken ct)
     {
         if (SyntaxError(content) is { } syntax) throw new PrintTemplateException(syntax);
+        content = PrintFooter.Conditional(content);
         Parser.TryParse(content, out var template, out _);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(Timeout);
@@ -90,7 +95,7 @@ public static class PrintEngine
         {
             throw new PrintTemplateException($"Tworzenie wydruku trwało dłużej niż {Timeout.TotalSeconds:0} s — sprawdź pętle w szablonie.");
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (Exception error) when (error is not (OperationCanceledException or PrintTemplateException))
         {
             throw new PrintTemplateException("Błąd podczas tworzenia wydruku (komunikat silnika szablonów: " + error.Message + ").");
         }

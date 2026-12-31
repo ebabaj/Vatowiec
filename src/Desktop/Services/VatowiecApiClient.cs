@@ -124,6 +124,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<PrintTemplateResponse> SavePrintTemplate(string code, PrintTemplateWriteRequest value) => throw new NotSupportedException();
     Task<PrintTemplateResponse> ResetPrintTemplate(string code, string rowVersion) => throw new NotSupportedException();
     Task<string> PreviewPrintTemplate(string code, string content) => throw new NotSupportedException();
+    Task<PrintFooterSetting> PrintFooter() => throw new NotSupportedException();
+    Task<PrintFooterSetting> SavePrintFooter(PrintFooterSetting value) => throw new NotSupportedException();
     // ADR-087: środki trwałe, wartości niematerialne i wyposażenie.
     Task<AssetListItem[]> Assets(Guid companyId) => throw new NotSupportedException();
     Task<AssetDetails> Asset(Guid companyId, int id) => throw new NotSupportedException();
@@ -839,6 +841,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Write<PrintTemplateResponse>($"api/v1/installation/print-templates/{Uri.EscapeDataString(code)}", value, true);
     public Task<PrintTemplateResponse> ResetPrintTemplate(string code, string rowVersion) =>
         Remove<PrintTemplateResponse>($"api/v1/installation/print-templates/{Uri.EscapeDataString(code)}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<PrintFooterSetting> PrintFooter() => Get<PrintFooterSetting>("api/v1/installation/print-templates/footer");
+    public Task<PrintFooterSetting> SavePrintFooter(PrintFooterSetting value) => Write<PrintFooterSetting>("api/v1/installation/print-templates/footer", value, true);
     public Task<string> PreviewPrintTemplate(string code, string content) =>
         PostText($"api/v1/installation/print-templates/{Uri.EscapeDataString(code)}/preview", new PrintTemplatePreviewRequest(content));
     private static string AssetsPath(Guid companyId) => $"api/v1/companies/{companyId}/assets";

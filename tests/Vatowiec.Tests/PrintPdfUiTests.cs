@@ -2,6 +2,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 using static Vatowiec.Tests.InstallationSecurityUiTests;
@@ -40,5 +41,15 @@ public sealed partial class DesktopTests
             Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(await File.ReadAllBytesAsync(opened[0]), 0, 5));
             Directory.Delete(root, true);
         });
+    }
+
+    private sealed partial class FakeApi
+    {
+        public bool FooterShown = true;
+        public Task<PrintTemplateSummary[]> PrintTemplates() => Task.FromResult(PrintKinds.All.Select(x => new PrintTemplateSummary(x.Code, x.Name, x.Description, false, null, null)).ToArray());
+        public Task<PrintTemplateResponse> PrintTemplate(string code) => Task.FromResult(PrintKinds.Find(code) is { } x
+            ? new PrintTemplateResponse(code, x.Name, x.Description, x.Variables, x.DefaultTemplate, x.DefaultTemplate, false, null, null, null) : throw new NotSupportedException());
+        public Task<PrintFooterSetting> PrintFooter() => Task.FromResult(new PrintFooterSetting(FooterShown));
+        public Task<PrintFooterSetting> SavePrintFooter(PrintFooterSetting value) { FooterShown = value.Show; return Task.FromResult(value); }
     }
 }

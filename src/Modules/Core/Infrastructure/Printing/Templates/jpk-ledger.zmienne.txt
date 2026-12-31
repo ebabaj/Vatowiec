@@ -16,6 +16,7 @@ dochod_z_zaliczek i miesiac_zaliczek (zapisane obliczenie zaliczek do porównani
 uwagi — lista uwag (u): rodzaj (do poprawy, do sprawdzenia), wstrzymuje (prawda/fałsz), pozycja, tekst.
 zmiany — różnice korekty od złożonego pliku (z): zmiana (dodany, usunięty, zmieniony), tekst.
 
-wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”; wydruk.stopka — czy drukować
+napis „Wydruk z programu…” (Ustawienia instalacji → Wydruki).
 
 FILTRY PROGRAMU: kwota, ilosc, liczba. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

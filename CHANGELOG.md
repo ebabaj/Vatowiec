@@ -11,6 +11,10 @@ danych i dostosowuje je do nowej wersji.
 - **Wydruki od razu w PDF.** Księga, ewidencje i rejestry VAT, spis z natury, zaliczki, ryczałt, środki trwałe i podsumowanie plików JPK zapisują się od razu jako pliki PDF
   w `Dokumenty\[Firma]\Raporty`. Przeglądarka już się nie otwiera: program podaje, gdzie jest plik, a obok jest przycisk „Otwórz”. W PDF jest też „Pokaż UPO” i podgląd
   szablonu wydruku. Szablony zmienione przez administratora działają bez poprawek. [Instrukcja](docs/wydruki.md).
+- **Księga: jedna strona na jednej kartce.** Dotąd długie nazwy i adresy rozciągały stronę na kilka kartek, a „Suma strony” drukowała się kilka razy. Teraz program sam dobiera liczbę
+  wpisów, więc numery stron i sumy zgadzają się z kartkami. Tak samo w ewidencjach VAT i ewidencji przychodów. Szablon zmieniony przez administratora dzieli się po staremu, dopóki nie
+  przeniesie się do niego tej poprawki.
+- **Wydruki bez stopki.** Napis „Wydruk z programu VATowiec” z datą i godziną wyłącza administrator w Ustawieniach instalacji → Wydruki. Numery stron zostają.
 - **JPK_VAT za styczeń 2026 i korekty starszych miesięcy.** Program wytwarza pliki za każdy miesiąc od stycznia 2022 i sam dobiera wzór: za okresy do stycznia 2026 JPK_V7M(2) albo
   JPK_V7K(2), a od lutego 2026 wersję (3). Dotyczy to także korekt składanych dzisiaj. Przy rozliczeniu kwartalnym deklaracja za I kwartał 2026 w pliku za marzec obejmuje też styczeń. Jeżeli
   plik za dawny miesiąc wysłał inny program, najpierw dodaj go w RAPORTY → Deklaracje. Dzięki temu powstanie korekta, a nie drugie złożenie.

@@ -64,6 +64,6 @@
 <p>Uwagi: {{ srodek.uwagi }}</p>
 {%- endif %}
 <table class="podpisy"><tr><td><span>przekazujący</span></td><td><span>przyjmujący</span></td><td><span>właściciel albo osoba upoważniona</span></td></tr></table>
-<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+<p class="male">{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.{% endif %}</p>
 </body>
 </html>

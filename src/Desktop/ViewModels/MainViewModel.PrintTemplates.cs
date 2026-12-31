@@ -28,6 +28,9 @@ public sealed partial class MainViewModel
         if (model.IsDirty) { RequestDiscard(Open); Changed(nameof(PrintTemplates)); } else Open();
     }
 
+    public Task SetPrintFooter(bool show) => printTemplates is not { } model || busy ? Task.CompletedTask
+        : Run(async () => Report(await model.SetFooter(show)));
+
     public void ClosePrintTemplates()
     {
         if (busy) return;
@@ -37,7 +40,7 @@ public sealed partial class MainViewModel
 
     public WorkspaceOperation[] PrintTemplateOperations => printTemplates is not { } p ? [] : [
         DocumentOperation("Podgląd (dane przykładowe)", "PrintTemplatePreview", () => Fire(() => PreviewPrintTemplate(p)), () => p.IsLoaded && FileOpener != null,
-            hint: "Wypełnia treść z pola (także niezapisaną) fikcyjnymi danymi i otwiera wynik w przeglądarce. Niczego nie zapisuje."),
+            hint: "Wypełnia treść z pola (także niezapisaną) fikcyjnymi danymi i otwiera wynik w PDF. Szablonu nie zapisuje."),
         DocumentOperation("Zapisz szablon", "PrintTemplateSave", () => Fire(() => Run(async () => Report(await p.Save()))), () => p.IsDirty,
             hint: "Serwer sprawdza składnię i próbne wypełnienie danymi przykładowymi — szablon z błędem nie zostanie zapisany. Zmiana obowiązuje w całej instalacji."),
         DocumentOperation("Przywróć domyślny…", "PrintTemplateReset", () => Fire(() => ResetPrintTemplate(p)), () => p.CanReset && AdministrationPrompts != null,

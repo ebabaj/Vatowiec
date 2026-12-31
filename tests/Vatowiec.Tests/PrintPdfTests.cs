@@ -34,7 +34,7 @@ public sealed class PrintPdfTests : IDisposable
     }
 
     // Rozmiary stron w punktach — po jednym na stronę.
-    private static (int Width, int Height)[] Pages(byte[] pdf)
+    internal static (int Width, int Height)[] Pages(byte[] pdf)
     {
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
         return [.. Regex.Matches(Encoding.Latin1.GetString(pdf), @"/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]")

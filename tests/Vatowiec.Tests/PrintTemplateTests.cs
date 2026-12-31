@@ -24,7 +24,7 @@ public sealed class PrintTemplateTests
         }
         var kpir = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.Kpir)!.DefaultTemplate, PrintKinds.Find(PrintKindCodes.Kpir)!.Sample(Now), CancellationToken.None);
         Assert.Contains("PODATKOWA KSIĘGA PRZYCHODÓW I ROZCHODÓW", kpir);
-        Assert.Contains("Strona 1 z 2", kpir);
+        Assert.Matches("Strona 1 z [2-9]<", kpir);
         Assert.Contains("Przeniesienie z poprzedniej strony", kpir);
         Assert.Contains("Podsumowanie miesiąca: styczeń 2026 (wpisów: 16)", kpir);
         Assert.Contains("numer identyfikujący fakturę", kpir);
@@ -57,7 +57,7 @@ public sealed class PrintTemplateTests
         var model = RevenuePrintModel.Build(new(new("Firma <Fikcyjna>", null, "0000000000"), 202602, 202604,
             [E(4, 202602, new LumpSumAmount(8.5m, 100)), E(5, 202602, new LumpSumAmount(8.5m, 50), new LumpSumAmount(12, 10)), E(6, 202602, new LumpSumAmount(3, 5)), E(7, 202603, new LumpSumAmount(8.5m, -20))],
             [new(8.5m, 1_000)], null, Now));
-        var pages = model.Pages!(2, false);
+        var pages = model.Pages!(new(2));
         Assert.Equal(4, pages.Count); // luty 2 strony, marzec 1, kwiecień bez wpisów 1
         static decimal Total(JsonNode? page, string sum) => (decimal)page![sum]!["ogolem"]!;
         Assert.Equal((160m, 0m, 160m), (Total(pages[0], "suma_strony"), Total(pages[0], "przeniesienie"), Total(pages[0], "od_poczatku_miesiaca")));
@@ -161,6 +161,67 @@ public sealed class PrintTemplateTests
         Assert.DoesNotContain("Obliczenie dochodu", html);
     }
 
+    // ADR-111 §8: bez stopki znika samo zdanie „Wydruk z programu…”, numery stron zostają — także we własnym szablonie sprzed tego ustawienia.
+    [Fact]
+    public async Task Footer_IsOptionalInEveryPrintAndOldOwnTemplates()
+    {
+        foreach (var kind in PrintKinds.All)
+        {
+            Assert.Contains("wydruk.stopka", kind.Variables);
+            var sample = kind.Sample(Now);
+            var shown = await PrintEngine.Render(kind.DefaultTemplate, sample, CancellationToken.None);
+            Assert.Contains("Wydruk z programu VATowiec", shown);
+            sample.Data["wydruk"]!["stopka"] = false;
+            var hidden = await PrintEngine.Render(kind.DefaultTemplate, sample, CancellationToken.None);
+            Assert.DoesNotContain("Wydruk z programu", hidden);
+            Assert.Equal(shown.Contains("Strona 1 z"), hidden.Contains("Strona 1 z"));
+        }
+        var model = PrintKinds.Find(PrintKindCodes.Kpir)!.Sample(Now);
+        foreach (var own in new[] { "<p>Strona 1. Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}</p>", "<p>Strona 1. Wydruk z programu VATowiec, {{wydruk.data}}</p>" })
+        {
+            model.Data["wydruk"]!["stopka"] = true;
+            Assert.Contains("Wydruk z programu VATowiec, " + model.Data["wydruk"]!["data"], await PrintEngine.Render(own, model, CancellationToken.None));
+            model.Data["wydruk"]!["stopka"] = false;
+            Assert.Equal("<p>Strona 1. </p>", await PrintEngine.Render(own, model, CancellationToken.None));
+        }
+    }
+
+    // ADR-111 §7: szacowanie wysokości wierszy i opis kolumn w szablonie.
+    [Fact]
+    public async Task PageLayout_EstimatesLinesAndStartsNewPageInTime()
+    {
+        Assert.Equal(0, PageColumn.TextLines(" ", 10));
+        Assert.Equal(1, PageColumn.TextLines("Jan Przykładowy", 10));
+        Assert.Equal(2, PageColumn.TextLines("Jan Przykładowy", 6));
+        Assert.Equal(2, PageColumn.TextLines("a\nb", 10));
+        Assert.True(PageColumn.TextLines(new string('W', 40), 10) >= 4);
+
+        var columns = PageLayout.ParseColumns("nr_dowodu+nr_ksef:6=42.5; opis=20");
+        Assert.Equal(2, columns.Length);
+        Assert.Equal(42.5m, columns[0].Width);
+        Assert.Equal([("nr_dowodu", null), ("nr_ksef", 6m)], columns[0].Parts);
+        foreach (var wrong in new[] { "opis", "opis=x", "opis=0", "=20", "opis:y=20" })
+            Assert.Contains("nie rozumiem opisu kolumny", Assert.Throws<PrintTemplateException>(() => PageLayout.ParseColumns(wrong)).Message);
+
+        // 100 mm miejsca: wiersze jednoliniowe według liczby i wysokości; wiersz wyższy od kartki dostaje własną stronę.
+        var layout = new PageLayout(1000, false, 100, 7, PageLayout.ParseColumns("opis=20"));
+        var row = new JsonObject { ["opis"] = "krótki" };
+        var space = new PageSpace(layout);
+        var count = 0;
+        while (space.Fits(row)) { space.Add(row); count++; }
+        Assert.Equal((int)(100 / layout.RowHeight(row)), count);
+        Assert.False(space.FitsSummary(1) && space.Left < layout.Lines(1));
+        space.NewPage();
+        Assert.True(space.Fits(new JsonObject { ["opis"] = string.Join(' ', Enumerable.Repeat("długi", 500)) }));
+        Assert.Null(new PageSpace(new PageLayout(5)).Left);
+
+        // Własny szablon bez wysokości dzieli się jak dawniej, a błąd w opisie kolumn jest pokazany po polsku.
+        var sample = PrintKinds.Find(PrintKindCodes.Kpir)!.Sample(Now);
+        Assert.Equal("5", await PrintEngine.Render("{% assign s = ksiega | strony: 5 %}{{ s[0].liczba_wpisow }}", sample, CancellationToken.None));
+        Assert.Contains("nie rozumiem opisu kolumny „opis”", (await Assert.ThrowsAsync<PrintTemplateException>(() =>
+            PrintEngine.Render("{% assign s = ksiega | strony: 5, wysokosc: 100, kolumny: 'opis' %}", sample, CancellationToken.None))).Message);
+    }
+
     [Fact]
     public async Task FiltersEncodingErrorsAndLimits()
     {
@@ -194,7 +255,7 @@ public sealed class PrintTemplateTests
         Assert.Equal(200m, (decimal)book["od_poczatku_roku"]!["sprzedaz"]!);
         Assert.Equal(3, book["miesiace"]!.AsArray().Count);
 
-        var pages = model.Pages!(2, false);
+        var pages = model.Pages!(new(2));
         Assert.Equal(2, pages.Count);
         var first = pages[0]!;
         Assert.Equal((2, 30m, 100m, 130m), ((int)first["liczba_wpisow"]!, (decimal)first["suma_strony"]!["sprzedaz"]!,
@@ -207,8 +268,8 @@ public sealed class PrintTemplateTests
         var march = second["wiersze"]![1]!;
         Assert.Equal((60m, 160m, 100m), ((decimal)march["suma"]!["sprzedaz"]!, (decimal)march["od_poczatku_roku"]!["sprzedaz"]!,
             (decimal)march["od_poczatku_roku_poprzednio"]!["sprzedaz"]!));
-        Assert.Equal(3, model.Pages!(100, true).Count); // każdy miesiąc od nowej strony
-        Assert.Single(model.Pages!(0, false));
+        Assert.Equal(3, model.Pages!(new(100, true)).Count); // każdy miesiąc od nowej strony
+        Assert.Single(model.Pages!(new(0)));
 
         var layout2026 = KpirPrintModel.Build(new(new PrintCompany(null, null, null), 202601, 202601, [], KpirTotals.Of([]), "uwaga", Now));
         Assert.Equal((19, true, 9, 3), ((int)layout2026.Data["ksiega"]!["wzor"]!["liczba_kolumn"]!, (bool)layout2026.Data["ksiega"]!["wzor"]!["ksef"]!,
@@ -244,7 +305,7 @@ public sealed class PrintTemplateTests
         Assert.Null(register["suma"]!["kwoty"]!["K_15"]);
         Assert.Equal(2, register["miesiace"]!.AsArray().Count);
 
-        var pages = model.Pages!(2, false);
+        var pages = model.Pages!(new(2));
         Assert.Equal(2, pages.Count);
         Assert.Equal(["wpis", "wpis"], pages[0]!["wiersze"]!.AsArray().Select(x => (string)x!["rodzaj_wiersza"]!));
         Assert.Equal((100m, 0m), ((decimal)pages[0]!["suma_strony"]!["kwoty"]!["K_19"]!, (decimal)pages[0]!["przeniesienie"]!["podatek"]!));
@@ -252,13 +313,13 @@ public sealed class PrintTemplateTests
         Assert.Equal(["wpis", "miesiac", "wpis", "miesiac"], pages[1]!["wiersze"]!.AsArray().Select(x => (string)x!["rodzaj_wiersza"]!));
         Assert.Equal((23m, 69.8m, 23.8m), ((decimal)pages[1]!["przeniesienie"]!["podatek"]!, (decimal)pages[1]!["razem"]!["podatek"]!,
             (decimal)pages[1]!["wiersze"]![1]!["suma"]!["podatek"]!));
-        Assert.Equal(2, model.Pages!(100, true).Count); // każdy miesiąc od nowej strony
+        Assert.Equal(2, model.Pages!(new(100, true)).Count); // każdy miesiąc od nowej strony
 
         // Inna kolejność (miesiące przemieszane) — bez podsumowań miesięcy na stronach.
         var mixed = VatRegisterPrintModel.Build(new(new PrintCompany(null, null, null), VatRegisterSides.Sale, "Sprzedaż", 202601, 202602, true, true,
             [rows[0], rows[3], rows[2]], Now));
         Assert.False((bool)mixed.Data["ewidencja"]!["miesiace_w_blokach"]!);
-        Assert.All(mixed.Pages!(10, false)[0]!["wiersze"]!.AsArray(), x => Assert.Equal("wpis", (string)x!["rodzaj_wiersza"]!));
+        Assert.All(mixed.Pages!(new(10))[0]!["wiersze"]!.AsArray(), x => Assert.Equal("wpis", (string)x!["rodzaj_wiersza"]!));
 
         var html = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.VatRegister)!.DefaultTemplate, model, CancellationToken.None);
         Assert.Contains("Ewidencja sprzedaży VAT — styczeń 2026 – luty 2026", html);

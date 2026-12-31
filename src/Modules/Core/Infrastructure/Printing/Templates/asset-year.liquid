@@ -60,6 +60,6 @@
 {%- if tabela.sa_niezatwierdzone %}
 <p>* odpis z planu, jeszcze niezatwierdzony.</p>
 {%- endif %}
-<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+<p class="male">{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.{% endif %}</p>
 </body>
 </html>

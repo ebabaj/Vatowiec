@@ -8,6 +8,7 @@ zestawienie.koszt, zestawienie.nie_koszt, zestawienie.uwagi (przyczyna korekty),
 zestawienie.pozycje — lista środków (p): p.lp, p.nr_inwentarzowy, p.nazwa, p.rodzaj, p.kod_rodzaju (Regular, Correction, Residual),
 p.odpis, p.koszt, p.nie_koszt.
 
-wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”; wydruk.stopka — czy drukować
+napis „Wydruk z programu…” (Ustawienia instalacji → Wydruki).
 
 FILTRY PROGRAMU: kwota, ilosc, liczba. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

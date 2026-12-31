@@ -19,6 +19,8 @@ public static class PrintTemplateEndpoints
     {
         var group = app.MapGroup("/api/v1/installation/print-templates").RequireAuthorization(InstallationAdministration.Policy);
         group.MapGet("", List);
+        group.MapGet("/footer", Footer);
+        group.MapPut("/footer", SaveFooter);
         group.MapGet("/{code}", Read);
         group.MapPut("/{code}", Save);
         group.MapDelete("/{code}", Reset);
@@ -53,14 +55,15 @@ public static class PrintTemplateEndpoints
         catch (PrintTemplateException error) { return error.Message; }
     }
 
-    private static async Task<IResult> Preview(string code, PrintTemplatePreviewRequest? value, HttpContext http, IAntiforgery csrf, TimeProvider clock)
+    private static async Task<IResult> Preview(string code, PrintTemplatePreviewRequest? value, HttpContext http, SystemDbContext system, IAntiforgery csrf, TimeProvider clock)
     {
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (PrintKinds.Find(code) is not { } kind) return Unknown();
         if (PrintEngine.SyntaxError(value?.Content) is { } syntax) return Error(400, "print_template_invalid", syntax);
         try
         {
-            return Results.Content(await PrintEngine.Render(value!.Content!, kind.Sample(clock.GetUtcNow()), http.RequestAborted), "text/html; charset=utf-8");
+            var model = await PrintFooter.Apply(system, kind.Sample(clock.GetUtcNow()), http.RequestAborted);
+            return Results.Content(await PrintEngine.Render(value!.Content!, model, http.RequestAborted), "text/html; charset=utf-8");
         }
         catch (PrintTemplateException error) { return Error(400, "print_template_invalid", error.Message); }
     }
@@ -71,6 +74,29 @@ public static class PrintTemplateEndpoints
         if (issuer == Guid.Empty || !Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || string.IsNullOrWhiteSpace(http.User.Identity?.Name))
             return null;
         return (actor, issuer, http.User.Identity.Name!);
+    }
+
+    private static async Task<IResult> Footer(SystemDbContext system, CancellationToken ct) =>
+        Results.Ok(new PrintFooterSetting(await PrintFooter.IsShown(system, ct)));
+
+    // ADR-111 §8: napis „Wydruk z programu VATowiec…” na wydrukach instalacji. Jedno pole tak/nie, więc bez wersji wiersza; historia jak szablonów.
+    private static async Task<IResult> SaveFooter(PrintFooterSetting? value, HttpContext http, SystemDbContext system, IAntiforgery csrf, TimeProvider clock)
+    {
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+        if (value is null) return Error(400, "validation_failed", "Podaj, czy drukować stopkę.");
+        if (await Actor(http, system) is not { } actor)
+            return Error(503, "audit_identity_unavailable", "Brak trwałej identyfikacji wykonawcy. Nie zapisano ustawienia.");
+        await using var transaction = await system.Database.BeginTransactionAsync(http.RequestAborted);
+        await SqlAppLock.AcquireOperation(system.Database, "PrintTemplate:" + PrintFooter.Code, "Print template lock unavailable", 10000, http.RequestAborted);
+        var row = await system.PrintTemplates.SingleOrDefaultAsync(x => x.Code == PrintFooter.Code, http.RequestAborted);
+        if (value.Show == (row is null)) return Results.Ok(value);
+        var now = clock.GetUtcNow();
+        if (row is null) system.PrintTemplates.Add(new PrintTemplate(PrintFooter.Code, PrintFooter.Off, now, actor.Name));
+        else system.PrintTemplates.Remove(row);
+        system.PrintTemplateChanges.Add(new PrintTemplateChange(PrintFooter.Code, actor.Actor, actor.Issuer, actor.Name, now, row?.Content, row is null ? PrintFooter.Off : null));
+        try { await system.SaveChangesAsync(http.RequestAborted); await transaction.CommitAsync(http.RequestAborted); }
+        catch (DbUpdateException) { return Error(503, "print_template_audit_failed", "Nie zapisano ustawienia stopki. Spróbuj ponownie."); }
+        return Results.Ok(value);
     }
 
     private static async Task<IResult> Save(string code, PrintTemplateWriteRequest? value, HttpContext http, SystemDbContext system, IAntiforgery csrf, TimeProvider clock)

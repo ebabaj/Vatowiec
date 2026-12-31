@@ -134,6 +134,13 @@ public sealed partial class DesktopTests
                 Snapshot(window, "ustawienia-" + section);
             }
             Click(window, "OpenPrintTemplates"); await Until(() => !model.IsBusy && model.IsPrintTemplatesScreen);
+            // ADR-111 §8: napis „Wydruk z programu…” wyłącza się jednym polem, bez „Zapisz szablon”.
+            var footer = await Shown<CheckBox>(window, "PrintFooter");
+            Assert.True(footer.IsChecked);
+            footer.IsChecked = false; footer.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Until(() => !model.IsBusy && !api.FooterShown && model.Message.Contains("nie będzie napisu") && footer.IsChecked == false);
+            Assert.False(model.HasUnsavedChanges);
+            Snapshot(window, "wydruki-stopka");
             model.ClosePrintTemplates(); await Until(() => model.IsScreenSection && Find<Button>(window, "OpenPrintTemplates").Classes.Contains("selected"));
             Snapshot(window, "ustawienia-wydruki");
             Click(window, "CloseGusSettings");

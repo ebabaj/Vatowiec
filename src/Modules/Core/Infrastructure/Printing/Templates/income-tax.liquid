@@ -99,6 +99,6 @@
   </tbody>
 </table>
 {%- endif %}
-<p class="male">Podstawa: {{ rozliczenie.podstawa_prawna }}. Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+<p class="male">Podstawa: {{ rozliczenie.podstawa_prawna }}. {% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.{% endif %}</p>
 </body>
 </html>

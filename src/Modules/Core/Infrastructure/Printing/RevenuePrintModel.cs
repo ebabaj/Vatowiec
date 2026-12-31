@@ -63,7 +63,7 @@ public static class RevenuePrintModel
             },
             ["wydruk"] = KpirPrintModel.Printed(data.PrintedAt)
         };
-        return new(model, (rows, _) => Pages(columns, months, rows));
+        return new(model, layout => Pages(columns, months, layout));
     }
 
     private static JsonArray ColumnList(IEnumerable<Column> columns) => new([.. columns.Select(x => (JsonNode)new JsonObject
@@ -77,15 +77,14 @@ public static class RevenuePrintModel
 
     // Wzór sumuje na stronie przychody „od początku miesiąca”, dlatego każdy miesiąc zaczyna się od nowej strony, a przeniesienie
     // na jego pierwszej stronie jest zerowe. „Ostatnia strona miesiąca” ma dodatkowo sumy od początku roku.
-    private static JsonArray Pages(Column[] columns, List<(int Period, RevenueEntryItem[] Entries, LumpSumAmount[] ToDate)> months, int rows)
+    private static JsonArray Pages(Column[] columns, List<(int Period, RevenueEntryItem[] Entries, LumpSumAmount[] ToDate)> months, PageLayout layout)
     {
-        rows = rows is < 1 or > 100_000 ? 100_000 : rows;
         var pages = new JsonArray();
         foreach (var (period, entries, toDate) in months)
         {
             LumpSumAmount[] carry = [];
-            var chunks = entries.Length == 0 ? [[]] : entries.Chunk(rows).ToArray();
-            for (var i = 0; i < chunks.Length; i++)
+            var chunks = Split(columns, entries, layout);
+            for (var i = 0; i < chunks.Count; i++)
             {
                 var sum = LumpSumAmount.Sum(chunks[i].SelectMany(Amounts));
                 var total = LumpSumAmount.Sum(carry.Concat(sum));
@@ -100,7 +99,7 @@ public static class RevenuePrintModel
                     ["przeniesienie"] = Sums(columns, carry),
                     ["od_poczatku_miesiaca"] = Sums(columns, total),
                     ["od_poczatku_roku"] = Sums(columns, toDate),
-                    ["koniec_miesiaca"] = i == chunks.Length - 1,
+                    ["koniec_miesiaca"] = i == chunks.Count - 1,
                     ["ostatnia"] = false
                 });
                 carry = total;
@@ -108,6 +107,22 @@ public static class RevenuePrintModel
         }
         pages[^1]!["ostatnia"] = true;
         foreach (var page in pages) page!["liczba_stron"] = pages.Count;
+        return pages;
+    }
+
+    private static List<RevenueEntryItem[]> Split(Column[] columns, RevenueEntryItem[] entries, PageLayout layout)
+    {
+        var pages = new List<RevenueEntryItem[]>();
+        var page = new List<RevenueEntryItem>();
+        var space = new PageSpace(layout);
+        foreach (var item in entries)
+        {
+            var entry = Entry(columns, item);
+            if (!space.Fits(entry)) { pages.Add([.. page]); page = []; space.NewPage(); }
+            page.Add(item);
+            space.Add(entry);
+        }
+        pages.Add([.. page]);
         return pages;
     }
 

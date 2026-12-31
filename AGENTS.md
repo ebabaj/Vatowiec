@@ -244,6 +244,9 @@ W zakresie ADR-110 agent sam robi commity (tytuł `ADR-110: …`) i push, bez wy
 zapisuje PDF i niczego sam nie otwiera (przy komunikacie jest „Otwórz”). Na PDF zamienia wyłącznie `PdfPrinter`, zapisuje `PrintFiles`, a ekran woła `MainViewModel.SavePrint` — nowy wydruk robi tak samo. Bez parametru firmy
 i instalacji. Biblioteka PuppeteerSharp steruje Edge albo Chrome z systemu, bez sieci; Playwright odrzucono, bo prawie podwaja instalator. Nie włączaj `Tagged` ani `Outline`: duży wydruk wtedy nie powstaje. Bez przeglądarki zostaje
 HTML z ostrzeżeniem. Podgląd pliku JPK z JpkViewer to strona do przeszukiwania i zostaje w HTML.
+**Strony i stopka wydruków (właściciel 2026-12-31: „Popraw podział księgi na strony”, „Potrzebuję mieć możliwość wyłączenia stopki”, ADR-111 §7–§8):** strona liczona przez program to jedna kartka; dzieli wyłącznie `PageSpace` według
+wymiarów podanych w szablonie (`strony: …, wysokosc, czcionka, kolumny`), a po zmianie szerokości kolumn szablonu zmień też te liczby. Nowy wydruk z sumami stron dopisz do `PrintPagesTests`. Napis „Wydruk z programu…” każdy szablon
+drukuje tylko pod warunkiem `wydruk.stopka`; ustawienie całej instalacji ma wyłącznie `PrintFooter`. Numery stron zostają zawsze.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

@@ -63,6 +63,6 @@
   </tbody>
   <tfoot><tr class="suma"><td colspan="2">Razem</td><td class="n">{{ plan.razem | kwota }}</td><td class="n">{{ plan.razem_koszt | kwota }}</td><td colspan="4"></td></tr></tfoot>
 </table>
-<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+<p class="male">{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.{% endif %}</p>
 </body>
 </html>

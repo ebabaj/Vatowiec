@@ -2,8 +2,11 @@
   VATowiec — szablon wydruku „Ewidencja VAT (sprzedaż i zakup)” (szablon domyślny programu).
   Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
   Wydruk ma trzy części: ewidencję sprzedaży, ewidencję zakupu (pętla po „ewidencje”) i podsumowanie pól deklaracji.
-  Liczba wierszy na stronie: zmień liczbę 24 poniżej (strony: 24, true — każdy miesiąc od nowej strony).
+  Dopisz „, true” po liczbie (strony: 40, true, …), aby każdy miesiąc zaczynał się od nowej strony.
   Sumy stron, przeniesienia, podsumowania miesięcy i pola deklaracji liczy program (bez wierszy FP — jak w JPK).
+  Podział na strony (filtr „strony”): najwyżej tyle wierszy i tyle, ile mieści się na kartce. wysokosc — miejsce na wiersze w mm,
+  czcionka — pismo tabeli w pt, kolumny — szerokości kolumn z długim tekstem w mm (jak w <colgroup>). Po zmianie pisma,
+  marginesów albo nagłówka zmień te liczby i sprawdź podgląd. Opis: docs/wydruki.md §3.
 {%- endcomment -%}
 <!DOCTYPE html>
 <html lang="pl">
@@ -17,9 +20,12 @@
   .strona.ostatnia { page-break-after: auto; }
   h1 { font-size: 11pt; margin: 0; }
   .naglowek { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2mm; font-size: 8pt; }
-  table { border-collapse: collapse; width: 100%; }
+  table { border-collapse: collapse; width: 100%; line-height: 1.25; }
+  tr { break-inside: avoid; }
+  tfoot { display: table-row-group; } /* sumy raz, na końcu strony */
   th, td { border: 1px solid #000; padding: 1px 2px; vertical-align: top; overflow-wrap: anywhere; }
   th { font-weight: normal; font-size: 6.5pt; text-align: center; vertical-align: middle; background: #f2f2f2; }
+  .strona > table > tbody, .strona > table > tfoot { font-size: 7pt; }
   td.n { text-align: right; white-space: nowrap; }
   td.c { text-align: center; white-space: nowrap; }
   tr.miesiac td { font-weight: bold; background: #f7f7f7; }
@@ -38,7 +44,9 @@
 <body>
 
 {%- for e in ewidencje %}
-{%- assign strony = e | strony: 24 -%}
+{%- if e.kolumny.size > 6 -%}{%- assign numer = 28 -%}{%- assign nazwa = 32 -%}{%- assign znaki = 17 -%}{%- else -%}{%- assign numer = 43 -%}{%- assign nazwa = 52 -%}{%- assign znaki = 24 -%}{%- endif -%}
+{%- capture szerokosci -%}lp+miesiac=12; nr_dowodu+nr_ksef:6+rodzaj_szczegolny:6={{ numer }}; kontrahent_nazwa+kontrahent_nip:6={{ nazwa }}; oznaczenia+zastrzezenia:6+uwagi:6={{ znaki }}{%- endcapture -%}
+{%- assign strony = e | strony: 40, wysokosc: 142, czcionka: 7, kolumny: szerokosci -%}
 {%- assign kolumny = e.kolumny -%}
 {%- if e.sprzedaz -%}{%- assign data_wiersza = "Data sprzedaży" -%}{%- assign podatek = "VAT należny" -%}
 {%- else -%}{%- assign data_wiersza = "Data wpływu" -%}{%- assign podatek = "VAT naliczony" -%}{%- endif -%}
@@ -49,6 +57,10 @@
     <div style="text-align:right"><b>{{ firma.nazwa }}</b><br>{{ firma.adres }}{% if firma.nip %} · NIP {{ firma.nip }}{% endif %}</div>
   </div>
   <table>
+    <colgroup>
+      <col style="width:12mm"><col style="width:14mm"><col style="width:14mm"><col style="width:{{ numer }}mm"><col style="width:{{ nazwa }}mm">
+      {%- for c in kolumny %}<col>{% endfor %}{% if e.wedlug_stawek %}<col><col>{% endif %}<col><col style="width:{{ znaki }}mm">
+    </colgroup>
     <thead>
       <tr>
         <th>Lp.</th><th>{{ data_wiersza }}</th><th>Data wystawienia</th>
@@ -67,13 +79,12 @@
         <td class="c">{{ w.data }}</td>
         <td class="c">{{ w.data_wystawienia }}</td>
         <td>{{ w.nr_dowodu }}{% if w.nr_ksef %}<br><span class="male">{{ w.nr_ksef }}</span>{% endif %}
-          {%- if w.rodzaj != "zwykły" %}<br><span class="male">{{ w.rodzaj }}</span>{% endif %}</td>
+          {%- if w.rodzaj_szczegolny %}<br><span class="male">{{ w.rodzaj }}</span>{% endif %}</td>
         <td>{{ w.kontrahent_nazwa }}{% if w.kontrahent_nip %}<br><span class="male">{{ w.kontrahent_kraj }} {{ w.kontrahent_nip }}</span>{% endif %}</td>
         {%- for c in kolumny %}<td class="n">{{ w.kwoty[c.pole] | kwota }}</td>{% endfor %}
         {%- if e.wedlug_stawek %}<td class="n">{{ w.netto_wedlug_stawek | kwota }}</td><td class="n">{{ w.vat_wedlug_stawek | kwota }}</td>{% endif %}
         <td class="n">{{ w.podatek | kwota }}</td>
-        <td>{{ w.oznaczenia }}{% unless w.w_sumach %} <span class="male">(poza sumami)</span>{% endunless %}
-          {%- unless w.do_jpk %} <span class="male">(poza JPK — rejestr {{ w.rejestr }})</span>{% endunless %}{% if w.uwagi %}<br><span class="male">{{ w.uwagi }}</span>{% endif %}</td>
+        <td>{{ w.oznaczenia }}{% if w.zastrzezenia %}<br><span class="male">{{ w.zastrzezenia }}</span>{% endif %}{% if w.uwagi %}<br><span class="male">{{ w.uwagi }}</span>{% endif %}</td>
       </tr>
       {%- else %}
       <tr class="miesiac">
@@ -110,7 +121,7 @@
     </tfoot>
   </table>
   <div class="stopka">
-    <span>Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}</span>
+    <span>{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}{% endif %}</span>
     <span>{{ e.nazwa }} — strona {{ strona.numer }} z {{ strona.liczba_stron }}</span>
   </div>
 </div>
@@ -139,7 +150,7 @@
   <p class="male">Podsumowanie nie uwzględnia danych wpisywanych przy tworzeniu pliku JPK (nadwyżka z poprzedniej deklaracji — P_39,
     ulga na kasy rejestrujące, zwrot), dlatego nie podaje kwoty do wpłaty ani do przeniesienia — te pokazuje okno RAPORTY → Plik JPK_VAT.</p>
   <div class="stopka">
-    <span>Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}</span>
+    <span>{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}{% endif %}</span>
     <span>Podsumowanie</span>
   </div>
 </div>

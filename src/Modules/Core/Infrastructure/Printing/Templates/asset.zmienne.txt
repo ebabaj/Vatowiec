@@ -12,6 +12,7 @@ miesiąc bez zatwierdzonego odpisu, puste, gdy wszystkie są zatwierdzone);
 data_wykreslenia, przyczyna_wykreslenia, dokument_wykreslenia (puste, gdy środek jest używany).
 
 firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firmy) na dzień, którego dotyczy wydruk.
-wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”; wydruk.stopka — czy drukować
+napis „Wydruk z programu…” (Ustawienia instalacji → Wydruki).
 
 FILTRY PROGRAMU: kwota, ilosc, liczba. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

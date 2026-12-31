@@ -36,7 +36,7 @@ public static class VatRegisterPrintModel
 
     // Jedna strona ewidencji (obiekt „ewidencja” szablonu) i jej podział na strony — także jako część wydruku całej
     // ewidencji VAT (VatRecordsPrintModel).
-    public static (JsonObject Register, Func<int, bool, JsonArray> Pages) Part(VatRegisterPrintData data)
+    public static (JsonObject Register, Func<PageLayout, JsonArray> Pages) Part(VatRegisterPrintData data)
     {
         var sale = data.Side != VatRegisterSides.Purchase;
         var fields = VatEntryTable.Fields(sale);
@@ -69,15 +69,15 @@ public static class VatRegisterPrintModel
             ["wpisy"] = new JsonArray([.. rows.Select((x, i) => (JsonNode)Entry(x, i + 1, sale))]),
             ["miesiace"] = new JsonArray([.. months])
         };
-        return (register, (perPage, monthly) => Pages(rows, sale, grouped, perPage, monthly));
+        return (register, layout => Pages(rows, sale, grouped, layout));
     }
 
-    // Strony: wiersze po kolei (najwyżej „perPage” na stronie); gdy miesiące idą blokami i jest ich kilka — po ostatnim
-    // wierszu miesiąca wiersz podsumowania miesiąca (nie liczy się do „perPage”). Na każdej stronie: suma strony,
+    // Strony: wiersze po kolei (najwyżej „Rows” na stronie i tyle, ile mieści kartka — PageSpace); gdy miesiące idą blokami i jest ich kilka — po ostatnim
+    // wierszu miesiąca wiersz podsumowania miesiąca (nie liczy się do „Rows”). Na każdej stronie: suma strony,
     // przeniesienie z poprzedniej strony i razem (od początku wydruku).
-    private static JsonArray Pages(Row[] rows, bool sale, bool grouped, int perPage, bool monthly)
+    private static JsonArray Pages(Row[] rows, bool sale, bool grouped, PageLayout layout)
     {
-        perPage = perPage is < 1 or > 100_000 ? 100_000 : perPage;
+        var space = new PageSpace(layout);
         var summaries = grouped && rows.Select(x => x.Item.Period).Distinct().Count() > 1;
         var pages = new JsonArray();
         var carried = new List<Row>();
@@ -94,25 +94,28 @@ public static class VatRegisterPrintModel
                 ["suma_strony"] = Sums(onPage, sale),
                 ["przeniesienie"] = Sums(carried, sale),
                 ["razem"] = Sums(total, sale),
+                ["wolne_miejsce"] = space.Left,
                 ["ostatnia"] = false
             });
-            carried = [.. total]; current = []; onPage = [];
+            carried = [.. total]; current = []; onPage = []; space.NewPage();
         }
         for (var i = 0; i < rows.Length; i++)
         {
-            if (onPage.Count == perPage) Close();
             var entry = Entry(rows[i], i + 1, sale);
             entry["rodzaj_wiersza"] = "wpis";
+            var lastOfMonth = i == rows.Length - 1 || rows[i + 1].Item.Period != rows[i].Item.Period;
+            if (!space.Fits(entry, summaries && lastOfMonth ? 1 : 0)) Close();
             current.Add(entry);
             onPage.Add(rows[i]);
-            var lastOfMonth = i == rows.Length - 1 || rows[i + 1].Item.Period != rows[i].Item.Period;
+            space.Add(entry);
             if (summaries && lastOfMonth)
             {
                 var period = rows[i].Item.Period;
                 var summary = Month(period, [.. rows.Where(x => x.Item.Period == period)], sale, withEntries: false);
                 summary["rodzaj_wiersza"] = "miesiac";
                 current.Add(summary);
-                if (monthly && i < rows.Length - 1) Close();
+                space.AddSummary(1);
+                if (layout.Monthly && i < rows.Length - 1) Close();
             }
         }
         Close();
@@ -169,6 +172,12 @@ public static class VatRegisterPrintModel
         return amounts.Where(a => net.Contains(a.Field)).Sum(a => a.Amount);
     }
 
+    private static string? Reservations(Row row)
+    {
+        var text = (row.Counted ? "" : "(poza sumami) ") + (row.Item.ExportToJpk ? "" : $"(poza JPK — rejestr {row.Item.VatRegisterName})");
+        return text.Length == 0 ? null : text.TrimEnd();
+    }
+
     private static JsonObject Entry(Row row, int number, bool sale)
     {
         var x = row.Item;
@@ -195,9 +204,11 @@ public static class VatRegisterPrintModel
             ["kontrahent_kraj"] = x.CounterpartyCountry,
             ["kontrahent_kod"] = x.CounterpartyCode,
             ["rodzaj"] = VatEntryEventKinds.Label(x.EventKind),
+            ["rodzaj_szczegolny"] = x.EventKind == VatEntryEventKinds.Regular ? null : VatEntryEventKinds.Label(x.EventKind),
             ["do_jpk"] = x.ExportToJpk,
             ["w_sumach"] = row.Counted,
             ["oznaczenia"] = string.Join(" ", x.Markers),
+            ["zastrzezenia"] = Reservations(row),
             ["kwoty"] = amounts,
             ["netto"] = Net(x.Amounts, sale),
             ["podatek"] = x.TaxTotal,

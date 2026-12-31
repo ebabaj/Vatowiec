@@ -31,3 +31,6 @@ public sealed record PrintTemplateResponse(string Code, string Name, string Desc
 public sealed record PrintTemplateWriteRequest(string? Content, string? RowVersion);
 
 public sealed record PrintTemplatePreviewRequest(string? Content);
+
+// ADR-111 §8: czy na wydrukach instalacji drukować „Wydruk z programu VATowiec, data i godzina”.
+public sealed record PrintFooterSetting(bool Show);

@@ -16,5 +16,5 @@ public static class PrintTemplateStore
 
     // Wydruk firmy: szablon instalacji i dane — wynik HTML.
     public static async Task<string> Render(SystemDbContext system, string code, PrintModel model, CancellationToken ct) =>
-        await PrintEngine.Render(await Content(system, code, ct), model, ct);
+        await PrintEngine.Render(await Content(system, code, ct), await PrintFooter.Apply(system, model, ct), ct);
 }

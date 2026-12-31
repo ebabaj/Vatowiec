@@ -76,7 +76,7 @@
 {%- endif %}
 <p class="podpis">Podpis właściciela zakładu (wspólników): ______________________________</p>
 {%- if spis.podstawa %}
-<p class="male">{{ spis.podstawa }}. Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }}.</p>
+<p class="male">{{ spis.podstawa }}. {% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }}.{% endif %}</p>
 {%- endif %}
 </body>
 </html>

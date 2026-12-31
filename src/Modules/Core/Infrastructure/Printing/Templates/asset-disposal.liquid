@@ -58,6 +58,6 @@
   </tbody>
 </table>
 <table class="podpisy"><tr><td><span>osoba odpowiedzialna</span></td><td><span>sporządził(a)</span></td><td><span>właściciel albo osoba upoważniona</span></td></tr></table>
-<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+<p class="male">{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.{% endif %}</p>
 </body>
 </html>

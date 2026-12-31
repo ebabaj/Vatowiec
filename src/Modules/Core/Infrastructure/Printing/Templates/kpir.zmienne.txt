@@ -15,8 +15,12 @@ suma, od_poczatku_roku_poprzednio, od_poczatku_roku).
 
 PODZIAŁ NA STRONY (liczy program):
 {% assign strony = ksiega | strony: 22 %} — 22 wpisy na stronie; strony: 22, true — każdy miesiąc od nowej strony.
+Strony na miarę kartki: {% assign strony = ksiega | strony: 40, wysokosc: 140, czcionka: 7, kolumny: "nr_dowodu=28; uwagi=20" %}
+— wysokosc: miejsce na wiersze w mm; czcionka: pismo tabeli w pt; kolumny: pola i szerokości kolumn w mm („+” — tekst od nowej
+linii, „:6” — mniejsze pismo w pt). Program sam zaczyna nową stronę, zanim zabraknie miejsca. Opis: docs/wydruki.md §3.
 Każda strona: strona.numer, strona.liczba_stron, strona.ostatnia, strona.liczba_wpisow, strona.wiersze,
-strona.suma_strony, strona.przeniesienie (z poprzedniej strony), strona.razem_od_poczatku_roku.
+strona.suma_strony, strona.przeniesienie (z poprzedniej strony), strona.razem_od_poczatku_roku, strona.wolne_miejsce (mm,
+tylko przy podanej wysokości).
 strona.wiersze — wpisy (w.rodzaj_wiersza == "wpis") i po ostatnim wpisie miesiąca podsumowanie miesiąca
 (w.rodzaj_wiersza == "miesiac": w.nazwa, w.okres, w.liczba_wpisow, w.suma, w.od_poczatku_roku_poprzednio, w.od_poczatku_roku).
 
@@ -27,7 +31,8 @@ razem_wydatki, kolumna_wolna, opis_kolumny_wolnej, br (koszt B+R), opis_br, uwag
 SUMY (suma, przeniesienie, razem…): sprzedaz, pozostale_przychody, razem_przychod, zakup_towarow, koszty_uboczne,
 wynagrodzenia, pozostale_wydatki, razem_wydatki, kolumna_wolna, br. Pole wybrane z listy: {{ s[p] | kwota }}.
 
-wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”; wydruk.stopka — czy drukować
+napis „Wydruk z programu…” (Ustawienia instalacji → Wydruki).
 
 FILTRY PROGRAMU: kwota (2 miejsca po przecinku), ilosc (do 4 miejsc), liczba (do 2 miejsc; liczba: 3 — 3 miejsca),
 strony. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

@@ -84,16 +84,16 @@ public static class KpirPrintModel
             ["ksiega"] = book,
             ["wydruk"] = Printed(data.PrintedAt)
         };
-        return new(model, (rows, monthly) => Pages(monthRows, data.Before, rows, monthly));
+        return new(model, layout => Pages(monthRows, data.Before, layout));
     }
 
-    // Strony: wpisy po kolei (najwyżej „rows” na stronie), po ostatnim wpisie miesiąca — wiersz podsumowania miesiąca
-    // (nie liczy się do „rows”). Na każdej stronie: suma strony, przeniesienie z poprzedniej strony (pierwsza — sumy od
+    // Strony: wpisy po kolei (najwyżej „Rows” na stronie i tyle, ile mieści kartka — PageSpace), po ostatnim wpisie miesiąca — wiersz podsumowania miesiąca
+    // (nie liczy się do „Rows”). Na każdej stronie: suma strony, przeniesienie z poprzedniej strony (pierwsza — sumy od
     // początku roku do miesiąca przed pierwszym drukowanym) i razem od początku roku (wzór księgi).
     private static JsonArray Pages(List<(int Period, KpirEntryItem[] Entries, KpirTotals Sum, KpirTotals PreviousToDate, KpirTotals ToDate)> months,
-        KpirTotals before, int rows, bool monthly)
+        KpirTotals before, PageLayout layout)
     {
-        rows = rows is < 1 or > 100_000 ? 100_000 : rows;
+        var space = new PageSpace(layout);
         var pages = new JsonArray();
         var carry = before;
         var current = new List<JsonNode>();
@@ -110,25 +110,29 @@ public static class KpirPrintModel
                 ["suma_strony"] = Sums(sum),
                 ["przeniesienie"] = Sums(carry),
                 ["razem_od_poczatku_roku"] = Sums(total),
+                ["wolne_miejsce"] = space.Left,
                 ["ostatnia"] = last
             });
-            carry = total; current = []; pageEntries = [];
+            carry = total; current = []; pageEntries = []; space.NewPage();
         }
         for (var m = 0; m < months.Count; m++)
         {
             var month = months[m];
             for (var i = 0; i < month.Entries.Length; i++)
             {
-                if (pageEntries.Count == rows) Close(false);
                 var entry = Entry(month.Entries[i]);
                 entry["rodzaj_wiersza"] = "wpis";
+                if (!space.Fits(entry, i == month.Entries.Length - 1 ? 2 : 0)) Close(false);
                 current.Add(entry);
+                space.Add(entry);
                 pageEntries.Add(month.Entries[i].Entry);
             }
             var summary = Month(month.Period, month.Entries, month.Sum, month.PreviousToDate, month.ToDate, withEntries: false);
             summary["rodzaj_wiersza"] = "miesiac";
+            if (!space.FitsSummary(2)) Close(false); // tylko miesiąc bez wpisów
             current.Add(summary);
-            if (monthly && m < months.Count - 1) Close(false);
+            space.AddSummary(2);
+            if (layout.Monthly && m < months.Count - 1) Close(false);
         }
         Close(true);
         pages[^1]!["ostatnia"] = true;
@@ -219,7 +223,8 @@ public static class KpirPrintModel
         {
             ["data"] = local.ToString("dd.MM.yyyy", Polish),
             ["godzina"] = local.ToString("HH:mm", Polish),
-            ["program"] = "VATowiec"
+            ["program"] = "VATowiec",
+            ["stopka"] = true // wyłącza ją administrator instalacji (PrintFooter)
         };
     }
 

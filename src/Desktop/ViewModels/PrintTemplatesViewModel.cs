@@ -38,6 +38,8 @@ public sealed class PrintTemplatesViewModel(IVatowiecApiClient api) : INotifyPro
             Changed(); Changed(nameof(IsDirty)); Changed(nameof(StateText));
         }
     }
+    // „Wydruk z programu VATowiec, data i godzina” na wszystkich wydrukach (ADR-111 §8) — zapis od razu, niezależnie od szablonu.
+    public bool ShowsFooter { get; private set; } = true;
     public string Variables => current?.Variables ?? "";
     public string Description => current?.Description ?? "";
     // Porównanie bez różnicy końców linii (serwer zapisuje \n, pole tekstowe może oddać \r\n).
@@ -53,6 +55,8 @@ public sealed class PrintTemplatesViewModel(IVatowiecApiClient api) : INotifyPro
     public async Task Load(string? code = null)
     {
         kinds = await api.PrintTemplates();
+        ShowsFooter = (await api.PrintFooter()).Show;
+        Changed(nameof(ShowsFooter));
         var chosen = code ?? current?.Code ?? kinds.FirstOrDefault()?.Code;
         Changed(nameof(Kinds));
         if (chosen != null) await Open(chosen);
@@ -61,6 +65,14 @@ public sealed class PrintTemplatesViewModel(IVatowiecApiClient api) : INotifyPro
     public async Task Open(string code)
     {
         Apply(await api.PrintTemplate(code));
+    }
+
+    public async Task<string> SetFooter(bool show)
+    {
+        try { ShowsFooter = (await api.SavePrintFooter(new(show))).Show; }
+        finally { Changed(nameof(ShowsFooter)); }
+        return ShowsFooter ? "Na następnych wydrukach będzie napis „Wydruk z programu VATowiec” z datą i godziną."
+            : "Na następnych wydrukach nie będzie napisu „Wydruk z programu VATowiec” z datą i godziną.";
     }
 
     public async Task<string> Save()

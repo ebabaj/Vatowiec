@@ -14,14 +14,18 @@ e.liczba_wierszy_jpk, e.suma (kwoty.<pole>, netto, podatek), e.wpisy, e.miesiace
 
 PODZIAŁ NA STRONY — osobno dla każdej części (liczy program):
 {% for e in ewidencje %}{% assign strony = e | strony: 24 %} … {% endfor %} — 24 wiersze na stronie; strony: 24, true —
-każdy miesiąc od nowej strony. Strona: numer, liczba_stron, ostatnia, liczba_wierszy, wiersze, suma_strony, przeniesienie,
-razem. Wiersze: w.rodzaj_wiersza == "wpis" (wiersz ewidencji) albo "miesiac" (podsumowanie miesiąca: nazwa, okres,
+każdy miesiąc od nowej strony.
+Strony na miarę kartki: {% assign strony = e | strony: 40, wysokosc: 140, czcionka: 7, kolumny: "nr_dowodu=28; uwagi=20" %}
+— wysokosc: miejsce na wiersze w mm; czcionka: pismo tabeli w pt; kolumny: pola i szerokości kolumn w mm („+” — tekst od nowej
+linii, „:6” — mniejsze pismo w pt). Program sam zaczyna nową stronę, zanim zabraknie miejsca. Opis: docs/wydruki.md §3.
+Strona: numer, liczba_stron, ostatnia, liczba_wierszy, wiersze, suma_strony, przeniesienie,
+razem, wolne_miejsce (mm, tylko przy podanej wysokości). Wiersze: w.rodzaj_wiersza == "wpis" (wiersz ewidencji) albo "miesiac" (podsumowanie miesiąca: nazwa, okres,
 liczba_wierszy, suma).
 
 WIERSZ (w): nr, lp (Lp. w pliku JPK; pusto — wiersz nie trafi do JPK), miesiac, okres, rejestr, dokument, nr_dowodu,
 nr_ksef, oznaczenie_ksef, data, data_wystawienia, data_sprzedazy, data_wplywu, kontrahent_nazwa, kontrahent_nip,
 kontrahent_kraj, kontrahent_kod, rodzaj, do_jpk, w_sumach (fałsz dla FP), oznaczenia, kwoty.<pole>, netto, podatek,
-waluta, kurs, odliczenie_procent, opis, uwagi. Kwota pola z pętli kolumn: {{ w.kwoty[c.pole] | kwota }}.
+waluta, kurs, odliczenie_procent, opis, uwagi, rodzaj_szczegolny, zastrzezenia. Kwota pola z pętli kolumn: {{ w.kwoty[c.pole] | kwota }}.
 Sumy części nie obejmują wierszy FP (jak w JPK); wiersze poza JPK (np. rejestr bez odliczenia) są w sumach części.
 
 DEKLARACJA — pola części deklaracyjnej JPK_V7 liczone jak w generatorze pliku JPK: suma pola K bez wierszy FP,
@@ -32,7 +36,8 @@ deklaracja.naliczony (P_48 bez nadwyżki z poprzedniej deklaracji), deklaracja.r
 deklaracja.wiersze_sprzedazy, deklaracja.wiersze_zakupu (wiersze do JPK), deklaracja.wiersze_poza_jpk.
 Wydruk nie zna danych wpisywanych przy tworzeniu pliku JPK (P_39, ulga na kasy, zwrot) — nie podaje kwoty do wpłaty.
 
-wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”; wydruk.stopka — czy drukować
+napis „Wydruk z programu…” (Ustawienia instalacji → Wydruki).
 
 FILTRY PROGRAMU: kwota (2 miejsca po przecinku), ilosc (do 4 miejsc), liczba (do 2 miejsc; liczba: 0 — bez groszy),
 strony. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.
