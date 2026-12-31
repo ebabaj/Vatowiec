@@ -4,7 +4,7 @@
              xmlns:contracts="using:Vatowiec.SharedContracts"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.IncomeTaxView" x:DataType="vm:MainViewModel">
-  <!-- ADR-084 §7, ADR-079 §10: DOKUMENTY → Zaliczki na podatek dochodowy — rok i podatnik nad tabelą, jedna tabela zależna od
+  <!-- ADR-084 §7, ADR-079 §10: DOKUMENTY → Zaliczki na podatek dochodowy — rok i podatnik (albo wszyscy, §11.8) nad tabelą, jedna tabela zależna od
        widoku (wszystkie miesiące roku, przy zaliczkach kwartalnych z wyróżnionymi podsumowaniami kwartałów), pod nią obliczenie zaznaczonego okresu i uwagi (wstrzymujące pomarańczowe, informacje zielone). -->
   <desktop:WorkScreen DataContext="{Binding IncomeTax}" x:DataType="vm:IncomeTaxViewModel" Title="Zaliczki na podatek dochodowy" AutomationProperties.AutomationId="IncomeTaxScreen"
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxOperations}">
@@ -14,7 +14,7 @@
         <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding Year, Mode=TwoWay}" Width="90" Margin="0,0,12,4" AutomationProperties.AutomationId="IncomeTaxYear"/>
         <TextBlock Text="Podatnik" VerticalAlignment="Center" Margin="0,0,6,4" IsVisible="{Binding HasManyOwners}"/>
         <ComboBox ItemsSource="{Binding OwnerChoices}" SelectedItem="{Binding Owner, Mode=TwoWay}" Width="240" Margin="0,0,12,4" IsVisible="{Binding HasManyOwners}"
-                  ToolTip.Tip="Właściciele z karty własnej firmy (Kontakty → Właściciel). Każdy wspólnik ma osobne rozliczenie."
+                  ToolTip.Tip="Właściciele z karty własnej firmy (Kontakty → Właściciel). Każdy wspólnik ma osobne rozliczenie; „Wszyscy podatnicy” pokazuje je w jednej tabeli, a operacje dotyczą wtedy zaznaczonego wiersza."
                   AutomationProperties.AutomationId="IncomeTaxOwner"/>
         <TextBlock Text="{Binding TermsText}" ToolTip.Tip="{Binding TermsHint}" Opacity="0.8" VerticalAlignment="Center" Margin="0,0,12,4" AutomationProperties.AutomationId="IncomeTaxTerms"/>
         <TextBlock Text="{Binding ViewTitle}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,4" AutomationProperties.AutomationId="IncomeTaxViewTitle"/>

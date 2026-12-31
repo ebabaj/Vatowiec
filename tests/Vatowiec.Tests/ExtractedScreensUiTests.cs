@@ -467,6 +467,61 @@ public sealed partial class DesktopTests
         });
     }
 
+    // ADR-084 §11.8: „Wszyscy podatnicy” wybrani z listy nad tabelą — trzech wspólników w jednej tabeli z własnym układem kolumn, operacje dla zaznaczonego
+    // wiersza, wpłata wpisana w komórce i powrót z widoku jednego podatnika oraz z księgi do tego samego widoku.
+    [RealSecurityUiFact]
+    public Task IncomeTax_EveryTaxpayerInOneTable_InRealWindow()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "ViewDocuments", "EditDocuments"], Partners = new() };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
+            await model.OpenIncomeTax();
+            model.IncomeTax!.Year = 2027;
+            var rows = await Shown<ListBox>(window, "IncomeTaxRows");
+            await Until(() => rows.ItemCount == 12 && model.IncomeTax.Year == 2027);
+            var owners = await Shown<ComboBox>(window, "IncomeTaxOwner");
+            Assert.Equal(4, owners.ItemCount);
+            owners.SelectedIndex = 0;
+            await Until(() => rows.ItemCount == 38 && model.IncomeTax.IsEveryone && model.StatusCountText == "Miesiące: 36 · kwartały: 2");
+            Assert.Equal((TaxYearViewModel.EveryoneChoice, "IncomeTaxEveryone", "Podatnik"), (owners.SelectedItem, model.IncomeTaxTableId, model.IncomeTaxColumns[0].Label));
+            await Until(() => rows.GetVisualDescendants().OfType<TextBlock>().Any(x => x.IsEffectivelyVisible && x.Text == "Anna Fikcyjna"));
+            Snapshot(window, "zaliczki-wszyscy");
+
+            // Zaznaczony wiersz wskazuje osobę i okres: zapis, wpłaty, powrót.
+            var celina = model.IncomeTax.Rows.First(x => x.ContactId == 3 && !x.IsSummary);
+            rows.SelectedItem = celina; rows.ScrollIntoView(celina);
+            await Until(() => model.IncomeTax.Current == celina && Find<TextBlock>(window, "IncomeTaxTerms").Text!.StartsWith("Celina Fikcyjna", StringComparison.Ordinal));
+            Assert.Equal(TaxYearViewModel.EveryoneChoice, owners.SelectedItem);
+            Click(window, "IncomeTaxSave");
+            await Until(() => api.Partners!.Saved is { ContactId: 3, Period: 202701 } && Equals(model.IncomeTax.Current?.Cell("State"), "zapisano"));
+            Assert.Equal(model.IncomeTax.Current, rows.SelectedItem);
+            Snapshot(window, "zaliczki-wszyscy-zaznaczony");
+            Click(window, "IncomeTaxPayments");
+            await Until(() => model.IncomeTax.View == TaxYearViewModel.Payments && owners.SelectedItem is TaxCodeChoice { Label: "Celina Fikcyjna" });
+            Click(window, "IncomeTaxBack");
+            await Until(() => model.IncomeTax.IsEveryone && model.IncomeTax.Current?.Key == celina.Key && rows.ItemCount == 38);
+
+            // Kwartał wspólnika kwartalnego i wpłata w jego wierszu.
+            var month = model.IncomeTax.Rows.First(x => x.ContactId == 2);
+            rows.SelectedItem = month;
+            await Until(() => model.IncomeTax.Current == month);
+            Assert.False(Find<Button>(window, "IncomeTaxSave").IsEffectivelyEnabled);
+            Click(window, "IncomeTaxQuarter");
+            await Until(() => model.IncomeTax.Current is { IsSummary: true, ContactId: 2 });
+            await model.IncomeTax.WriteCell(model.IncomeTax.Current!, "Paid", "300");
+            await model.IncomeTax.WriteCell(model.IncomeTax.Current!, "PaidOn", "20.04.2027");
+            await Until(() => api.Partners!.Items.Count == 1 && model.IncomeTax.Current is { IsSummary: true, ContactId: 2 } row && Equals(row.Cell("Paid"), 300m) && rows.SelectedItem == row);
+            Snapshot(window, "zaliczki-wszyscy-wplata");
+
+            // Zamknięcie i ponowne otwarcie ekranu pamięta wybór w tej firmie.
+            Click(window, "IncomeTaxClose");
+            await Until(() => model.IsDashboard);
+            await model.OpenIncomeTax();
+            await Until(() => model.IncomeTax is { IsEveryone: true, Year: 2027, ContactId: 2 } && rows.ItemCount == 38);
+        });
+    }
+
     // ADR-085 §5: ryczałt — okresy i obliczenie, zapis, wpłata, najem, ustawienia roku i przejście do ewidencji przychodów.
     [RealSecurityUiFact]
     public Task LumpSum_PeriodsRentsAndRecords_InRealWindow()
@@ -679,12 +734,15 @@ public sealed partial class DesktopTests
         public Task<AssetStatementItem[]> AssetStatements(Guid companyId, int? year) => Asset.AssetStatements(companyId, year);
         public Task<AssetStatementItem> ApproveAssetStatement(Guid companyId, AssetStatementRequest value) => Asset.ApproveAssetStatement(companyId, value);
         public readonly IncomeTaxFakeApi IncomeTax = new();
-        public Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => IncomeTax.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
-        public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => IncomeTax.IncomeTaxHistory(companyId, contactId, period);
-        public Task<IncomeTaxUnpaidCandidate[]> IncomeTaxUnpaid(Guid companyId, int year, int contactId) => IncomeTax.IncomeTaxUnpaid(companyId, year, contactId);
-        public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value) => IncomeTax.SaveIncomeTax(companyId, value);
-        public Task SaveIncomeTaxItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => IncomeTax.SaveIncomeTaxItem(companyId, path, id, value);
-        public Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) => IncomeTax.DeleteIncomeTaxItem(companyId, path, id, rowVersion);
+        public PartnersFakeApi? Partners; // spółka trzech wspólników zamiast jednego podatnika
+        private IVatowiecApiClient Pit => Partners ?? (IVatowiecApiClient)IncomeTax;
+        public Task<IncomeTaxYearResponse[]> IncomeTaxEveryone(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory) => Pit.IncomeTaxEveryone(companyId, year, yearEndInventory);
+        public Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => Pit.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
+        public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => Pit.IncomeTaxHistory(companyId, contactId, period);
+        public Task<IncomeTaxUnpaidCandidate[]> IncomeTaxUnpaid(Guid companyId, int year, int contactId) => Pit.IncomeTaxUnpaid(companyId, year, contactId);
+        public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value) => Pit.SaveIncomeTax(companyId, value);
+        public Task SaveIncomeTaxItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => Pit.SaveIncomeTaxItem(companyId, path, id, value);
+        public Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) => Pit.DeleteIncomeTaxItem(companyId, path, id, rowVersion);
     }
 
     private static async Task InRealWindow(IVatowiecApiClient api, string user, Func<Window, MainViewModel, Task> body, LocalBackups? backups = null)

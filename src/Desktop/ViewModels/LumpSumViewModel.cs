@@ -37,7 +37,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
 
     // --- Widok ---
 
-    protected override void ResetChoice()
+    protected override void ResetChoice(bool keep)
     {
         choosing = false; ratesPeriod = null;
         if (view == Rates) view = Periods;
@@ -132,7 +132,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
 
     private IncomeTaxTableRow PeriodRow(LumpSumPeriodRow item)
     {
-        var payment = PaymentCells(item.Values.Period, PaymentsOf(item.Values.Period));
+        var payment = PaymentCells(data?.ContactId, item.Values.Period, PaymentsOf(item.Values.Period));
         return new(Periods, item, column => column switch
         {
             "Paid" or "PaidOn" or "PaymentNotes" => payment(column),
@@ -436,7 +436,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
         switch (row.Item)
         {
             case LumpSumPeriodRow period:
-                await WritePayment(period.Values.Period, data?.Mode, PaymentsOf(period.Values.Period), column, value, (id, request) => api.SaveLumpSumItem(companyId, LumpSumItems.Payments, id, request));
+                await WritePayment(contactId, period.Values.Period, data?.Mode, PaymentsOf(period.Values.Period), column, value, (id, request) => api.SaveLumpSumItem(companyId, LumpSumItems.Payments, id, request));
                 return;
             case TaxOwnCell cell:
                 await WriteOwn(cell, column, value, (id, request) => api.SaveLumpSumItem(companyId, LumpSumItems.Own, id, request), (id, version) => api.DeleteLumpSumItem(companyId, LumpSumItems.Own, id, version));

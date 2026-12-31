@@ -9,7 +9,7 @@ namespace Vatowiec.Desktop.ViewModels;
 public sealed partial class MainViewModel
 {
     private IncomeTaxViewModel? incomeTax;
-    private (Guid Company, int Year, int? Contact)? incomeTaxChoice; // wybór z ostatniego otwarcia — powrót z księgi wraca do niego
+    private (Guid Company, int Year, int? Contact, bool Everyone)? incomeTaxChoice; // wybór z ostatniego otwarcia — powrót z księgi wraca do niego
     public IncomeTaxViewModel? IncomeTax => incomeTax;
     public bool IsIncomeTaxScreen => IsWorkspace && incomeTax != null;
     public string IncomeTaxTableId => incomeTax?.TableId ?? IncomeTaxViewModel.TableOf(IncomeTaxViewModel.Periods);
@@ -26,7 +26,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         var last = incomeTaxChoice is { } choice && choice.Company == selectedCompany.CompanyId ? incomeTaxChoice : null;
-        incomeTax = new IncomeTaxViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact) { Abandoned = ListAbandoned() };
+        incomeTax = new IncomeTaxViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact, everyone: last?.Everyone == true) { Abandoned = ListAbandoned() };
         var opened = incomeTax;
         var table = opened.TableId;
         opened.PropertyChanged += (_, _) =>
@@ -54,25 +54,25 @@ public sealed partial class MainViewModel
             hint: "Wpłata zaliczki za zaznaczony okres — kwotę i datę sprawdzasz przed zapisem."),
         DocumentOperation("Przelew do urzędu", "IncomeTaxTransfer", () => Fire(() => OpenTaxPayment(TaxDeadlineKinds.IncomeTax, t.ShownPeriod!.Value, t.ContactId)), () => t.ShownPeriod != null,
             hint: "Numer rachunku podatkowego, tytuł przelewu i kod QR za zaznaczony okres. „Zamknij” wraca do zaliczek."),
-        .. t.IsQuarterly ? new[] { DocumentOperation("Obliczenie kwartału", "IncomeTaxQuarter", t.ShowQuarter, () => t.QuarterRow != null,
+        .. t.OffersQuarter ? new[] { DocumentOperation("Obliczenie kwartału", "IncomeTaxQuarter", t.ShowQuarter, () => t.QuarterRow != null,
             hint: "Przechodzi z miesiąca do podsumowania jego kwartału — tam jest obliczenie zaliczki krok po kroku i wpłata.") } : [],
         .. t.HasVariant ? new[] { DocumentOperation(t.VariantOperation, "IncomeTaxVariant", () => Fire(t.SwitchVariant), () => true,
             hint: "Spis z natury na koniec roku domyślnie nie wchodzi do zaliczki za ostatni okres — pod tabelą widać obie kwoty.") } : [],
-        DocumentOperation("Korekty i odliczenia", "IncomeTaxAdjustments", () => Fire(() => t.Open(IncomeTaxViewModel.Adjustments)), () => true, gap: true,
+        DocumentOperation("Korekty i odliczenia", "IncomeTaxAdjustments", () => Fire(() => t.Open(IncomeTaxViewModel.Adjustments)), () => t.HasTaxpayer, gap: true,
             hint: "Przychody i koszty spoza firmy, dane otwarcia, niezapłacone faktury, inne odliczenia."),
-        .. t.IsSimplified ? Array.Empty<WorkspaceOperation>() : [DocumentOperation("Niezapłacone faktury", "IncomeTaxUnpaid", () => Fire(() => t.Open(IncomeTaxViewModel.Unpaid)), () => t.ContactId != null,
-            hint: "Faktury, od których terminu płatności minęło 90 dni — podpowiedzi korekt dochodu. Niezapłacone zaznaczasz sam.")],
-        DocumentOperation("Wpłaty", "IncomeTaxPayments", () => Fire(() => t.Open(IncomeTaxViewModel.Payments)), () => true),
-        DocumentOperation("Straty z lat ubiegłych", "IncomeTaxLosses", () => Fire(() => t.Open(IncomeTaxViewModel.Losses)), () => true),
-        .. t.IsSimplified ? new[] { DocumentOperation("Podstawa uproszczona", "IncomeTaxBases", () => Fire(() => t.Open(IncomeTaxViewModel.Bases)), () => true,
+        .. !t.OffersUnpaid ? Array.Empty<WorkspaceOperation>() : [DocumentOperation("Niezapłacone faktury", "IncomeTaxUnpaid", () => Fire(() => t.Open(IncomeTaxViewModel.Unpaid)), () => t.ContactId != null && t.HasTaxpayer && !t.IsSimplified,
+            hint: t.IsSimplified ? "Przy zaliczkach uproszczonych tych korekt się nie stosuje." : "Faktury, od których terminu płatności minęło 90 dni — podpowiedzi korekt dochodu. Niezapłacone zaznaczasz sam.")],
+        DocumentOperation("Wpłaty", "IncomeTaxPayments", () => Fire(() => t.Open(IncomeTaxViewModel.Payments)), () => t.HasTaxpayer),
+        DocumentOperation("Straty z lat ubiegłych", "IncomeTaxLosses", () => Fire(() => t.Open(IncomeTaxViewModel.Losses)), () => t.HasTaxpayer),
+        .. t.OffersBases ? new[] { DocumentOperation("Podstawa uproszczona", "IncomeTaxBases", () => Fire(() => t.Open(IncomeTaxViewModel.Bases)), () => t.HasTaxpayer && t.IsSimplified,
             hint: "Dochód z zeznania, od którego liczy się zaliczki uproszczone.") } : [],
-        .. t.HasOwnData ? new[] { DocumentOperation("Własne dane", "IncomeTaxOwn", () => Fire(() => t.Open(TaxYearViewModel.OwnData)), () => true,
+        .. t.HasOwnData ? new[] { DocumentOperation("Własne dane", "IncomeTaxOwn", () => Fire(() => t.Open(TaxYearViewModel.OwnData)), () => t.HasTaxpayer,
             hint: "Kwoty, których wymagają reguły podatkowe tego roku, a program sam ich nie zna.") } : [],
         DocumentOperation("Historia wersji", "IncomeTaxHistory", () => Fire(() => t.Open(IncomeTaxViewModel.History)), () => t.HasDetails),
         DocumentOperation("Pokaż księgę", "IncomeTaxLedger", () => Fire(() => OpenIncomeTaxLedger(t)), () => t.LedgerRange != null, gap: true,
             hint: "Księga od początku roku do zaznaczonego okresu, a przy miesiącu kwartału — księga tego miesiąca. „Zamknij” wraca do zaliczek."),
-        DocumentOperation("Zapisz do PDF", "IncomeTaxPrint", () => Fire(() => PrintIncomeTax(t)), () => t.Rows.Length > 0 && t.Problem.Length == 0,
-            hint: "Rozliczenie całego roku wybranego właściciela według szablonu instalacji — otwiera się w przeglądarce."),
+        DocumentOperation("Zapisz do PDF", "IncomeTaxPrint", () => Fire(() => PrintIncomeTax(t)), () => t.CanPrint,
+            hint: "Rozliczenie całego roku jednego podatnika według szablonu instalacji, zapisane w pliku PDF. W widoku wszystkich — podatnika z zaznaczonego wiersza."),
         DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
         CloseOperation("IncomeTaxClose", CloseDocumentArea)
     ] : t.IsUnpaid ? [
@@ -113,6 +113,6 @@ public sealed partial class MainViewModel
 
     private void RememberIncomeTaxChoice()
     {
-        if (incomeTax is { } t && selectedCompany is { } company) incomeTaxChoice = (company.CompanyId, t.Year, t.ContactId);
+        if (incomeTax is { } t && selectedCompany is { } company) incomeTaxChoice = (company.CompanyId, t.Year, t.ContactId, t.RemembersEveryone);
     }
 }

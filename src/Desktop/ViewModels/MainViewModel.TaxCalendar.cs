@@ -97,7 +97,7 @@ public sealed partial class MainViewModel
             case TaxDeadlineKinds.Social or TaxDeadlineKinds.SocialAnnual:
                 return OpenSocialContributions();
             case TaxDeadlineKinds.IncomeTax or TaxDeadlineKinds.ReturnScale or TaxDeadlineKinds.ReturnLinear:
-                incomeTaxChoice = (company.CompanyId, year, item.ContactId);
+                incomeTaxChoice = (company.CompanyId, year, item.ContactId, false);
                 return OpenIncomeTax();
             case TaxDeadlineKinds.LumpSum or TaxDeadlineKinds.ReturnLumpSum:
                 lumpSumChoice = (company.CompanyId, year, item.ContactId);

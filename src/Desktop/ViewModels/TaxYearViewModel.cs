@@ -19,6 +19,7 @@ public sealed class IncomeTaxTableRow(string view, object item, Func<string, obj
     public string Name => item is IncomeTaxUnpaidCandidate x ? x.Number ?? $"dokument {x.DocumentId}" : "";
     public string View => view;
     public bool IsSummary { get; init; } // podsumowanie kwartału — wyróżnione, poza sumą miesięcy
+    public int? ContactId { get; init; } // podatnik, którego dotyczy okres (ADR-084 §11.8)
     public object Item => item; // ID rekordu na pasku stanu
     public string? RowVersion => rowVersion;
     public object? Cell(string column) => cell(column);
@@ -36,8 +37,10 @@ public sealed class IncomeTaxTableRow(string view, object item, Func<string, obj
         TaxOwnCell x => x.Saved?.Id,
         _ => null
     };
+    // Wiersz jednego podatnika: ten sam okres u innego wspólnika to inny wiersz.
+    public string Key => ContactId is { } contact ? $"{contact}/{Place}" : Place;
     // Ten sam wiersz po ponownym odczycie: rekord po Id, okres po miesiącu, stawka po źródle i wysokości.
-    public string Key => item switch
+    public string Place => item switch
     {
         IncomeTaxUnpaidCandidate x => $"{view}:{x.DocumentId}:{x.DueDate:yyyyMMdd}",
         LumpSumRow x => $"{view}:{x.Source}:{x.Rate}",
@@ -80,7 +83,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     protected string view = Periods;
     protected int year;
     protected int? contactId, historyPeriod;
-    protected string? periodKey; // okres wskazany przed wejściem w widok szczegółowy
+    protected string? periodPlace; // okres wskazany przed wejściem w widok szczegółowy
     protected bool adding;
     protected Guid? operationId;
     protected string newPeriod = "", newDate = "", newAmount = "", newText = "", newNotes = "";
@@ -100,38 +103,67 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     // --- Rok, właściciel, widok ---
 
     public int[] Years { get; private set; }
-    public int Year { get => year; set { if (value == 0 || value == year) return; year = value; ChangedChoice(); } }
+    public int Year { get => year; set { if (value == 0 || value == year) return; year = value; ChangedChoice(false); } }
     public IncomeTaxOwner[] Owners { get; private set; } = [];
     public TaxCodeChoice[] OwnerChoices { get; private set; } = [];
     public bool HasManyOwners => Owners.Length > 1;
+
+    // ADR-084 §11.8: „Wszyscy podatnicy” — okresy wszystkich wspólników w jednej tabeli. contactId jest wtedy podatnikiem zaznaczonego wiersza,
+    // więc każda operacja dotyczy właśnie jego; widoki szczegółowe pokazują jednego podatnika, a „Wróć” prowadzi z powrotem do wszystkich.
+    public static readonly TaxCodeChoice EveryoneChoice = new("*", "Wszyscy podatnicy");
+    protected bool everyone;
+    protected virtual bool OffersEveryone => false;
+    public bool IsEveryone => everyone && IsPeriods;
+    public bool RemembersEveryone => everyone; // powrót na ekran, np. z księgi
+    // Czy wiadomo, kogo dotyczy operacja: w widoku wszystkich — tylko z zaznaczonym wierszem.
+    public bool HasTaxpayer => !IsEveryone || current is not null;
+
     public TaxCodeChoice? Owner
     {
-        get => OwnerChoices.FirstOrDefault(x => x.Code == Text(contactId));
+        get => IsEveryone ? EveryoneChoice : OwnerChoices.FirstOrDefault(x => x.Code == Text(contactId));
         set
         {
-            if (value?.Code is not { } code || code == Text(contactId)) return;
-            contactId = int.Parse(code, CultureInfo.InvariantCulture);
-            ChangedChoice();
+            if (value?.Code is not { } code || code == Owner?.Code) return;
+            var before = everyone;
+            if (code == EveryoneChoice.Code)
+            {
+                everyone = true;
+                // Z widoku szczegółowego — jak „Wróć do rozliczenia”.
+                if (!IsPeriods) { choice++; ResetChoice(true); _ = Back(); return; }
+            }
+            else
+            {
+                if (IsPeriods) everyone = false;
+                contactId = int.Parse(code, CultureInfo.InvariantCulture);
+            }
+            ChangedChoice(before || everyone);
         }
     }
     public int? ContactId => contactId;
-    public string OwnerName => Owners.FirstOrDefault(x => x.ContactId == contactId)?.Name ?? "";
+    public string OwnerName => NameOf(contactId);
+    protected string NameOf(int? contact) => Owners.FirstOrDefault(x => x.ContactId == contact)?.Name ?? "";
+    // Dopisek do komunikatu, gdy w tabeli są rozliczenia kilku osób.
+    protected string Whom(int? contact) => IsEveryone && NameOf(contact) is { Length: > 0 } name ? $" — {name}" : "";
     public string View => view;
     public bool IsPeriods => view == Periods;
 
     // Zmiana roku albo właściciela w trakcie odczytu: odpowiedź dla poprzedniego wyboru jest pomijana, a odczyt powtarza się dla nowego.
     private int choice, reading;
 
-    private void ChangedChoice()
+    // Odpowiedź dla poprzedniego wyboru — odczyt i tak się powtórzy.
+    protected bool IsOutdated => reading != choice;
+
+    private void ChangedChoice(bool sameYear)
     {
         choice++;
         historyPeriod = null; adding = false;
         if (view == History) view = Periods;
-        ResetChoice();
+        ResetChoice(sameYear);
         _ = Reload();
     }
 
-    protected virtual void ResetChoice() { }
+    // keep — przejście między widokiem wszystkich a jednym podatnikiem tego samego roku: wybory przy podatnikach zostają.
+    protected virtual void ResetChoice(bool keep) { }
 
     public abstract string TableId { get; }
     private TableDefinition Table => TableCatalog.Find(TableId)!;
@@ -143,7 +175,8 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     public IncomeTaxTableRow[] Rows => rows;
     // Lista po wymianie wierszy czyści swoje zaznaczenie — wiersz nadal widoczny zostaje wskazany (inaczej znikało obliczenie okresu).
-    public IncomeTaxTableRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
+    public IncomeTaxTableRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; FollowTaxpayer(); ChangedAll(); } }
+    private void FollowTaxpayer() { if (IsEveryone && current?.ContactId is { } contact) contactId = contact; }
     public string PartLabel => CountName;
     protected abstract string CountName { get; }
     public virtual string CountText => TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false)
@@ -219,11 +252,12 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     protected void Accept(IncomeTaxOwner[] owners, int? contact, IncomeTaxTableRow[] items)
     {
-        if (reading != choice) return;
+        if (IsOutdated) return;
         Owners = owners;
         contactId = contact;
+        if (owners.Length < 2) everyone = false; // został jeden podatnik — zwykły ekran
         // Stała lista wyboru, dopóki właściciele się nie zmienią (ComboBox porównuje pozycje).
-        TaxCodeChoice[] choices = [.. owners.Select(x => new TaxCodeChoice(Text(x.ContactId), x.Name))];
+        TaxCodeChoice[] choices = [.. OffersEveryone && owners.Length > 1 ? new[] { EveryoneChoice } : [], .. owners.Select(x => new TaxCodeChoice(Text(x.ContactId), x.Name))];
         if (!choices.SequenceEqual(OwnerChoices)) OwnerChoices = choices;
         all = items;
         ArrangeRows();
@@ -231,12 +265,27 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     protected void ArrangeRows()
     {
-        var key = current?.Key;
+        var place = current?.Place;
         rows = LocalTable.Apply(all, Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
         // Po odczycie okresów — ostatnio wskazany, a bez niego pierwszy do zapisania.
-        current = all.FirstOrDefault(x => x.Key == key) ?? (IsPeriods ? all.FirstOrDefault(x => IsSettled(x) && !IsSaved(x)) ?? all.LastOrDefault(IsSettled) : null);
+        current = Find(place, contactId) ?? (IsPeriods ? FirstToSettle(contactId) : null);
+        FollowTaxpayer();
         ChangedAll();
         TableRows.Select(rows, current);
+    }
+
+    // W widoku wszystkich wskazany może być tylko wiersz widoczny: operacja nie może dotyczyć kogoś, kogo ukrył filtr.
+    private IncomeTaxTableRow[] Selectable => IsEveryone ? rows : all;
+
+    private IncomeTaxTableRow? Find(string? place, int? contact) =>
+        place is null ? null : Selectable.FirstOrDefault(x => x.Place == place && (x.ContactId is null || x.ContactId == contact));
+
+    // Pierwszy okres do zapisania, a gdy zapisano wszystkie — ostatni; najpierw u tego samego podatnika.
+    private IncomeTaxTableRow? FirstToSettle(int? contact)
+    {
+        IncomeTaxTableRow[] settled = [.. Selectable.Where(IsSettled)], own = [.. settled.Where(x => x.ContactId == contact)];
+        if (own.Length > 0) settled = own;
+        return settled.FirstOrDefault(x => !IsSaved(x)) ?? settled.LastOrDefault();
     }
 
     protected abstract bool IsSaved(IncomeTaxTableRow period);
@@ -258,21 +307,22 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     private readonly Dictionary<IncomeTaxPaymentDraft, Guid> paymentKeys = []; // ponowienie po utraconej odpowiedzi nie doda drugiej wpłaty
     public bool HasStartedPayments => started.Count > 0;
 
-    private IncomeTaxPaymentDraft? Started(int period) => contactId is { } contact ? started.GetValueOrDefault((contact, period)) : null;
+    private IncomeTaxPaymentDraft? Started(int? contact, int period) => contact is { } id ? started.GetValueOrDefault((id, period)) : null;
 
-    protected Func<string, object?> PaymentCells(int period, IncomeTaxPaymentItem[] payments)
+    // Podatnika podaje wiersz, a nie zaznaczenie: Enter i Tab przesuwają zaznaczenie, zanim skończy się zapis.
+    protected Func<string, object?> PaymentCells(int? contact, int period, IncomeTaxPaymentItem[] payments)
     {
-        if (payments.Length > 0 && contactId is { } contact) started.Remove((contact, period));
+        if (payments.Length > 0 && contact is { } id) started.Remove((id, period));
         return column => column switch
         {
-            "Paid" => payments.Length == 0 ? Started(period)?.Amount : payments.Sum(x => x.Value.Amount),
-            "PaidOn" => payments.Length == 0 ? Started(period)?.PaidOn : payments.Max(x => x.Value.PaidOn),
-            "PaymentNotes" => payments switch { [] => Started(period)?.Notes, [var one] => one.Value.Notes, _ => null },
+            "Paid" => payments.Length == 0 ? Started(contact, period)?.Amount : payments.Sum(x => x.Value.Amount),
+            "PaidOn" => payments.Length == 0 ? Started(contact, period)?.PaidOn : payments.Max(x => x.Value.PaidOn),
+            "PaymentNotes" => payments switch { [] => Started(contact, period)?.Notes, [var one] => one.Value.Notes, _ => null },
             _ => null
         };
     }
 
-    protected async Task WritePayment(int period, string? mode, IncomeTaxPaymentItem[] payments, string column, string? value, Func<int?, IncomeTaxWriteRequest<IncomeTaxPaymentDraft>, Task> save)
+    protected async Task WritePayment(int? taxpayer, int period, string? mode, IncomeTaxPaymentItem[] payments, string column, string? value, Func<int?, IncomeTaxWriteRequest<IncomeTaxPaymentDraft>, Task> save)
     {
         var field = column switch { "Paid" => "Amount", "PaymentNotes" => "Notes", _ => column };
         if (payments.Length > 0)
@@ -283,8 +333,8 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
             report("Zapisano zmianę.");
             return;
         }
-        if (contactId is not { } contact) return;
-        var draft = Started(period) ?? new(contact, period, null, null);
+        if (taxpayer is not { } contact) return;
+        var draft = Started(contact, period) ?? new(contact, period, null, null);
         draft = (field, value) switch
         {
             ("Amount", null) => draft with { Amount = null },
@@ -299,7 +349,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
             paymentKeys.Remove(draft);
             started.Remove((contact, period));
             await Read();
-            report($"Zapisano wpłatę za {PeriodName(period, mode)}: {Zloty(amount)}, {date:dd.MM.yyyy}.");
+            report($"Zapisano wpłatę za {PeriodName(period, mode)}{Whom(contact)}: {Zloty(amount)}, {date:dd.MM.yyyy}.");
             return;
         }
         if (draft is { Amount: null, PaidOn: null, Notes: null }) started.Remove((contact, period)); else started[(contact, period)] = draft;
@@ -318,7 +368,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     {
         var states = new Dictionary<string, TableCellState>(edits.States);
         foreach (var row in IsPeriods ? all : [])
-            if (((row.Item as IncomeTaxRow)?.Values.Period ?? (row.Item as LumpSumPeriodRow)?.Values.Period) is { } period && Started(period) is { } draft)
+            if (((row.Item as IncomeTaxRow)?.Values.Period ?? (row.Item as LumpSumPeriodRow)?.Values.Period) is { } period && Started(row.ContactId ?? contactId, period) is { } draft)
             {
                 if (draft.Amount is null) states.TryAdd(MainViewModel.CellKey(row, "Paid"), new("Warning", null, "Wpisz kwotę — bez niej wpłata nie jest zapisana."));
                 if (draft.PaidOn is null) states.TryAdd(MainViewModel.CellKey(row, "PaidOn"), new("Warning", null, "Wpisz datę wpłaty — bez niej wpłata nie jest zapisana."));
@@ -353,7 +403,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
             if (CurrentPeriod is not { } period) return Task.CompletedTask;
             historyPeriod = period;
         }
-        if (IsPeriods) periodKey = current?.Key;
+        if (IsPeriods) periodPlace = current?.Place;
         adding = false;
         view = target;
         current = null;
@@ -364,8 +414,9 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     public async Task Back()
     {
+        var contact = contactId; // w widoku wszystkich odczyt wskazuje wiersz i przestawia podatnika
         await Open(Periods);
-        if (all.FirstOrDefault(x => x.Key == periodKey) is { } row) Current = row;
+        if ((Find(periodPlace, contact) ?? (IsEveryone ? FirstToSettle(contact) : null)) is { } row) Current = row;
     }
 
     // --- Dodawanie (panel jednego wpisu pod tabelą) ---
@@ -380,7 +431,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     // Pola panelu na początku: okres wskazany na liście okresów i dzisiejsza data.
     protected void BeginAdding()
     {
-        newPeriod = periodKey?.Split(':')[^1] is { Length: 6 } key ? ClosedPeriodAreas.Month(int.Parse(key, CultureInfo.InvariantCulture)) : $"01.{year}";
+        newPeriod = periodPlace?.Split(':')[^1] is { Length: 6 } key ? ClosedPeriodAreas.Month(int.Parse(key, CultureInfo.InvariantCulture)) : $"01.{year}";
         newDate = DateTime.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
         newAmount = newText = newNotes = "";
         operationId = Guid.NewGuid();

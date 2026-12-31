@@ -474,6 +474,34 @@ public static class TableCatalog
         new("IsClosed", "Okres zamknięty", "Boolean", 33, false, Width: 110),
         new("PaymentNotes", "Uwagi do wpłaty", "Text", 34, false, Width: 200)]);
 
+    // ADR-084 §11.8: okresy wszystkich podatników w jednej tabeli — ma własny układ użytkownika. Składki i odliczenia są od początku roku, więc mówi to ich nazwa;
+    // przychody, koszty i dochód pokazuje się tu domyślnie za okres, a narastająco — po włączeniu kolumn.
+    private static readonly Dictionary<string, (bool Visible, string? Label, double? Width)> EveryoneColumns = new()
+    {
+        ["Share"] = (true, "Udział", 95),
+        ["Revenue"] = (false, null, null),
+        ["Costs"] = (false, null, null),
+        ["Income"] = (false, null, null),
+        ["LossDeduction"] = (true, "Strata z lat ubiegłych narastająco", 235),
+        ["SocialDeduction"] = (true, "Składki społeczne narastająco", 210),
+        ["HealthDeduction"] = (true, "Składka zdrowotna narastająco", 215),
+        ["OtherDeduction"] = (true, "Inne odliczenia narastająco", 190),
+        ["TaxBase"] = (false, "Podstawa narastająco", 150),
+        ["Tax"] = (false, "Podatek narastająco", 145),
+        ["Remaining"] = (true, null, null)
+    };
+
+    private static readonly string[] EveryoneFirst = ["Taxpayer", "Period", "Share", "Form", "Mode"];
+
+    public static readonly TableDefinition IncomeTaxEveryone = new("IncomeTaxEveryone", "ViewDocuments", [.. new TableColumn[] {
+            new("Taxpayer", "Podatnik", "Text", 0, true, Width: 170, Hint: "Właściciel z karty własnej firmy (Kontakty → Właściciel). Operacje po prawej dotyczą podatnika i okresu z zaznaczonego wiersza."),
+            new("Form", "Forma opodatkowania", "Text", 0, true, Width: 160),
+            new("Mode", "Zaliczki", "Text", 0, true, Width: 110, Hint: "Jak podatnik wpłaca zaliczki: miesięcznie, kwartalnie albo w formie uproszczonej.") }
+        .Concat(IncomeTaxPeriods.Columns)
+        .Select(x => EveryoneColumns.TryGetValue(x.Id, out var own) ? x with { DefaultVisible = own.Visible, Label = own.Label ?? x.Label, Width = own.Width ?? x.Width } : x)
+        .OrderBy(x => Array.IndexOf(EveryoneFirst, x.Id) is >= 0 and var first ? first : EveryoneFirst.Length)
+        .Select((x, order) => x with { Order = order })]);
+
     public static readonly TableDefinition IncomeTaxAdjustments = new("IncomeTaxAdjustments", "ViewDocuments", [
         new("Period", "Okres", "Text", 0, true, Width: 90, Hint: "Miesiąc, od którego kwota wchodzi do sumy od początku roku."),
         new("Kind", "Rodzaj", "Text", 1, true, Width: 310),
@@ -1081,6 +1109,7 @@ public static class TableCatalog
         "LegacyClosing" => LegacyClosing,
         "SocialContributions" => SocialContributions,
         "IncomeTaxPeriods" => IncomeTaxPeriods,
+        "IncomeTaxEveryone" => IncomeTaxEveryone,
         "IncomeTaxAdjustments" => IncomeTaxAdjustments,
         "IncomeTaxPayments" => IncomeTaxPayments,
         "IncomeTaxUnpaid" => IncomeTaxUnpaid,

@@ -24,6 +24,7 @@ public static class TableDisplayNames
         "EuSummaryDocuments" => "VAT-UE — dokumenty kontrahenta",
         "SocialContributions" => "Składki ZUS",
         "IncomeTaxPeriods" => "Zaliczki na podatek dochodowy",
+        "IncomeTaxEveryone" => "Zaliczki na podatek dochodowy — wszyscy podatnicy",
         "IncomeTaxAdjustments" => "Zaliczki — korekty i odliczenia",
         "IncomeTaxPayments" => "Zaliczki — wpłaty",
         "IncomeTaxUnpaid" => "Zaliczki — niezapłacone faktury (90 dni)",
