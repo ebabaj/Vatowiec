@@ -46,7 +46,8 @@ public static class DocumentListAmounts
             ? "Pozycja, podsumowanie VAT i wartość brutto dokumentu różnią się między sobą — kwoty zmień w formularzu dokumentu." : null;
     }
 
-    // §11.22: jedna sztuka bez rabatu — cena jest tą samą liczbą co wartość, więc zmienia się razem z nią.
+    // §11.22: jedna sztuka bez rabatu — cena jest tą samą liczbą co wartość: nowy wiersz dostaje ją z wartości, a wyczyszczona wartość czyści też cenę.
+    // Za wpisaną wartością cena idzie w każdej pozycji (DocumentAmounts.FollowPrice, §11.31).
     private static bool IsOnePiece(DocumentLineData x) => x is { Quantity: 1, Discount: null } &&
         (x is { UnitPriceNet: { } net, UnitPriceGross: null } && net == x.NetAmount || x is { UnitPriceNet: null, UnitPriceGross: { } gross } && gross == x.GrossAmount);
     public static DocumentLineData WithPrice(DocumentLineData x) => x is not { Quantity: 1, Discount: null } ? x
@@ -65,8 +66,8 @@ public static class DocumentListAmounts
         var a = DocumentAmounts.Follow(new(x.Quantity, x.UnitPriceNet, x.UnitPriceGross, x.Discount, x.NetAmount, x.VatAmount, x.GrossAmount,
             DocumentAmounts.IsFromGross(line.UnitPriceNet, line.UnitPriceGross, line.NetAmount, line.GrossAmount)), from, known, known ? rates[x.VatRateId!.Value] : null);
         x = x with { UnitPriceNet = a.PriceNet, UnitPriceGross = a.PriceGross, NetAmount = a.Net, VatAmount = a.Vat, GrossAmount = a.Gross };
-        return column is not ("NetAmount" or "GrossAmount") || !IsOnePiece(line) ? x
-            : line.UnitPriceNet is not null ? x with { UnitPriceNet = x.NetAmount } : x with { UnitPriceGross = x.GrossAmount };
+        return value is null && IsOnePiece(line) && (column == "NetAmount" && line.UnitPriceNet is not null || column == "GrossAmount" && line.UnitPriceGross is not null)
+            ? x with { UnitPriceNet = null, UnitPriceGross = null } : x;
     }
 
     private static decimal Sign(DocumentLineData x) => x.IsBeforeCorrection ? -1 : 1;
@@ -196,9 +197,13 @@ public static class DocumentListAmounts
             default: throw new ArgumentException("To pole nie jest kwotą.");
         }
         // Pozycja z ceną netto zachowuje wartość netto także wtedy, gdy wpisano brutto.
-        if (fromGross && !onePiece && line.UnitPriceNet is not null && vat is not null) (net, fromGross) = (gross - vat, false);
+        if (fromGross && line.UnitPriceNet is not null && vat is not null) (net, fromGross) = (gross - vat, false);
+        var (netBefore, grossBefore) = (Net(line), line.GrossAmount);
         line = line with { VatRateId = rate, NetAmount = fromGross ? null : net, VatAmount = vat, GrossAmount = gross };
-        if (onePiece) line = WithPrice(line);
+        if (onePiece && net is null && gross is null) line = WithPrice(line);
+        var follow = DocumentAmounts.FollowPrice(new(line.Quantity, line.UnitPriceNet, line.UnitPriceGross, line.Discount, Net(line), line.VatAmount, line.GrossAmount, fromGross),
+            field == DocumentFields.NetTotal || Net(line) != netBefore, field == DocumentFields.TotalAmount || line.GrossAmount != grossBefore);
+        line = line with { UnitPriceNet = follow.PriceNet, UnitPriceGross = follow.PriceGross };
         var category = line.VatCategoryId ?? (data.VatSummaries is [var sum] ? sum.VatCategoryId : null);
         return Footer(data with { Header = data.Header with { TotalAmount = gross }, Lines = [line] }, category);
     }

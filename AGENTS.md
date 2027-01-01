@@ -251,6 +251,9 @@ HTML z ostrzeżeniem. Podgląd pliku JPK z JpkViewer to strona do przeszukiwania
 **Strony i stopka wydruków (właściciel 2026-12-31: „Popraw podział księgi na strony”, „Potrzebuję mieć możliwość wyłączenia stopki”, ADR-111 §7–§8):** strona liczona przez program to jedna kartka; dzieli wyłącznie `PageSpace` według
 wymiarów podanych w szablonie (`strony: …, wysokosc, czcionka, kolumny`), a po zmianie szerokości kolumn szablonu zmień też te liczby. Nowy wydruk z sumami stron dopisz do `PrintPagesTests`. Napis „Wydruk z programu…” każdy szablon
 drukuje tylko pod warunkiem `wydruk.stopka`; ustawienie całej instalacji ma wyłącznie `PrintFooter`. Numery stron zostają zawsze.
+**Uwagi użytkowniczki 0.2.7 (polecenie właściciela 2027-01-01):** dziesięć punktów według priorytetów; w tym zakresie agent sam robi commit i push po każdym punkcie, **bez wydania**.
+**Cena za wartością (ADR-092 §11.31):** cenę jednostkową po zmianie wartości pozycji przelicza wyłącznie `DocumentAmounts.FollowPrice`, przy każdej ilości, z rabatem i w korekcie; pustej ceny nie wpisuje, a przy odczycie
+i imporcie niczego nie liczy.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

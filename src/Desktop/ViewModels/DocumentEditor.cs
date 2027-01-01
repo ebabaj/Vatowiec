@@ -874,8 +874,8 @@ public sealed partial class DocumentEditor : EditorRow
             Read(row.NetAmount), Read(row.VatAmount), Read(row.GrossAmount), row.FromGross);
         var after = DocumentAmounts.Follow(before, field, known, percent);
         row.FromGross = after.FromGross;
-        if (after.PriceNet != before.PriceNet) row.UnitPriceNet = "";
-        if (after.PriceGross != before.PriceGross) row.UnitPriceGross = "";
+        if (after.PriceNet != before.PriceNet) row.UnitPriceNet = Choices.Display.Price(after.PriceNet);
+        if (after.PriceGross != before.PriceGross) row.UnitPriceGross = Choices.Display.Price(after.PriceGross);
         if (after.Net != before.Net) row.NetAmount = Money(after.Net!.Value);
         if (after.Vat != before.Vat) row.VatAmount = Money(after.Vat!.Value);
         if (after.Gross != before.Gross) row.GrossAmount = Money(after.Gross!.Value);

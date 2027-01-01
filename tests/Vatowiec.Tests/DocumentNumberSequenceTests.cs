@@ -46,8 +46,8 @@ public sealed class DocumentNumberSequenceTests
         Assert.Equal((3600m, 4428m), (data.Lines![0].NetAmount, data.Header.TotalAmount));
         data = Type(data, DocumentFields.ItemPrice, "100");
         Assert.Equal((300m, 369m), (data.Lines![0].NetAmount, data.Header.TotalAmount));
-        // Wpisana wartość zostaje, cena też — program tylko mówi o różnicy.
+        // Wpisana wartość zostaje, a cena idzie za nią także przy kilku sztukach (§11.31): 3 × 166,667 = 500,00.
         data = Type(data, DocumentFields.NetTotal, "500");
-        Assert.Equal((500m, 100m, 615m), (data.Lines![0].NetAmount, data.Lines[0].UnitPriceNet, data.Header.TotalAmount));
+        Assert.Equal((500m, 166.667m, 615m), (data.Lines![0].NetAmount, data.Lines[0].UnitPriceNet, data.Header.TotalAmount));
     }
 }

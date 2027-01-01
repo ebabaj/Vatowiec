@@ -916,3 +916,22 @@ importy nie znakowały historii — dokument założony w chwili importu tego sa
 **Usuwanie.** Sprzedaż z importu można usunąć także wtedy, gdy ma numer KSeF albo jest w wysłanym JPK: oryginał jest poza VATowcem i da się go pobrać
 ponownie. Program uprzedza, że w KSeF faktura zostaje (`document_imported`) i że może być potrzebna korekta pliku (`document_sent`). Sprzedaży wpisanej
 w VATowcu dalej się w takim przypadku nie usuwa — tylko korekta do zera.
+
+### 11.31 Cena jednostkowa idzie za wpisaną wartością (2027-01-01)
+
+Uwaga użytkowniczki 0.2.7: w pozycji raportu fiskalnego po zmianie wartości brutto zmieniały się wartość netto i VAT, ale cena jednostkowa netto zostawała stara,
+nawet przy 1 szt.
+
+**Skąd problem.** Formularz nie przeliczał ceny wcale. Lista i „Pozycje” robiły to tylko przy jednej sztuce bez rabatu, i tylko gdy stara cena była równa
+wartości. Zmienia to §11.22, gdzie cena zostawała, a program podawał różnicę.
+
+- Regułę ma wyłącznie `DocumentAmounts.FollowPrice` (formularz, „Pozycje”, lista): cena = (wartość + rabat) / ilość. Cena netto idzie za wartością netto, a cena
+  brutto za wartością brutto. Program nie zmienia rodzaju ceny i nie wpisuje jej tam, gdzie jej nie było.
+- Cena ma tyle miejsc po przecinku, ile trzeba, żeby ilość razy cena dała wpisaną wartość: od 2 do 8 (tyle mieści `P_9A`). 100,00 zł za 3 szt. to 33,333.
+  Cena, z której wpisana wartość już wynika, zostaje co do cyfry.
+- Cena zmienia się tylko wtedy, gdy zmieniła się wartość, z której wynika. Zmiana stawki VAT nie rusza więc ceny netto, a wpisana kwota VAT zmienia najwyżej cenę
+  brutto. Przy ilości zero albo bez ilości cena zostaje.
+- Wartość brutto wpisana na liście w pozycji z ceną netto nie zamienia już tej ceny na cenę brutto. Kolejna zmiana ilości liczy od ceny, którą pozycja ma.
+- Odczyt i import niczego nie przeliczają. Niezgodność ceny z wartością w zapisanym dokumencie zostaje, dopóki użytkownik nie zmieni kwoty.
+
+Testy: `DocumentPriceFollowTests`.

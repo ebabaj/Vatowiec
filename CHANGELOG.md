@@ -8,6 +8,8 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **Cena jednostkowa idzie za wpisaną wartością.** Gdy zmienisz wartość netto albo brutto pozycji, program przeliczy też jej cenę jednostkową: przy dowolnej ilości, z rabatem
+  i w korektach, tak samo w formularzu i w tabeli. Dotąd po zmianie wartości brutto cena netto zostawała stara. Zapisanych dokumentów program sam nie przelicza.
 - **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za
   okres, odliczenia, ryczałt, wpłatę i to, co zostało do zapłaty. Wpłaty wpisujesz w komórkach, a operacje po prawej dotyczą osoby i okresu z zaznaczonego wiersza.
   [Instrukcja](docs/ryczalt.md).

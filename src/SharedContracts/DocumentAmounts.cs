@@ -40,24 +40,50 @@ public static class DocumentAmounts
     public static bool IsFromGross(decimal? priceNet, decimal? priceGross, decimal? net, decimal? gross) =>
         priceNet is null && (priceGross is not null || net is null && gross is not null);
 
+    // Cena z wartości: (wartość + rabat) / ilość. Bierze najmniej miejsc po przecinku (2–8, tyle mieści P_9A), przy których ilość i cena dają z powrotem
+    // tę samą wartość. Null — ceny nie da się ustalić (brak ilości albo zero).
+    public static decimal? PriceOf(decimal? quantity, decimal value, decimal discount)
+    {
+        if (quantity is not { } q || q == 0) return null;
+        for (var digits = 2; digits < 8; digits++)
+            if (Math.Round((value + discount) / q, digits, MidpointRounding.AwayFromZero) is var price && Value(q, price, discount) == value) return price;
+        return Math.Round((value + discount) / q, 8, MidpointRounding.AwayFromZero);
+    }
+
+    // Cena, którą pozycja ma, idzie za zmienioną wartością: netto za wartością netto, brutto za wartością brutto. Pustej ceny program nie wpisuje,
+    // rodzaju ceny nie zmienia, a cenę, z której wynika już ta wartość, zostawia co do cyfry.
+    public static LineValues FollowPrice(LineValues x, bool netChanged, bool grossChanged)
+    {
+        return x with { PriceNet = Price(x.PriceNet, x.Net, netChanged), PriceGross = Price(x.PriceGross, x.Gross, grossChanged) };
+
+        decimal? Price(decimal? price, decimal? value, bool changed) => !changed || price is not { } now || value is not { } amount || x.Quantity is not { } quantity ||
+            Value(quantity, now, x.Discount ?? 0) == amount ? price : PriceOf(quantity, amount, x.Discount ?? 0) ?? price;
+    }
+
     // Zmiana jednego pola pozycji (nazwa kolumny tabeli pozycji): wpisana wartość zostaje, zmieniają się pola z niej wynikające. Ta sama reguła
-    // w formularzu, na liście i w pozycjach pod listą. Pozycja ma jedną cenę — netto albo brutto; wpisanie jednej usuwa drugą.
+    // w formularzu, na liście i w pozycjach pod listą. Wpisana cena netto usuwa cenę brutto i odwrotnie; wpisana wartość zmienia cenę (FollowPrice).
     public static LineValues Follow(LineValues x, string field, bool known, decimal? percent)
     {
         switch (field)
         {
             case "UnitPriceNet": x = x with { FromGross = false, PriceGross = x.PriceNet is null ? x.PriceGross : null }; return FromPrice();
             case "UnitPriceGross": x = x with { FromGross = true, PriceNet = x.PriceGross is null ? x.PriceNet : null }; return FromPrice();
-            case "Quantity": case "Discount": return FromPrice();
+            case "Quantity":
+            case "Discount":
+                // Po wpisaniu wartości brutto w pozycji z ceną netto (i odwrotnie) liczy się nadal od ceny, którą pozycja ma.
+                x = x with { FromGross = x.PriceNet is null && x.PriceGross is not null || x.FromGross && x.PriceGross is not null };
+                return FromPrice();
             // Nowa stawka liczy od wartości, którą pozycja już ma — także poprawionej ręcznie.
             case "VatRate": return (x.FromGross ? x.Gross : x.Net) is null ? FromPrice() : FromAmount();
             case "NetAmount": x = x with { FromGross = false }; return FromAmount();
             case "GrossAmount": x = x with { FromGross = true }; return FromAmount();
-            case "VatAmount": return x is { Net: { } net, Vat: { } vat } ? x with { Gross = net + vat } : x;
+            case "VatAmount": return x is { Net: { } net, Vat: { } vat } ? Priced(x with { Gross = net + vat }) : x;
             default: return x;
         }
 
-        LineValues FromAmount() => x.FromGross ? x.Gross is { } gross ? Apply(FromGross(gross, known, percent)) : x : x.Net is { } net ? Apply(FromNet(net, known, percent)) : x;
+        LineValues FromAmount() => Priced(x.FromGross ? x.Gross is { } gross ? Apply(FromGross(gross, known, percent)) : x : x.Net is { } net ? Apply(FromNet(net, known, percent)) : x);
+
+        LineValues Priced(LineValues now) => FollowPrice(now, field == "NetAmount" || now.Net != x.Net, field == "GrossAmount" || now.Gross != x.Gross);
 
         LineValues FromPrice()
         {
