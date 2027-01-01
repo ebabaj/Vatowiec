@@ -87,6 +87,24 @@ public sealed class PrintPdfTests : IDisposable
         Assert.Contains("data:", new PrintedFile("a.pdf", null, 1).Warning);
     }
 
+    // ADR-111 §10: bez tego zgłoszenie „PDF nie działa” nie mówi, czy przeglądarka w ogóle się uruchomiła.
+    [Theory]
+    [InlineData(@"C:\x\msedge.exe", false, false, "Microsoft Edge na tym komputerze nie uruchomił się w tle")]
+    [InlineData(@"C:\x\msedge.exe", true, false, "Microsoft Edge na tym komputerze nie utworzył pliku PDF")]
+    [InlineData(@"C:\x\chrome.exe", false, true, "Google Chrome na tym komputerze nie uruchomił się w tle (VATowiec działa teraz jako administrator — zamknij go, uruchom zwykłym skrótem i zapisz wydruk jeszcze raz)")]
+    public void Failure_SaysWhatStopped(string browser, bool started, bool elevated, string expected) => Assert.Equal(expected, PdfPrinter.Failure(browser, started, elevated));
+
+    // Program, który kończy się od razu, i plik, którego nie ma: wynik z powodem (i zapasowy HTML), a nie nieoczekiwany błąd programu.
+    [Theory]
+    [InlineData("where.exe")]
+    [InlineData("nie-ma-takiego-pliku.exe")]
+    public async Task BrowserThatDoesNotStart_IsAProblem_NotAnError(string name)
+    {
+        var result = await PdfPrinter.Render(Path.Combine(Environment.SystemDirectory, name), "<p>x</p>");
+        Assert.Null(result.Content);
+        Assert.Contains("nie uruchomił się w tle", result.Problem);
+    }
+
     // Granica wydruków VAT to 50 000 wierszy; ze znacznikami dostępności Edge odmawiał już 20 000 (ADR-111 §4).
     [PdfBrowserFact]
     public async Task LargePrint_IsWritten()

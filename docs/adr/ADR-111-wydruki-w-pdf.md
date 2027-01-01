@@ -100,3 +100,30 @@ Jedno pole z §8 zastępują dwa, niezależne od siebie: **„Pokaż nazwę prog
 4. Zapis zmienia tylko kliknięte pole, więc dwóch administratorów nie nadpisze sobie drugiego.
 
 Testy: `PrintTemplateTests` (każdy szablon w każdym układzie, własne szablony), `PrintTemplateApiSqlTests`, `PrintTemplatesDesktopTests`, `PrintPagesTests` (PDF).
+
+## 10. Zgłoszenie „PDF działa dopiero po ponownym uruchomieniu programu” (2027-01-01)
+
+Użytkowniczka 0.2.7: PDF nie powstawał, dopóki nie zamknęła i nie uruchomiła programu jeszcze raz. Treści komunikatu nie podała.
+
+**Problemu nie udało się odtworzyć.** PDF powstał od razu w każdej próbie:
+
+| Próba | Wynik |
+|---|---|
+| biblioteki z wydania 0.2.7, pierwszy i drugi wydruk | 1,1 s i 0,5 s |
+| cztery wydruki naraz | wszystkie powstały |
+| katalog tymczasowy, którego nie ma | powstał |
+| czysta instalacja 0.2.7 instalatorem, pierwsze uruchomienie: kreator, logowanie, wydruk | 1,2 s |
+| instalacja 0.2.6, aktualizacja do 0.2.7 przy otwartym programie, pierwszy wydruk | 1,2 s |
+
+Mechanizm nie ma osobnej inicjalizacji: każdy wydruk uruchamia nową przeglądarkę z nowym profilem, więc stan programu nie przechodzi między wydrukami.
+
+**Znaleziony i poprawiony błąd.** Gdy przeglądarka w ogóle się nie uruchomi, PuppeteerSharp zgłasza `ProcessException`, który nie dziedziczy po `PuppeteerException`. Program go nie
+przechwytywał: zamiast zapasowego HTML z powodem (§4 pkt 1) pokazywał „Wystąpił nieoczekiwany błąd programu” i nie zapisywał nic. Teraz zapisuje HTML, a komunikat mówi, na czym stanęło:
+przeglądarka „nie uruchomiła się w tle” albo „nie utworzyła pliku PDF”. Gdy program działa jako administrator, podaje też to.
+
+**Najbardziej prawdopodobna przyczyna, niepotwierdzona.** Instalator uruchomiony jako administrator otwiera na końcu program także jako administrator. Edge uruchomiony z takimi prawami potrafi
+sam uruchomić się ponownie ze zwykłymi i wtedy program traci z nim połączenie. Po zamknięciu programu i otwarciu go skrótem przyczyna znika. Próba wymaga zgody Windows na uruchomienie jako
+administrator, więc musi ją zrobić właściciel: prawy przycisk na skrócie VATowca → „Uruchom jako administrator” → dowolny wydruk. Do czasu tej próby sposobu uruchamiania przeglądarki
+i instalatora nie zmieniamy.
+
+Testy: `PrintPdfTests.BrowserThatDoesNotStart_IsAProblem_NotAnError`, `Failure_SaysWhatStopped`.

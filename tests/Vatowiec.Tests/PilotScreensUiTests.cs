@@ -549,7 +549,7 @@ public sealed class PilotScreensUiTests
         var menu = await TableUi.OpenHeaderMenu(table);
         // Konto testu jest administratorem instalacji — ma też układ domyślny dla wszystkich.
         Assert.True(model.IsInstallationAdministrator);
-        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Sortuj dwuklikiem", "Zapisz do arkusza (XLSX)", "Przywróć domyślny układ",
+        Assert.Equal(["Kolumny", "Zarządzaj polami własnymi…", "Autofiltr", "Usuń wszystkie filtry", "Sortuj dwuklikiem", "Zapisz do arkusza (XLSX)", "Przywróć domyślny układ",
             "Zapisz układ jako domyślny dla wszystkich", "Usuń domyślny układ instalacji"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string));
         var columns = TableUi.ColumnsSubmenu(menu, table);
         columns.IsSubMenuOpen = true; await Task.Delay(250);

@@ -223,7 +223,10 @@ public sealed class TableAppearanceUiTests
         // ADR-079 §9: menu nagłówka — „Kolumny” (ptaszki), autofiltr, usunięcie filtrów i układ domyślny; bez osobnego okna.
         var menu = await TableUi.OpenHeaderMenu(table);
         // ADR-094: przed układem domyślnym zapis tabeli do arkusza.
-        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Sortuj dwuklikiem", "Zapisz do arkusza (XLSX)", "Przywróć domyślny układ"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string).Take(6));
+        // ADR-089 §14: skrót do pól własnych tylko w tabelach, które je mają.
+        string[] own = tableId == "Contractors" ? ["Zarządzaj polami własnymi…"] : [];
+        string[] expected = ["Kolumny", .. own, "Autofiltr", "Usuń wszystkie filtry", "Sortuj dwuklikiem", "Zapisz do arkusza (XLSX)", "Przywróć domyślny układ"];
+        Assert.Equal(expected, menu.Items.OfType<MenuItem>().Select(x => x.Header as string).Take(expected.Length));
         menu.Close(); await Task.Delay(60);
         var first = table.Columns![0].Id;
         await TableUi.ShowColumns(table, model, [first]);

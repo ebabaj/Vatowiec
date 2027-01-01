@@ -12,7 +12,8 @@ plik, a obok jest przycisk **Otwórz**. Ponowny zapis tego samego wydruku zastę
 VATowiec poprosi o zamknięcie.
 
 PDF tworzy po cichu Microsoft Edge, który jest w Windows 10 i 11, a gdy go nie ma — Google Chrome. Dane nie wychodzą z komputera. Bez obu przeglądarek program
-zapisze wydruk jako HTML i o tym powie.
+zapisze wydruk jako HTML i o tym powie. Tak samo zrobi, gdy przeglądarka się nie uruchomi albo nie utworzy pliku. Jeżeli w komunikacie jest, że VATowiec działa jako
+administrator, zamknij go, otwórz zwykłym skrótem i zapisz wydruk jeszcze raz.
 
 ## 1. Ekran „Wydruki”
 

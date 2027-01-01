@@ -27,6 +27,8 @@ danych i dostosowuje je do nowej wersji.
   a numery stron nie zależą od tych pól. [Instrukcja](docs/wydruki.md).
 - **Pola własne wprost z tabeli.** Menu nagłówka tabeli (prawy przycisk) ma pozycję „Zarządzaj polami własnymi…”. Otwiera pola właśnie tej kartoteki, a „Zamknij” wraca do tabeli. Widzi ją
   administrator instalacji. [Instrukcja](docs/pola-wlasne.md).
+- **Wydruk nie ginie, gdy przeglądarka się nie uruchomi.** PDF tworzy w tle Microsoft Edge albo Google Chrome. Gdy nie wystartuje, program zapisze teraz wydruk jako HTML i poda powód.
+  Dotąd pokazywał „nieoczekiwany błąd” i nie zapisywał nic.
 - **Waluty w Ustawieniach firmy.** Po wejściu w dział „Waluty” lista działów zostaje po lewej i od razu można przejść do następnego. „Zamknij” zamyka całe ustawienia.
 - **Towary i usługi pod własną nazwą.** Kartoteka ma swój tytuł, a na liście wyboru tylko towary i grupy. Słowniki dokumentów są osobno. „Zamknij” na ekranie otwartym ze słowników
   wraca teraz do nich; dotąd kończyło się to błędem.

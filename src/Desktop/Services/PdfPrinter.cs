@@ -27,16 +27,27 @@ public static class PdfPrinter
     public static async Task<PdfResult> Render(string html)
     {
         if (RendererForTests.Value is { } test) return test(html);
-        if (Browser() is not { } browser) return new(null, "na tym komputerze nie ma Microsoft Edge ani Google Chrome");
+        return Browser() is { } browser ? await Render(browser, html) : new(null, "na tym komputerze nie ma Microsoft Edge ani Google Chrome");
+    }
+
+    public static async Task<PdfResult> Render(string browser, string html)
+    {
+        var started = false;
         // Osobny wątek: treść dużego wydruku to dziesiątki megabajtów.
-        try { return await Task.Run(() => Render(browser, html)); }
-        catch (Exception error) when (error is PuppeteerException or TimeoutException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        try { return await Task.Run(() => Render(browser, html, () => started = true)); }
+        // ProcessException (przeglądarka się nie uruchomiła) nie dziedziczy po PuppeteerException.
+        catch (Exception error) when (error is PuppeteerException or ProcessException or TimeoutException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            return new(null, $"{(browser.EndsWith("msedge.exe", StringComparison.OrdinalIgnoreCase) ? "Microsoft Edge" : "Google Chrome")} na tym komputerze nie utworzył pliku PDF");
+            return new(null, Failure(browser, started, Environment.IsPrivilegedProcess));
         }
     }
 
-    private static async Task<PdfResult> Render(string executable, string html)
+    // ADR-111 §10: komunikat mówi, na czym stanęło. Edge uruchomiony jako administrator potrafi sam przełączyć się na zwykłe uprawnienia i gubi wtedy połączenie.
+    public static string Failure(string browser, bool started, bool elevated) =>
+        $"{(browser.EndsWith("msedge.exe", StringComparison.OrdinalIgnoreCase) ? "Microsoft Edge" : "Google Chrome")} na tym komputerze nie {(started ? "utworzył pliku PDF" : "uruchomił się w tle")}"
+        + (elevated ? " (VATowiec działa teraz jako administrator — zamknij go, uruchom zwykłym skrótem i zapisz wydruk jeszcze raz)" : "");
+
+    private static async Task<PdfResult> Render(string executable, string html, Action started)
     {
         await using var browser = await Puppeteer.LaunchAsync(new LaunchOptions
         {
@@ -45,6 +56,7 @@ public static class PdfPrinter
             Pipe = true,
             ProtocolTimeout = TimeoutMilliseconds
         });
+        started();
         await using var page = await browser.NewPageAsync();
         await page.SetOfflineModeAsync(true);
         var skipped = 0;
