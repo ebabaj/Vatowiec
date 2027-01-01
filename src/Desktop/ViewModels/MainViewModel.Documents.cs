@@ -298,6 +298,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Nowy wpis", "NewDictionaryEntry", s.New, () => s.CanEdit && s.Definition != null, gap: s.IsEditing,
             hint: s.CanEdit ? null : "Zmiany słowników wymagają prawa do edycji dokumentów."),
         DocumentOperation("Otwórz (Ctrl+O)", "OpenDictionaryEntry", s.Open, () => s.CanOpen, hint: s.CellHint),
+        DocumentOperation("Powiel wpis", "DuplicateDictionaryEntry", s.Duplicate, () => s.CanDuplicate,
+            hint: "Otwiera nowy wpis z tymi samymi wartościami. Podajesz inny symbol i zapisujesz — do tej chwili nic się nie zmienia."),
         DocumentOperation("Usuń wpis…", "DeleteDictionaryEntry", () => Fire(s.Delete), () => s.CanDelete,
             hint: "Usuwa wpis, którego nic nie używa. Używany można tylko wyłączyć."),
         .. ProductDocumentsOperation(s),

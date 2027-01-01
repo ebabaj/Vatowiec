@@ -198,7 +198,8 @@ termin i formę zapłaty — tylko warunki na karcie kontrahenta, nigdy wcześni
 rozstrzyga wyłącznie `DocumentOrigin`, a co import robi z dokumentem, który już jest — `ImportTargets`: bez pozycji i ręcznych zmian uzupełnia od razu (także ujęty w ewidencji), a własną treść zastępuje po zgodzie
 (`ImportQuestion.Agreement`, klient: `ImportQuestions.Ask`). Nowy import robi tak samo i nie odmawia bez wyjścia. Wpisów ewidencji import nie zmienia; towar i kategorię księgową pozycji zachowuje `KeptAssignments`.
 **Słowniki, listy i pytanie o korektę (właściciel 2026-12-26: „wdrażaj, commituj, pushuj”, ADR-092 §11.25):** wpis słownika dokumentów, towar i grupę można usunąć, gdy nic ich nie używa —
-miejsca użycia i wpisy programu rozstrzyga wyłącznie `DictionaryUsage`; używany program proponuje wyłączyć. **Każda lista z polem „Aktywny” pokazuje domyślnie tylko aktywne**, reszta pod ptaszkiem
+miejsca użycia i wpisy programu rozstrzyga wyłącznie `DictionaryUsage`; używany program proponuje wyłączyć. Wpis każdego słownika powiela wyłącznie
+`DocumentDictionariesViewModel.Duplicate` (§11.33): kopia trafia do formularza bez symbolu, a zapisuje ją użytkownik. **Każda lista z polem „Aktywny” pokazuje domyślnie tylko aktywne**, reszta pod ptaszkiem
 „Pokaż nieaktywne” (`ActiveRows.Hides`) — nowa lista ma robić tak samo. O wysłaną ewidencję (`vat_sent`) program pyta tylko wtedy, gdy wiersze po zmianie różnią się od wysłanego pliku
 (`JpkVatFileService.MatchesSent`); nowa ścieżka zapisu ewidencji musi pytać przez `VatEntryService`. „Data wpływu” na liście dokumentów: zakup z KSeF — dzień numeru KSeF, bez KSeF — data otrzymania albo
 wystawienia, sprzedaż — zawsze wystawienia (`DocumentTableQuery.PeriodDate`); do dokumentu program tej daty nie wpisuje.

@@ -21,6 +21,8 @@ danych i dostosowuje je do nowej wersji.
   Filtry innych kolumn, sortowanie i okres się nie zmieniają. Działa też dla pustych komórek i pól własnych.
 - **Dokumenty towaru.** W kartotece towarów i usług jest operacja „Pokaż dokumenty towaru”: wszystkie dokumenty sprzedaży i zakupu z tym towarem, ze wszystkich miesięcy. „Zamknij” wraca
   do tego samego towaru. Widać dokumenty, których pozycje są powiązane z kartoteką.
+- **Powielanie wpisów słowników.** „Powiel wpis” zakłada nowy rodzaj dokumentu na podstawie istniejącego, np. FVS z FS: wszystkie ustawienia są już wpisane, podajesz tylko inny symbol.
+  Działa tak samo w seriach numeracji, kategoriach księgowych, towarach i pozostałych słownikach.
 - **Poprawki filtrów.** W rejestrach VAT „(puste)” w kolumnach kwot znajduje wiersze bez kwoty. Filtr daty z godziną i kolumny „Utworzono” oraz „Zmieniono” używają czasu polskiego.
 - **Numer drugiej faktury w styczniu.** Po fakturze „1/2027” program nie podpowiadał następnego numeru, bo jedynka pasowała też do miesiąca. Teraz podpowiada „2/2027”.
 - **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za

@@ -5,7 +5,7 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-089 §5: pole własne w formularzu — wartość wpisywana tekstem, datą albo wybierana z listy. Puste pole to brak wartości, nigdy zero.
-public sealed class OwnValueInput(OwnField definition, OwnValue? value) : INotifyPropertyChanged
+public sealed class OwnValueInput(OwnField definition, OwnValue? value, bool copied = false) : INotifyPropertyChanged
 {
     private static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
     private string text = Show(value);
@@ -13,7 +13,8 @@ public sealed class OwnValueInput(OwnField definition, OwnValue? value) : INotif
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public OwnField Field => definition;
-    public OwnValue? Seen { get; } = value;
+    // Wartość zapisana przy rekordzie; w kopii wpisu (copied) — brak, więc skopiowana wartość zapisze się z nowym rekordem.
+    public OwnValue? Seen { get; } = copied ? null : value;
     public string Label => definition.Label;
     public string AutomationId => "OwnField_" + definition.Name;
     public bool IsAmount => definition.Kind == OwnFieldKinds.Amount;
@@ -91,9 +92,9 @@ public sealed class OwnValueInput(OwnField definition, OwnValue? value) : INotif
         return errors.Count == 0 ? [.. changes] : throw new ArgumentException(string.Join(" ", errors));
     }
 
-    public static OwnValueInput[] Create(IEnumerable<OwnField>? fields, IReadOnlyCollection<OwnValue>? values, Action changed)
+    public static OwnValueInput[] Create(IEnumerable<OwnField>? fields, IReadOnlyCollection<OwnValue>? values, Action changed, bool copied = false)
     {
-        OwnValueInput[] made = [.. (fields ?? []).Select(x => new OwnValueInput(x, values?.FirstOrDefault(v => v.Name == x.Name)))];
+        OwnValueInput[] made = [.. (fields ?? []).Select(x => new OwnValueInput(x, values?.FirstOrDefault(v => v.Name == x.Name), copied))];
         foreach (var x in made) x.PropertyChanged += (_, _) => changed();
         return made;
     }

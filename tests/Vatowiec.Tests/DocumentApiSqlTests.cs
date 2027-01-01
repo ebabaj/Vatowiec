@@ -228,7 +228,15 @@ public sealed class DocumentApiSqlTests
         // Rodzaj dokumentu założony przez użytkownika można usunąć, choć słownik należy do programu.
         using var ownKind = await admin.PostAsJsonAsync(root + "/document-dictionaries/DocumentKinds", new DocumentDictionaryWriteRequest(new(fz.Values) { ["Symbol"] = "FIXKIND" }, OperationId: Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.Created, ownKind.StatusCode);
-        Assert.Contains("confirmation_required", (await Remove(admin, "DocumentKinds", (await ownKind.Content.ReadFromJsonAsync<DocumentDictionaryRow>(Web))!)).Text);
+        // ADR-092 §11.33: kopia rodzaju ma wszystkie jego wartości, a symbol musi być inny.
+        var copied = (await ownKind.Content.ReadFromJsonAsync<DocumentDictionaryRow>(Web))!;
+        Assert.Equal(new(fz.Values) { ["Symbol"] = "FIXKIND" }, copied.Values);
+        using (var taken = await admin.PostAsJsonAsync(root + "/document-dictionaries/DocumentKinds", new DocumentDictionaryWriteRequest(new(fz.Values), OperationId: Guid.NewGuid())))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
+            Assert.Contains("dictionary_key_exists", await taken.Content.ReadAsStringAsync());
+        }
+        Assert.Contains("confirmation_required", (await Remove(admin, "DocumentKinds", copied)).Text);
 
         // Odwołanie do nieistniejącego rodzaju dokumentu → 400.
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(root + "/documents",

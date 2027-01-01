@@ -344,6 +344,40 @@ public sealed class DocumentDesktopTests
         Assert.Null(screen.GapsText);
     }
 
+    // ADR-092 §11.33: kopia rodzaju dokumentu — wszystkie wartości oprócz symbolu; zapisuje dopiero użytkownik, jako nowy wpis.
+    [Fact]
+    public async Task DocumentKind_IsDuplicatedIntoForm_AndSavedAsNewEntry()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocumentDictionaries("DocumentKinds");
+        var screen = model.DocumentDictionaries!;
+        Assert.False(screen.CanDuplicate);
+        screen.Selected = Assert.Single(screen.Rows);
+        model.DictionaryOperations.Single(x => x.AutomationId == "DuplicateDictionaryEntry").Command.Execute(null);
+        Assert.Equal("Nowy wpis — kopia „FS · Faktura sprzedaży”", screen.EditorTitle);
+        Assert.Contains("wspólne numery", model.Message);
+        Assert.True(screen.IsDirty); Assert.Empty(api.SavedDictionaryRows);
+        DictionaryField Field(string name) => screen.Fields!.Single(x => x.Column.Name == name);
+        Assert.Equal(("", "Faktura sprzedaży", "Sale", 5, true), (Field("Symbol").Text, Field("Name").Text, Field("Direction").Option?.Code, Field("DocumentNumberSeriesId").Reference?.Id, Field("IsActive").Flag));
+        // Niezapisana kopia nie ginie przy drugim „Powiel”.
+        Field("Symbol").Text = "FVS";
+        Assert.False(screen.CanDuplicate);
+        await screen.Save();
+        var saved = Assert.Single(api.SavedDictionaryRows);
+        Assert.Null(saved.RowVersion); Assert.NotNull(saved.OperationId);
+        Assert.Equal(("FVS", "Faktura sprzedaży", "Sale", "5", "true"), (saved.Values["Symbol"], saved.Values["Name"], saved.Values["Direction"], saved.Values["DocumentNumberSeriesId"], saved.Values["IsActive"]));
+        Assert.False(screen.IsEditing);
+
+        // Ten sam mechanizm w każdym słowniku; wyłączony wpis daje aktywną kopię, a mapa pól nie ma symbolu do zmiany.
+        api.InactiveDictionaryRows.Add(("VatRates", 1));
+        screen.Definition = screen.Definitions.Single(x => x.Name == "VatRates"); screen.ShowInactive = true;
+        screen.Selected = Assert.Single(screen.Rows); screen.Open(); screen.Duplicate();
+        Assert.Equal(("", "23,00", true), (Field("Code").Text, Field("Rate").Text, Field("IsActive").Flag));
+        screen.Cancel();
+        Assert.Equal("Nowy wpis", screen.EditorTitle);
+    }
+
     // §11.24: jedno pytanie serwera o dokument i jego wpisy; odmowa niczego nie usuwa.
     [Fact]
     public async Task RemovingDocument_AsksOnceAndSendsConsent()

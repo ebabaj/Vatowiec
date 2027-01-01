@@ -92,6 +92,8 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     private bool replacing;
     private DictionaryField[]? fields;
     private DocumentDictionaryRow? editing;
+    // ADR-092 §11.33: wpis, z którego powstaje kopia.
+    private DocumentDictionaryRow? source;
     private Guid operationId = Guid.NewGuid();
     private string filter = "", original = "";
     private string? loadedKey;
@@ -261,7 +263,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     }
     public bool HasMore => hasMore;
     public string Filter { get => filter; set { filter = value; Changed(); } }
-    public string EditorTitle => editing is null ? "Nowy wpis" : $"Wpis nr {editing.Id}";
+    public string EditorTitle => editing is not null ? $"Wpis nr {editing.Id}" : source is null ? "Nowy wpis" : $"Nowy wpis — kopia {Name(source)}";
     // ADR-079 §10: pod tabelą tylko stan pustej listy; liczba wpisów — na pasku stanu okna.
     public string Status => definition is not null && Rows.Count == 0
         ? hidesInactive && count is { Total: > 0 } ? "Brak aktywnych wpisów — wyłączone pokaże ptaszek „Pokaż nieaktywne”." : "Brak wpisów." : "";
@@ -278,7 +280,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     private async Task Select(DocumentDictionaryDefinition value)
     {
         var changedTable = definition?.Name != value.Name;
-        definition = value; fields = null; editing = null; GapsText = null;
+        definition = value; fields = null; editing = null; source = null; GapsText = null;
         if (changedTable) filter = "";
         references.Clear(); referenceLabels.Clear(); inactive.Clear();
         foreach (var reference in value.Columns.Where(x => x.Reference != null).Select(x => x.Reference!).Distinct())
@@ -375,12 +377,35 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         Edit(selected.Row);
     }
 
-    // Formularz wpisu; null — nowy.
-    private void Edit(DocumentDictionaryRow? row)
+    // ADR-092 §11.33: kopia wpisu w formularzu — wszystkie wartości (także pola własne) oprócz symbolu, który musi być inny. Zapisuje dopiero „Zapisz wpis”.
+    public bool CanDuplicate => CanEdit && definition is not null && (fields is null ? Selected is not null : editing is not null);
+    public void Duplicate()
     {
-        editing = row; GapsText = null;
+        if (!CanDuplicate || KeepDraft()) return;
+        var copied = editing ?? Selected!.Row;
+        Edit(null, copied);
+        var code = DocumentDictionaries.CodeColumn(definition!) is { } column ? definition!.Columns.Single(x => x.Name == column).Label.ToLowerInvariant() : null;
+        report($"Kopia wpisu {Name(copied)} jest w formularzu. " + (code is null ? "Zmień to, co ma być inne," : $"Wpisz nowy {code}, zmień to, co ma być inne,") + " i zapisz wpis." +
+            (definition!.Name == "DocumentKinds" && (copied.Values.GetValueOrDefault("DocumentNumberSeriesId") ?? copied.Values.GetValueOrDefault("NumberingSeriesId")) is not null
+                ? " Seria numeracji jest ta sama, więc oba rodzaje będą miały wspólne numery — osobne dostaną po wybraniu innej serii." : ""));
+    }
+    private string Name(DocumentDictionaryRow row) =>
+        DocumentDictionaries.ReferenceLabel(DocumentDictionaries.CodeColumn(definition!) is { } code ? row.Values.GetValueOrDefault(code) : null, row.Values.GetValueOrDefault("Name"))
+            is { Length: > 0 } label ? $"„{label}”" : $"nr {row.Id}";
+    private Dictionary<string, string?> CopyOf(DocumentDictionaryRow row)
+    {
+        var values = new Dictionary<string, string?>(row.Values);
+        if (DocumentDictionaries.CodeColumn(definition!) is { } code) values[code] = null;
+        if (HasInactive) values[ActiveRows.Column] = "true";
+        return values;
+    }
+
+    // Formularz wpisu; null — nowy, pusty albo jako kopia (copied).
+    private void Edit(DocumentDictionaryRow? row, DocumentDictionaryRow? copied = null)
+    {
+        editing = row; source = copied; GapsText = null;
         if (row is null) operationId = Guid.NewGuid();
-        Build(row?.Values ?? new Dictionary<string, string?>());
+        Build(row?.Values ?? (copied is null ? new Dictionary<string, string?>() : CopyOf(copied)));
         if (row is not null) GapsReading = ReadGaps(row);
     }
 
@@ -388,8 +413,9 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     {
         fields = definition!.Columns.Select(c => new DictionaryField(c, values.GetValueOrDefault(c.Name),
             c.Reference is { } r && references.TryGetValue(r, out var list) ? list : [])).ToArray();
-        original = Snapshot();
-        OwnInputs = OwnValueInput.Create(OwnTable.Select(x => OwnColumns.Field(OwnPlace!, x)), editing?.OwnValues, () => { });
+        // Kopia jest od razu niezapisaną zmianą.
+        original = source is null ? Snapshot() : "";
+        OwnInputs = OwnValueInput.Create(OwnTable.Select(x => OwnColumns.Field(OwnPlace!, x)), (editing ?? source)?.OwnValues, () => { }, source is not null);
         ChangedAll();
     }
 
@@ -411,7 +437,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
             editing = saved; original = Snapshot();
             await api.SaveOwnFields(companyId, OwnPlace!, saved.Id, new(own));
         }
-        fields = null; editing = null;
+        fields = null; editing = null; source = null;
         // Wpis mógł być wskazywany przez inne słowniki — odświeżamy też listy wyboru.
         await Select(definition);
         marked = Rows.Where(x => x.Row.Id == saved.Id).ToArray();
@@ -443,7 +469,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         });
     }
 
-    public void Cancel() { fields = null; editing = null; ChangedAll(); }
+    public void Cancel() { fields = null; editing = null; source = null; ChangedAll(); }
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     private void ChangedAll() => Changed(string.Empty);

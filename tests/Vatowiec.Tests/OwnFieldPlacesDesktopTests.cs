@@ -153,6 +153,14 @@ public sealed class OwnFieldPlacesDesktopTests
         Assert.Equal((OwnFieldPlaces.Product, 1, "A-12"), (api.Own.Saves.Single().Place, api.Own.Saves.Single().Id, TableCells.Cell(screen.Rows[0], Own(shelf))));
         Assert.Empty(api.SavedDictionaryRows);
 
+        // Kopia towaru zapisuje pola własne przy nowym wpisie (ADR-092 §11.33); oryginał się nie zmienia.
+        screen.Selected = screen.Rows[0]; screen.Duplicate();
+        Assert.Equal("A-12", screen.OwnInputs.Single().Text);
+        screen.Fields!.Single(x => x.Column.Name == "Code").Text = "T99";
+        await screen.Save();
+        Assert.Equal("T99", api.SavedDictionaryRows.Single().Values["Code"]);
+        Assert.Equal((2, "A-12"), (api.Own.Saves[^1].Id, api.Own.Saves[^1].Changes.Single().Value?.Text));
+
         screen.Definition = DocumentDictionaries.Find("VatRates");
         Assert.DoesNotContain(screen.EditableColumns, OwnColumns.Is); // słownik konfiguracyjny nie ma pól własnych
     }

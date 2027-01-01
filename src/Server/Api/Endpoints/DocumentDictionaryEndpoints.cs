@@ -327,7 +327,7 @@ public static class DocumentDictionaryEndpoints
             await transaction.RollbackAsync(CancellationToken.None);
             return sql.Number switch
             {
-                2601 or 2627 => Error(409, "dictionary_key_exists", "Ten kod lub to przypisanie już istnieje w słowniku."),
+                2601 or 2627 => Error(409, "dictionary_key_exists", "Taki symbol albo takie przypisanie już jest w słowniku (także wśród nieaktywnych). Wpisz inny."),
                 547 => Error(400, "dictionary_reference_invalid", "Wartość wskazuje nieistniejący wpis albo narusza ograniczenie słownika."),
                 _ => Error(503, "dictionary_save_failed", "Nie zapisano wpisu ani historii zmian. Spróbuj ponownie.")
             };

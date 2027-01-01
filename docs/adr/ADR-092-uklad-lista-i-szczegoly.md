@@ -951,3 +951,18 @@ Uwaga użytkowniczki 0.2.7: z kartoteki towarów i usług chce przejść do doku
 - „Zamknij” wraca do **tego samego ekranu kartoteki** (ten sam obiekt: filtr, wczytane wiersze, zaznaczony towar) ze świeżymi danymi.
 
 Testy: `ProductDocumentsDesktopTests`, `DocumentTableSqlTests`.
+
+### 11.33 Powielanie wpisu słownika (2027-01-01)
+
+Uwaga użytkowniczki 0.2.7: nowy rodzaj dokumentu (np. FVS na podstawie FS) wymagał przepisania wszystkich pól.
+
+- **„Powiel wpis”** jest w kolumnie operacji każdego słownika dokumentów, także serii numeracji, kategorii księgowych, towarów i grup. Wszystkie słowniki mają jeden formularz, więc
+  mechanizm jest jeden: `DocumentDictionariesViewModel.Duplicate`. Nowy słownik w `DocumentDictionaries.All` dostaje go bez dodatkowego kodu.
+- Kopia ma wszystkie wartości wpisu, także pola własne towaru i grupy, z trzema wyjątkami: **symbol** (kod) jest pusty, bo musi być inny; „Aktywny” jest włączone; identyfikatora, dat
+  i historii zmian kopia nie ma.
+- Niczego nie zapisuje program: kopia jest niezapisanym nowym wpisem w formularzu. Zapis idzie zwykłą drogą nowego wpisu (`POST`, klucz operacji, audyt utworzenia). Zajęty symbol odrzuca
+  serwer, także gdy ma go wpis nieaktywny.
+- Seria numeracji rodzaju dokumentu też się kopiuje. Dwa rodzaje z tą samą serią mają wspólne numery, więc program mówi o tym przy powielaniu. Powielona seria zaczyna liczyć od nowa.
+- Rodzaj dokumentu założony przez użytkownika nie zastępuje rodzaju programu: importy i KSeF dalej wybierają FS, FZ i pozostałe symbole startowe.
+
+Testy: `DocumentDesktopTests.DocumentKind_IsDuplicatedIntoForm_AndSavedAsNewEntry`, `OwnFieldPlacesDesktopTests`, `DocumentApiSqlTests`.
