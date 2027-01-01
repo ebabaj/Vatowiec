@@ -35,7 +35,7 @@ public sealed class CellFilterEventArgs(TableColumn column, object row) : EventA
 
 // ADR-079 §9: polecenia z menu nagłówka tabeli (ptaszki kolumn, autofiltr, układ domyślny) — zdarzenie bąbelkowe,
 // obsługuje je raz okno (MainWindow) dla wszystkich tabel.
-public enum TableMenuAction { Column, AutoFilter, SortOnDoubleClick, ResetMine, SaveInstallation, ResetInstallation, SaveSheet }
+public enum TableMenuAction { Column, AutoFilter, SortOnDoubleClick, ResetMine, SaveInstallation, ResetInstallation, SaveSheet, OwnFields }
 public sealed class TableMenuEventArgs(RoutedEvent routedEvent, string tableId, TableMenuAction action, string? columnId = null, bool on = false)
     : RoutedEventArgs(routedEvent)
 {
@@ -354,6 +354,10 @@ public sealed class ConfigurableTable : Grid
         columnsMenu = columns;
         SyncColumnItems();
         menu.Items.Add(columns);
+        // ADR-089 §14: pola własne definiuje administrator instalacji — stąd wprost do pól tej kartoteki.
+        if (GetCanSetInstallationLayout(this) && OwnColumns.PlaceOf(TableId) is { } place)
+            menu.Items.Add(Command("Zarządzaj polami własnymi…", id + "OwnFields", TableMenuAction.OwnFields,
+                $"Otwiera Ustawienia instalacji → Pola własne z polami miejsca „{OwnFieldPlaces.Label(place)}”. „Zamknij” wraca tutaj"));
         var autoFilter = new MenuItem { Header = "Autofiltr", ToggleType = MenuItemToggleType.CheckBox, IsChecked = IsAutoFilterOn };
         AutomationProperties.SetAutomationId(autoFilter, id + "AutoFilter");
         ToolTip.SetTip(autoFilter, "Lejki filtrów w nagłówku; wyłączenie usuwa filtry tej tabeli");

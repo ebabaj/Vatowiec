@@ -25,6 +25,8 @@ danych i dostosowuje je do nowej wersji.
   Działa tak samo w seriach numeracji, kategoriach księgowych, towarach i pozostałych słownikach.
 - **Stopka wydruków w dwóch częściach.** W Ustawieniach instalacji → Wydruki osobno włącza się nazwę programu oraz datę i godzinę wydruku. Dotychczasowe ustawienie i własne szablony działają dalej,
   a numery stron nie zależą od tych pól. [Instrukcja](docs/wydruki.md).
+- **Pola własne wprost z tabeli.** Menu nagłówka tabeli (prawy przycisk) ma pozycję „Zarządzaj polami własnymi…”. Otwiera pola właśnie tej kartoteki, a „Zamknij” wraca do tabeli. Widzi ją
+  administrator instalacji. [Instrukcja](docs/pola-wlasne.md).
 - **Poprawki filtrów.** W rejestrach VAT „(puste)” w kolumnach kwot znajduje wiersze bez kwoty. Filtr daty z godziną i kolumny „Utworzono” oraz „Zmieniono” używają czasu polskiego.
 - **Numer drugiej faktury w styczniu.** Po fakturze „1/2027” program nie podpowiadał następnego numeru, bo jedynka pasowała też do miesiąca. Teraz podpowiada „2/2027”.
 - **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za

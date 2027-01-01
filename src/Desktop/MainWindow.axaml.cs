@@ -122,6 +122,7 @@ public partial class MainWindow : Window, IProgramWindow
             TableMenuAction.ResetMine => model.SaveTableLayoutAs(e.TableId, installation: false, reset: true),
             TableMenuAction.SaveInstallation => model.SaveTableLayoutAs(e.TableId, installation: true, reset: false),
             TableMenuAction.ResetInstallation => model.SaveTableLayoutAs(e.TableId, installation: true, reset: true),
+            TableMenuAction.OwnFields => model.ManageOwnFields(e.TableId),
             TableMenuAction.SaveSheet when e.Source is ConfigurableTable table => model.SaveTableToSheet(e.TableId, table.Columns ?? [], () => TableRows(table)),
             _ => Task.CompletedTask
         }));

@@ -52,13 +52,24 @@ public sealed class OwnFieldsViewModel : INotifyPropertyChanged, ICountedTable
     // Po zmianie definicji: odświeżenie kolumn tabel otwartej firmy (podaje MainViewModel). Argument — miejsce pola.
     public Func<string, Task>? FieldsChanged { get; init; }
 
+    // ADR-089 §14: ekran otwarty z menu tabeli pokazuje tylko pola jej miejsca; „Pokaż pola wszystkich miejsc” zdejmuje to ograniczenie.
+    public string? Place { get; set; }
+    public bool IsFromTable { get; init; }
+    public bool HasPlace => Place is not null;
+    public bool CanShowAllPlaces => HasPlace && IsList;
+    public string PlaceText => HasPlace ? $"Miejsce: {OwnFieldPlaces.Label(Place)}  ✕" : "";
+    public string Title => HasPlace ? $"Pola własne — {OwnFieldPlaces.Label(Place)}" : "Pola własne";
+    public void ShowAllPlaces() { Place = null; Arrange(current?.Item.Id); }
+    private OwnFieldRow[] InPlace => HasPlace ? [.. all.Where(x => x.Item.Field.Place == Place)] : all;
+
     public OwnFieldRow[] Rows => rows;
     public OwnFieldRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
     public bool IsForm { get; private set; }
     public bool IsList => !IsForm;
-    public string CountText => IsForm ? "" : TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false);
-    public string CountHint => IsForm ? "" : TableCounts.Hint(CountName, "", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
+    public string CountText => IsForm ? "" : TableCounts.Text(CountName, TableCounts.Local(rows.Length, InPlace.Length), rows.Length, false);
+    public string CountHint => IsForm ? "" : TableCounts.Hint(CountName, "", "autofiltr", TableCounts.Local(rows.Length, InPlace.Length), false);
     public string StateText => IsForm ? "Miejsca i rodzaju pola nie da się później zmienić."
+        : HasPlace && InPlace.Length == 0 ? $"Nie ma jeszcze pól własnych w miejscu „{OwnFieldPlaces.Label(Place)}”. „Dodaj pole” tworzy nowe — pojawi się w formularzu i w tabeli wszystkich firm."
         : all.Length == 0 ? "Nie ma jeszcze pól własnych. „Dodaj pole” tworzy nowe — pojawi się w formularzach i tabelach wszystkich firm."
         : "Pola własne są w formularzach i tabelach wszystkich firm. Niepotrzebne pole ukryj — wpisane wartości zostaną.";
 
@@ -66,14 +77,14 @@ public sealed class OwnFieldsViewModel : INotifyPropertyChanged, ICountedTable
     private bool showHidden;
     public bool ShowHidden { get => showHidden; set { if (value == showHidden) return; showHidden = value; Arrange(current?.Item.Id); } }
     private IEnumerable<OwnFieldRow> Shown(TableFilter[]? filters, string? valuesOf = null) =>
-        ActiveRows.Hides(showHidden, filters, valuesOf) ? all.Where(x => x.Item.IsActive) : all;
+        ActiveRows.Hides(showHidden, filters, valuesOf) ? InPlace.Where(x => x.Item.IsActive) : InPlace;
 
     private void Accept(OwnFieldItem[] items, int? id) { all = [.. items.Select(x => new OwnFieldRow(x))]; Arrange(id); }
 
     private void Arrange(int? id)
     {
         rows = LocalTable.Apply(Shown(filters?.Invoke()), TableCatalog.JpkOwnFields, sort?.Invoke() ?? [], filters?.Invoke() ?? [], (row, column) => row.Cell(column));
-        current = all.FirstOrDefault(x => x.Item.Id == id) ?? rows.FirstOrDefault();
+        current = InPlace.FirstOrDefault(x => x.Item.Id == id) ?? rows.FirstOrDefault();
         ChangedAll();
     }
 
@@ -113,9 +124,9 @@ public sealed class OwnFieldsViewModel : INotifyPropertyChanged, ICountedTable
 
     public void Start()
     {
-        // Miejsce zostaje z zaznaczonego pola — kolejne pola dodaje się zwykle w tej samej kartotece.
+        // Miejsce tabeli, z której otwarto ekran; bez niej zostaje miejsce zaznaczonego pola — kolejne pola dodaje się zwykle w tej samej kartotece.
         (newPlace, newKind, newLabel, newName, ownName, NewOptions, IsForm) =
-            (PlaceChoices.FirstOrDefault(x => x.Code == current?.Item.Field.Place) ?? PlaceChoices[0], TextKind, "", "", false, "", true);
+            (PlaceChoices.FirstOrDefault(x => x.Code == (Place ?? current?.Item.Field.Place)) ?? PlaceChoices[0], TextKind, "", "", false, "", true);
         ChangedAll();
     }
 

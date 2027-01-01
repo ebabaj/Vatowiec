@@ -261,6 +261,8 @@ i imporcie niczego nie liczy.
 podaje wyłącznie `KeptPartyNumbers` (w SQL ta sama reguła w `DocumentTableQuery` i `VatEntryTableQuery`) — nowy odczyt numeru na dokumencie musi jej użyć. W imporcie numer z kraju UE bez prefiksu jest pytaniem do użytkownika, nigdy założeniem.
 **Filtr z komórki (ADR-079 §19):** „Filtruj według tej wartości” układa wyłącznie `TableFilters.For`, a zakłada `MainViewModel.FilterByCell` przez `ApplyFilter` — nowy ekran niczego nie dodaje. Klucz kolumny na serwerze ma dawać to samo,
 co pokazuje komórka, a brak wartości ma być `NULL`, nie 0 (w EF samo `Sum()` daje 0); nową tabelę czytaną porcjami dopisz do `CellFilterSqlTests`. Dzień daty z godziną to dzień czasu polskiego.
+**Skrót do pól własnych (ADR-089 §14):** „Zarządzaj polami własnymi…” w menu nagłówka dodaje wyłącznie `ConfigurableTable` (tabele z `OwnColumns.PlaceOf`, tylko administrator), a otwiera i wraca do tabeli
+`MainViewModel.ManageOwnFields` — nowy ekran niczego nie dodaje.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

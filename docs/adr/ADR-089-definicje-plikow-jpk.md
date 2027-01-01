@@ -225,3 +225,14 @@ stawki, kategorie, rejestry), waluty i użytkownicy, bo to ustawienia, a nie kar
 
 Program ma też definicje wzoru JPK_V7(2) za okresy 01.2022–01.2026 — pierwsze definicje programu z ostatnim miesiącem obowiązywania. Definicje (3) się nie zmieniły. Do katalogu danych doszła
 jedna nazwa: `deklaracja.p_57` (zwrot w terminie 60 dni). Zasady i sprawdzenie: ADR-075 §13.
+
+## 14. Skrót z tabeli do pól własnych (2027-01-01)
+
+Uwaga użytkowniczki 0.2.7: pola własne działają, ale trudno znaleźć miejsce, w którym się je definiuje. Mechanizm z §12 zostaje bez zmian, dochodzi tylko droga do niego.
+
+1. W menu nagłówka tabeli (prawy przycisk), zaraz pod „Kolumny”, jest „Zarządzaj polami własnymi…”. Mają je wszystkie tabele z polami własnymi, czyli te, dla których
+   `OwnColumns.PlaceOf` podaje miejsce. Nowy ekran niczego nie dodaje.
+2. Pozycję widzi tylko administrator instalacji, tak jak dotąd sam ekran. Uprawnienia sprawdza nadal serwer.
+3. Ekran „Pola własne” pokazuje wtedy pola jednego miejsca, np. „towar lub usługa”, a „Dodaj pole…” ma to miejsce już wybrane. Przycisk „Miejsce: … ✕” pokazuje pola wszystkich miejsc.
+4. „Zamknij” wraca do tabeli, z której otwarto ekran: do tej samej listy dokumentów, tego samego towaru albo kontrahenta. O niezapisane zmiany program pyta przed wyjściem. Ekran otwarty
+   z Ustawień instalacji wraca do listy działów, jak wcześniej.

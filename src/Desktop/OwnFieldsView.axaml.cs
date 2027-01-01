@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Vatowiec.Desktop.ViewModels;
 
 namespace Vatowiec.Desktop;
 
@@ -6,4 +8,5 @@ namespace Vatowiec.Desktop;
 public partial class OwnFieldsView : UserControl
 {
     public OwnFieldsView() => InitializeComponent();
+    private void ShowAllPlacesClick(object? sender, RoutedEventArgs e) => (DataContext as MainViewModel)?.OwnFields?.ShowAllPlaces();
 }

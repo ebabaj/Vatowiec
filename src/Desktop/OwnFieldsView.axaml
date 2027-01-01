@@ -9,11 +9,15 @@
     <Style Selector="StackPanel.ownField > TextBlock"><Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
     <Style Selector="StackPanel.ownField > :is(Control)"><Setter Property="HorizontalAlignment" Value="Left"/></Style>
   </UserControl.Styles>
-  <desktop:WorkScreen DataContext="{Binding OwnFields}" x:DataType="vm:OwnFieldsViewModel" Title="Pola własne" AutomationProperties.AutomationId="OwnFieldsScreen"
+  <desktop:WorkScreen DataContext="{Binding OwnFields}" x:DataType="vm:OwnFieldsViewModel" Title="{Binding Title}" AutomationProperties.AutomationId="OwnFieldsScreen"
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).OwnFieldOperations}">
     <desktop:WorkScreen.Toolbar>
       <StackPanel Spacing="4">
-        <CheckBox Content="Pokaż ukryte" IsChecked="{Binding ShowHidden, Mode=TwoWay}" IsVisible="{Binding IsList}" AutomationProperties.AutomationId="ShowHiddenOwnFields"/>
+        <WrapPanel>
+          <Button Content="{Binding PlaceText}" IsVisible="{Binding CanShowAllPlaces}" Click="ShowAllPlacesClick" Margin="0,0,12,0" AutomationProperties.AutomationId="OwnFieldsPlaceFilter"
+                  ToolTip.Tip="Widać tylko pola tabeli, z której otwarto ekran. Kliknij, żeby zobaczyć pola wszystkich miejsc."/>
+          <CheckBox VerticalAlignment="Center" Content="Pokaż ukryte" IsChecked="{Binding ShowHidden, Mode=TwoWay}" IsVisible="{Binding IsList}" AutomationProperties.AutomationId="ShowHiddenOwnFields"/>
+        </WrapPanel>
         <StackPanel IsVisible="{Binding IsForm}" Spacing="4" AutomationProperties.AutomationId="OwnFieldsForm">
           <TextBlock Text="Nowe pole własne" FontWeight="SemiBold"/>
           <WrapPanel>

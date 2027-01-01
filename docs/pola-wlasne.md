@@ -3,7 +3,7 @@
 Dla administratora instalacji i użytkowników. Pole własne to dodatkowe pole, którego nie ma w programie, np. „Cel zakupu”, „Miejsce”, „Nr zlecenia” albo „Termin
 gwarancji”. Dodajesz je raz, a pojawia się w formularzach i tabelach wszystkich firm. Liczba pól nie jest ograniczona.
 
-Podstawa techniczna: [ADR-089 §12](adr/ADR-089-definicje-plikow-jpk.md).
+Podstawa techniczna: [ADR-089 §12 i §14](adr/ADR-089-definicje-plikow-jpk.md).
 
 ## 1. Gdzie można dodać pole
 
@@ -22,10 +22,11 @@ Podstawa techniczna: [ADR-089 §12](adr/ADR-089-definicje-plikow-jpk.md).
 
 ## 2. Dodawanie pola
 
-Pola dodaje administrator instalacji: **Ustawienia instalacji → Pola własne**.
+Pola dodaje administrator instalacji. Najszybciej wprost z tabeli, w której pole ma się pojawić: kliknij jej nagłówek prawym przyciskiem i wybierz
+**Zarządzaj polami własnymi…**. Zobaczysz pola tej kartoteki, a **Zamknij** wróci do tabeli. Wszystkie pola są w **Ustawienia instalacji → Pola własne**.
 
 1. Kliknij **Dodaj pole…**.
-2. Wpisz nazwę, którą zobaczą użytkownicy, i wybierz miejsce.
+2. Wpisz nazwę, którą zobaczą użytkownicy, i wybierz miejsce (po wejściu z tabeli jest już wybrane).
 3. Wybierz rodzaj: tekst, kwota, data albo wybór z listy. Przy wyborze z listy wpisz wartości po średniku.
 4. Kliknij **Zapisz pole**.
 
