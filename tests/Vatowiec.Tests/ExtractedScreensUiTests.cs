@@ -481,7 +481,14 @@ public sealed partial class DesktopTests
             var rows = await Shown<ListBox>(window, "IncomeTaxRows");
             await Until(() => rows.ItemCount == 12 && model.IncomeTax.Year == 2027);
             var owners = await Shown<ComboBox>(window, "IncomeTaxOwner");
-            Assert.Equal(4, owners.ItemCount);
+            Assert.Equal(5, owners.ItemCount);
+            // „Cała firma” (§11.9): miesiące, kwartały i rok, limit pod tabelą i tylko operacje odczytu.
+            owners.SelectedIndex = 1;
+            await Until(() => rows.ItemCount == 17 && model.IncomeTax.IsCompany && model.StatusCountText == "Miesiące: 12 · podsumowania: 5");
+            await Until(() => rows.GetVisualDescendants().OfType<TextBlock>().Any(x => x.IsEffectivelyVisible && x.Text == "1. kwartał 2027"));
+            Assert.Equal(["IncomeTaxLedger", "IncomeTaxRefresh", "IncomeTaxClose"], model.IncomeTaxOperations.Select(x => x.AutomationId));
+            Assert.Equal(1, Find<ItemsControl>(window, "IncomeTaxLimits").ItemCount);
+            Snapshot(window, "zaliczki-cala-firma");
             owners.SelectedIndex = 0;
             await Until(() => rows.ItemCount == 38 && model.IncomeTax.IsEveryone && model.StatusCountText == "Miesiące: 36 · kwartały: 2");
             Assert.Equal((TaxYearViewModel.EveryoneChoice, "IncomeTaxEveryone", "Podatnik"), (owners.SelectedItem, model.IncomeTaxTableId, model.IncomeTaxColumns[0].Label));
@@ -536,7 +543,19 @@ public sealed partial class DesktopTests
             var rows = await Shown<ListBox>(window, "LumpSumRows");
             await Until(() => rows.ItemCount == 5 && model.LumpSum.Year == 2027);
             var owners = await Shown<ComboBox>(window, "LumpSumOwner");
-            Assert.Equal(4, owners.ItemCount);
+            Assert.Equal(5, owners.ItemCount);
+            // „Cała firma” (§5.2): przychody z ewidencji, limity pod tabelą; z ewidencji wraca się do tego samego widoku.
+            owners.SelectedIndex = 1;
+            await Until(() => rows.ItemCount == 17 && model.LumpSum.IsCompany && model.StatusCountText == "Miesiące: 12 · podsumowania: 5");
+            Assert.Equal(["LumpSumRecords", "LumpSumRefresh", "LumpSumClose"], model.LumpSumOperations.Select(x => x.AutomationId));
+            Assert.Equal(2, Find<ItemsControl>(window, "LumpSumLimits").ItemCount);
+            Snapshot(window, "ryczalt-cala-firma");
+            Click(window, "LumpSumRecords");
+            await Shown<ListBox>(window, "RevenueRows");
+            Click(window, "RevenueClose");
+            await Until(() => model.LumpSum is { IsCompany: true, Year: 2027 });
+            rows = await Shown<ListBox>(window, "LumpSumRows"); owners = await Shown<ComboBox>(window, "LumpSumOwner");
+            await Until(() => rows.ItemCount == 17);
             owners.SelectedIndex = 0;
             await Until(() => rows.ItemCount == 12 && model.LumpSum.IsEveryone && model.StatusCountText == "Okresy: 12");
             Assert.Equal((TaxYearViewModel.EveryoneChoice, "LumpSumEveryone", "Podatnik"), (owners.SelectedItem, model.LumpSumTableId, model.LumpSumColumns[0].Label));
@@ -779,6 +798,7 @@ public sealed partial class DesktopTests
         public readonly RevenueFakeApi Revenue = new();
         public LumpSumPartnersFakeApi? LumpSumPartners; // spółka trzech wspólników zamiast jednego właściciela
         private IVatowiecApiClient Ryc => LumpSumPartners ?? (IVatowiecApiClient)LumpSum;
+        public Task<CompanyTaxYearResponse> LumpSumCompany(Guid companyId, int year) => Ryc.LumpSumCompany(companyId, year);
         public Task<LumpSumYearResponse[]> LumpSumEveryone(Guid companyId, int year) => Ryc.LumpSumEveryone(companyId, year);
         public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) => Ryc.LumpSumYear(companyId, year, contactId);
         public Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) => Ryc.LumpSumHistory(companyId, contactId, period);
@@ -803,6 +823,7 @@ public sealed partial class DesktopTests
         public readonly IncomeTaxFakeApi IncomeTax = new();
         public PartnersFakeApi? Partners; // spółka trzech wspólników zamiast jednego podatnika
         private IVatowiecApiClient Pit => Partners ?? (IVatowiecApiClient)IncomeTax;
+        public Task<CompanyTaxYearResponse> IncomeTaxCompany(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory) => Pit.IncomeTaxCompany(companyId, year, yearEndInventory);
         public Task<IncomeTaxYearResponse[]> IncomeTaxEveryone(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory) => Pit.IncomeTaxEveryone(companyId, year, yearEndInventory);
         public Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => Pit.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
         public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => Pit.IncomeTaxHistory(companyId, contactId, period);

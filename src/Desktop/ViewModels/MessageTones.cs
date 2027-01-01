@@ -1,3 +1,4 @@
+using Avalonia.Data.Converters;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 
@@ -36,6 +37,9 @@ public static class MessageTones
     public static readonly IBrush InfoBrush = new ImmutableSolidColorBrush(Color.Parse("#0F6B51"));
     public static readonly IBrush WarningBrush = new ImmutableSolidColorBrush(Color.Parse("#B35C00"));
     public static readonly IBrush ErrorBrush = new ImmutableSolidColorBrush(Color.Parse("#A5281B"));
+
+    // Uwaga pod tabelą: ostrzeżenie pomarańczowe, informacja zielona.
+    public static readonly FuncValueConverter<bool, IBrush> WarningWhenTrue = new(warning => warning ? WarningBrush : InfoBrush);
 
     public static IBrush Brush(MessageTone tone) => tone switch
     {

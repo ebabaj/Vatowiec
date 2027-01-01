@@ -31,7 +31,7 @@ public sealed class LumpSumEveryoneTests
     public async Task OneTable_ShowsEveryPartner_SameAsOneByOne()
     {
         var (model, api, _) = await Everyone();
-        Assert.Equal(["Wszyscy podatnicy", Anna, Bogdan, Celina], model.OwnerChoices.Select(x => x.Label));
+        Assert.Equal(["Wszyscy podatnicy", "Cała firma", Anna, Bogdan, Celina], model.OwnerChoices.Select(x => x.Label));
         Assert.Equal((LumpSumViewModel.EveryoneTable, "Okresy: 12"), (model.TableId, model.CountText)); // 5 miesięcy, 2 kwartały, 5 miesięcy
         Assert.Equal(12, model.Rows.Select(x => x.Key).Distinct().Count());
 
@@ -311,6 +311,19 @@ internal sealed class LumpSumPartnersFakeApi : IVatowiecApiClient
     {
         if (Gate is { } gate) await gate.Task;
         return [.. Owners.Select(x => Year(year, x.ContactId))];
+    }
+
+    // „Cała firma” (§5.2): ta sama ewidencja i te same rozliczenia osób, składa CompanyTaxYear — jak serwer.
+    public Task<CompanyTaxYearResponse> LumpSumCompany(Guid companyId, int year)
+    {
+        LumpSumYearResponse[] people = [.. Owners.Select(x => Year(year, x.ContactId))];
+        CompanyTaxPerson[] persons = [.. people.Select((x, i) => new CompanyTaxPerson(Owners[i].Name, x.Mode, x.Problem,
+            [.. x.Periods.Select(p => new CompanyTaxSettlement(p.Values.Period, p.Values.Due, p.Values.Remaining, p.Values.Blocking))], [.. x.Payments.Select(p => new IncomeTaxPaymentAmount(p.Value.Period, p.Value.Amount!.Value))]))];
+        CompanyTaxMonth[] months = [.. Enumerable.Range(1, 12).Select(m => m <= 5 ? new CompanyTaxMonth(year * 100 + m, 40_000, null, [new(8.5m, 40_000)]) : new(year * 100 + m, 0, null))];
+        PublishedRate rate = new(1, "EUR", "NBP", "A", "1/A/NBP", new(year - 1, 10, 1), null, 4m, null, null);
+        return Task.FromResult(new CompanyTaxYearResponse(year, [.. Owners], CompanyTaxYear.Build(year, year * 100 + 5, months, persons), CompanyTaxYear.Problems(persons), [],
+            [.. new[] { TurnoverLimitKinds.LumpSum, TurnoverLimitKinds.Books }.Select(x => TurnoverLimits.Build(x, year, 200_000, people[0].Rules[0], null, rate, new(year, 5, 31)))])
+        { Years = [2026, 2027] });
     }
 
     public Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value)

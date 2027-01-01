@@ -23,6 +23,7 @@ public static class IncomeTaxEndpoints
         var root = companies.MapGroup("/{companyId:guid}/income-tax").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         root.MapGet("/{year:int}", Year); // ?contactId=&yearEndInventory=
         root.MapGet("/{year:int}/all", Everyone); // ?withInventory=&withoutInventory= (podatnicy, dla których wybrano wariant ze spisem albo bez)
+        root.MapGet("/{year:int}/company", Company); // ?withInventory=&withoutInventory= — jak „wszyscy”
         root.MapGet("/{year:int}/print", Print); // ?contactId=&yearEndInventory=
         root.MapGet("/{year:int}/unpaid", Unpaid); // ?contactId=
         root.MapGet("/calculations", History); // ?contactId=&period=
@@ -64,16 +65,29 @@ public static class IncomeTaxEndpoints
         });
     }
 
+    private static Dictionary<int, bool> InventoryChoice(int[]? withInventory, int[]? withoutInventory)
+    {
+        var inventory = new Dictionary<int, bool>();
+        foreach (var id in withoutInventory ?? []) inventory[id] = false;
+        foreach (var id in withInventory ?? []) inventory[id] = true;
+        return inventory;
+    }
+
+    // §11.9: cała firma — księga, suma rozliczeń wspólników i limit ksiąg rachunkowych; tylko odczyt.
+    private static async Task<IResult> Company(Guid companyId, int year, int[]? withInventory, int[]? withoutInventory, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
+        return await Run(async () => await new CompanyTaxService(access.Context, s.Clock, await TaxRuleStore.Book(s.System, http.RequestAborted), new ExchangeRateReader(s.System))
+            .IncomeTax(year, InventoryChoice(withInventory, withoutInventory), http.RequestAborted));
+    }
+
     // §11.8: wszyscy podatnicy naraz — do jednej tabeli.
     private static async Task<IResult> Everyone(Guid companyId, int year, int[]? withInventory, int[]? withoutInventory, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
     {
         await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
         return await Run(async () =>
         {
-            var inventory = new Dictionary<int, bool>();
-            foreach (var id in withoutInventory ?? []) inventory[id] = false;
-            foreach (var id in withInventory ?? []) inventory[id] = true;
-            var result = await (await Service(access.Context, http, s)).Everyone(year, inventory, http.RequestAborted);
+            var result = await (await Service(access.Context, http, s)).Everyone(year, InventoryChoice(withInventory, withoutInventory), http.RequestAborted);
             var losses = await TaxSettingsEndpoints.CanEdit(access, s.System, http);
             return result.Select(x => x with { CanEditLosses = losses }).ToArray();
         });

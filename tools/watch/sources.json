@@ -19,6 +19,12 @@
  },
  {
   "kind": "law",
+  "name": "ustawa o rachunkowości",
+  "act": "DU/1994/591",
+  "check": "Czy zmiana dotyczy limitu przychodów, od którego prowadzi się księgi rachunkowe (art. 2 ust. 1 pkt 2, art. 3 ust. 3): parametr limit_ksiag_euro w zestawach reguł."
+ },
+ {
+  "kind": "law",
   "name": "Ordynacja podatkowa",
   "act": "DU/1997/926",
   "check": "Czy zmiana dotyczy stawek, progów, terminów albo wzorów w programie: zestawy reguł (Ustawienia instalacji → Reguły podatkowe), słowniki VAT, terminarz."

@@ -83,10 +83,30 @@ public sealed class IncomeTaxEveryoneSqlTests
         // Kwartały wspólnika to suma jego miesięcy — dlatego w zestawieniu liczy się albo miesiące, albo kwartały.
         Assert.Equal(everyone[1].Months.Sum(x => x.Values!.Revenue), everyone[1].Periods[^1].Values.Revenue);
 
+        // „Cała firma” (§11.9): kwoty wprost z księgi, co do grosza, a zaliczki — suma rozliczeń osób; kwartalne dopiero w kwartale.
+        var company = await new CompanyTaxService(db, TimeProvider.System, TaxRuleBook.BuiltIn, new FakeRates()).IncomeTax(2027, null, ct);
+        Assert.Equal((17, null, 3), (company.Rows.Length, company.Problem, company.Owners.Length));
+        foreach (var row in company.Rows)
+        {
+            var book = (await ledger.Month(row.Period, null, ct)).YearToDate;
+            Assert.Equal((book.TotalRevenue, book.PurchaseGoods + book.IncidentalCosts + book.TotalExpenses), (row.RevenueToDate!.Value, row.CostsToDate!.Value));
+        }
+        var firm = company.Rows[^1];
+        Assert.Equal((CompanyTaxRowKinds.Year, 307_000.72m, 63_000.12m), (firm.Kind, firm.Revenue, firm.Costs));
+        Assert.Equal(everyone.Sum(x => x.Periods.Sum(p => p.Values.Due)), firm.Due);
+        Assert.Equal(everyone.Sum(x => x.Periods[^1].Values.Remaining), firm.Remaining);
+        Assert.Equal((600m, 400m), (firm.Paid, company.Rows.Single(x => x is { Period: 202703, Kind: CompanyTaxRowKinds.Month }).Paid!.Value));
+        Assert.Equal(-11_999.55m, company.Rows.Single(x => x is { Period: 202703, Kind: CompanyTaxRowKinds.Month }).Income);
+        Assert.Empty(company.Info); // spis na 31 grudnia nikomu nie wchodzi do zaliczki, dopóki go nie wybierze
+        Assert.Equal((TurnoverLimitKinds.Books, 307_000.72m), (Assert.Single(company.Limits).Kind, company.Limits[0].Revenue));
+
         // Spis na 31 grudnia wybiera się osobno dla każdego: zmienia się tylko rozliczenie wskazanego wspólnika.
         var chosen = await tax.Everyone(2027, new Dictionary<int, bool> { [partners[1].Id] = true }, ct);
         Assert.Equal([false, true, false], chosen.Select(x => x.Periods[^1].Values.YearEndInventory));
         Assert.Equal([Json(everyone[0]), Json(everyone[2])], new[] { chosen[0], chosen[2] }.Select(Json));
+        var counted = await new CompanyTaxService(db, TimeProvider.System, TaxRuleBook.BuiltIn, new FakeRates()).IncomeTax(2027, new Dictionary<int, bool> { [partners[1].Id] = true }, ct);
+        Assert.Contains("spisów z natury", Assert.Single(counted.Info));
+        Assert.Equal((firm.Revenue, firm.Costs, chosen.Sum(x => x.Periods.Sum(p => p.Values.Due))), (counted.Rows[^1].Revenue, counted.Rows[^1].Costs, counted.Rows[^1].Due));
         Assert.Equal(2_000m, chosen[1].Periods[^1].Values.Income - everyone[1].Periods[^1].Values.Income); // jedna czwarta różnicy spisów (10 000 − 2 000)
 
         static string Json(IncomeTaxYearResponse x) => JsonSerializer.Serialize(x);

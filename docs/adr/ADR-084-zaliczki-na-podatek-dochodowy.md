@@ -216,7 +216,7 @@ wskazania należy do niego; przy kilku wstrzymuje zapis. `PersonName` zostaje (n
 
 **DOKUMENTY → „Zaliczki na podatek dochodowy”**, według standardu ADR-079:
 
-- nad tabelą: rok i podatnik (wybór widoczny tylko przy kilku; pierwsza pozycja „Wszyscy podatnicy” — §11.8);
+- nad tabelą: rok i podatnik (wybór widoczny tylko przy kilku; pierwsze pozycje „Wszyscy podatnicy” — §11.8 i „Cała firma” — §11.9);
 - tabela roku — zawsze 12 miesięcy, a przy zaliczkach kwartalnych także podsumowania kwartałów (§11.7): przychody, koszty, dochód, strata z lat ubiegłych, składki społeczne,
   składka zdrowotna, podstawa, podatek, zaliczka należna, wpłacono, data wpłaty, do wpłaty, termin, stan („nie zapisano”,
   „zapisano”, „zmieniło się po zapisie”). Komórki edytowalne: wpłacono, data wpłaty, uwagi; reszta jest wyliczana;
@@ -444,3 +444,33 @@ w komórkach, powrót z widoków i dopisywanie nazwiska są we wspólnej klasie 
 Dwie różnice wobec zaliczek trzeba uwzględnić. Okresy ryczałtu nie mają dziś kwot „za okres” ani dwunastu miesięcy, więc arkusz nie miałby czego sumować bez dodania takich kwot. Najem
 rozliczany przez jednego małżonka za oboje dotyczy tylko jego rozliczenia i nie jest udziałem w firmie. Polecenie obejmowało analizę, więc ryczałtu wtedy
 nie zmieniono. **Wdrożone 2026-12-31** na osobne polecenie właściciela: [ADR-085 §5.1](ADR-085-ryczalt-od-przychodow-ewidencjonowanych.md).
+
+### 11.9. Cała firma (2027-01-01)
+
+Polecenie właściciela po uwagach użytkowniczki 0.2.7: obok „Wszystkich podatników” widok przychodów, kosztów i dochodu całej spółki oraz sumy zaliczek. Widok jest wyłącznie informacyjny.
+Migracji nie ma.
+
+- **Wybór.** Pozycja „Cała firma” stoi na liście zaraz po „Wszystkich podatnikach”, więc też tylko przy co najmniej dwóch właścicielach.
+- **Źródła.** `GET …/income-tax/{rok}/company` (`CompanyTaxService`): przychody i koszty wprost z księgi, bez przeliczania przez udziały, a zaliczki z tego samego odczytu co „Wszyscy
+  podatnicy” (`IncomeTaxService.Everyone`). Wiersze układa wyłącznie `CompanyTaxYear`. Podatku spółki program nie liczy, bo spółka go nie płaci.
+- **Wiersze.** 12 miesięcy, 4 kwartały i rok (układ `IncomeTaxCompany`). Każdy wiersz powstaje z miesięcy, a nie z innych wierszy.
+- **Różne sposoby wpłat.** Zaliczka wspólnika kwartalnego jest dopiero w wierszu kwartału i roku, a wiersz miesiąca o tym mówi. „Pozostaje do zapłaty” to stan na koniec okresu, razem
+  z zaległymi: bierze się go z ostatniego rozliczenia każdej osoby i nigdy nie dodaje między okresami.
+- **Nieznana kwota.** Wstrzymane rozliczenie jednej osoby daje pustą sumę z nazwiskiem i przyczyną. Kwoty firmy, wpłaty i zaliczki pozostałych osób widać dalej.
+- **Czego nie ma w kwotach firmy:** różnicy spisów z natury, przychodów spoza firmy i danych otwarcia. Są tylko w rozliczeniach osób; program o tym pisze.
+- **Operacje:** „Pokaż księgę” zaznaczonego okresu, „Odśwież”, „Zamknij”. Wpłaty i zapis rozliczenia należą do osób.
+- **Arkusz.** „Razem” sumuje przychody, koszty i dochód z miesięcy, a gdy filtr zostawił same podsumowania — z kwartałów albo roku.
+
+**Limit ksiąg rachunkowych** (`TurnoverLimits`) pokazuje się pod tabelą. Przepisy sprawdzono 2027-01-01 w tekstach z Dziennika Ustaw:
+
+| Co | Podstawa |
+| --- | --- |
+| Obowiązek prowadzenia ksiąg: przychody w rozumieniu art. 14 za poprzedni rok równe albo wyższe od równowartości kwoty z ustawy o rachunkowości | art. 24a ust. 4 ustawy o PIT (Dz.U. 2026 poz. 592) |
+| Kurs: średni NBP z pierwszego dnia roboczego października roku poprzedzającego rok podatkowy | art. 24a ust. 6 ustawy o PIT |
+| Kwota 2 500 000 euro, liczona od przychodów netto ze sprzedaży towarów, produktów i operacji finansowych | art. 2 ust. 1 pkt 2 ustawy o rachunkowości (Dz.U. 2026 poz. 522) |
+
+- Przychód podatkowy i podstawa limitu to nie to samo, a program zna tylko przychody tej firmy. Dlatego tekst mówi „przychody firmy” i „przybliżenie”, podaje podstawę w dymku i niczego nie
+  rozstrzyga.
+- Kwota limitu jest parametrem zestawu reguł (`limit_ksiag_euro`, ADR-086), nieobowiązkowym. Zestaw bez niej daje opis bez limitu. Reguły programu mają ją od 2025 r.
+- Kurs bierze się z bazy NBP. Przed październikiem program podaje wielkość orientacyjną z poprzedniego października i tak ją nazywa. Od 80% limitu tekst jest ostrzeżeniem.
+- Testy: `CompanyTaxYearTests`, `IncomeTaxEveryoneSqlTests` (porównanie z księgą każdego miesiąca), `IncomeTax_EveryTaxpayerInOneTable_InRealWindow`.

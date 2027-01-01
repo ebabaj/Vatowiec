@@ -9,7 +9,7 @@ namespace Vatowiec.Desktop.ViewModels;
 public sealed partial class MainViewModel
 {
     private IncomeTaxViewModel? incomeTax;
-    private (Guid Company, int Year, int? Contact, bool Everyone)? incomeTaxChoice; // wybór z ostatniego otwarcia — powrót z księgi wraca do niego
+    private (Guid Firm, int Year, int? Contact, bool Everyone, bool Company)? incomeTaxChoice; // wybór z ostatniego otwarcia — powrót z księgi wraca do niego
     public IncomeTaxViewModel? IncomeTax => incomeTax;
     public bool IsIncomeTaxScreen => IsWorkspace && incomeTax != null;
     public string IncomeTaxTableId => incomeTax?.TableId ?? IncomeTaxViewModel.TableOf(IncomeTaxViewModel.Periods);
@@ -25,8 +25,8 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenIncomeTax(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        var last = incomeTaxChoice is { } choice && choice.Company == selectedCompany.CompanyId ? incomeTaxChoice : null;
-        incomeTax = new IncomeTaxViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact, everyone: last?.Everyone == true) { Abandoned = ListAbandoned() };
+        var last = incomeTaxChoice is { } choice && choice.Firm == selectedCompany.CompanyId ? incomeTaxChoice : null;
+        incomeTax = new IncomeTaxViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact, everyone: last?.Everyone == true, company: last?.Company == true) { Abandoned = ListAbandoned() };
         var opened = incomeTax;
         var table = opened.TableId;
         opened.PropertyChanged += (_, _) =>
@@ -48,7 +48,12 @@ public sealed partial class MainViewModel
     }
 
     // ADR-079 §10: operacje w kolumnie po prawej — inne przy okresach, inne w widoku korekt, wpłat, strat i wersji.
-    public WorkspaceOperation[] IncomeTaxOperations => incomeTax is not { } t ? [] : t.IsPeriods ? [
+    public WorkspaceOperation[] IncomeTaxOperations => incomeTax is not { } t ? [] : t.IsCompany ? [
+        DocumentOperation("Pokaż księgę", "IncomeTaxLedger", () => Fire(() => OpenIncomeTaxLedger(t)), () => t.LedgerRange != null,
+            hint: "Księga zaznaczonego miesiąca, kwartału albo roku. „Zamknij” wraca do zaliczek."),
+        DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
+        CloseOperation("IncomeTaxClose", CloseDocumentArea)
+    ] : t.IsPeriods ? [
         DocumentOperation("Zapisz rozliczenie", "IncomeTaxSave", () => Fire(t.Save), () => t.CanSave, hint: t.SaveHint),
         DocumentOperation("Dodaj wpłatę", "IncomeTaxPay", () => Fire(t.PayCurrent), () => t.CanEdit && t.HasDetails,
             hint: "Wpłata zaliczki za zaznaczony okres — kwotę i datę sprawdzasz przed zapisem."),
@@ -113,6 +118,6 @@ public sealed partial class MainViewModel
 
     private void RememberIncomeTaxChoice()
     {
-        if (incomeTax is { } t && selectedCompany is { } company) incomeTaxChoice = (company.CompanyId, t.Year, t.ContactId, t.RemembersEveryone);
+        if (incomeTax is { } t && selectedCompany is { } company) incomeTaxChoice = (company.CompanyId, t.Year, t.ContactId, t.RemembersEveryone, t.RemembersCompany);
     }
 }

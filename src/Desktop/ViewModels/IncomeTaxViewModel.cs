@@ -25,11 +25,13 @@ public sealed partial class IncomeTaxViewModel : TaxYearViewModel
     private TaxCodeChoice newKind = AdjustmentKinds[0], newLossKind = LossKinds[0];
 
     public IncomeTaxViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
-        Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, int? year = null, int? contactId = null, DateOnly? today = null, bool everyone = false)
-        : base(api, companyId, canEdit, run, report, sort, filters, [.. TaxRuleBook.BuiltIn.Years(IncomeTaxForms.Scale)], year, contactId, today) => this.everyone = everyone;
+        Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, int? year = null, int? contactId = null, DateOnly? today = null, bool everyone = false, bool company = false)
+        : base(api, companyId, canEdit, run, report, sort, filters, [.. TaxRuleBook.BuiltIn.Years(IncomeTaxForms.Scale)], year, contactId, today) => (this.everyone, this.company) = (everyone, company);
 
     protected override bool OffersEveryone => true;
     public const string EveryoneTable = "IncomeTaxEveryone";
+    public const string CompanyTable = "IncomeTaxCompany";
+    protected override Task<CompanyTaxYearResponse> ReadCompany() => api.IncomeTaxCompany(companyId, year, new Dictionary<int, bool>(yearEndInventory));
 
     // --- Podatnik i widok ---
 
@@ -51,7 +53,7 @@ public sealed partial class IncomeTaxViewModel : TaxYearViewModel
         History => historyPeriod is { } x ? $"Zapisane wersje rozliczenia za {ClosedPeriodAreas.Month(x)}" : "Zapisane wersje",
         _ => ""
     };
-    public override string TableId => IsEveryone ? EveryoneTable : TableOf(view);
+    public override string TableId => IsCompany ? CompanyTable : IsEveryone ? EveryoneTable : TableOf(view);
     public static string TableOf(string view) => view switch
     {
         Adjustments => "IncomeTaxAdjustments",
@@ -63,7 +65,7 @@ public sealed partial class IncomeTaxViewModel : TaxYearViewModel
         OwnData => "IncomeTaxOwn",
         _ => "IncomeTaxPeriods"
     };
-    public static readonly string[] Tables = [.. new[] { Periods, Adjustments, Payments, Bases, Losses, History, Unpaid, OwnData }.Select(TableOf), EveryoneTable];
+    public static readonly string[] Tables = [.. new[] { Periods, Adjustments, Payments, Bases, Losses, History, Unpaid, OwnData }.Select(TableOf), EveryoneTable, CompanyTable];
 
     public override bool CanEditView => view switch { Periods or History => false, Losses => data?.CanEditLosses == true, _ => canEdit } && data?.ContactId is not null;
     // W widoku wszystkich operacja jest widoczna, gdy dotyczy któregokolwiek podatnika, a działa dla zaznaczonego.
@@ -78,7 +80,7 @@ public sealed partial class IncomeTaxViewModel : TaxYearViewModel
         ? (IsEveryone ? OwnerName + ": " : "") + $"{IncomeTaxForms.Label(form)} · zaliczki: {AdvancePaymentModes.Label(mode).ToLowerInvariant()}" : "";
     public string TermsHint => data?.RulesSource is { } source ? $"Reguły {data.RulesVersion}: {source}" : "";
     // W widoku wszystkich — przy każdej przyczynie, kogo dotyczy (a gdy dotyczy wszystkich, bez wyliczania).
-    public string Problem => !IsEveryone ? data?.Problem ?? "" : string.Join("\n", loaded.Where(x => !string.IsNullOrEmpty(x.Problem)).GroupBy(x => x.Problem!)
+    public string Problem => IsCompany ? CompanyProblem : !IsEveryone ? data?.Problem ?? "" : string.Join("\n", loaded.Where(x => !string.IsNullOrEmpty(x.Problem)).GroupBy(x => x.Problem!)
         .Select(g => g.Count() == loaded.Length ? g.Key : string.Join(", ", g.Select(x => NameOf(x.ContactId))) + ": " + g.Key));
 
     // --- Tabela ---
@@ -99,16 +101,17 @@ public sealed partial class IncomeTaxViewModel : TaxYearViewModel
 
     protected override async Task ReadYear()
     {
+        if (IsCompany && await ReadCompanyYear()) return;
         var all = IsEveryone;
         IncomeTaxYearResponse[] responses = all ? await api.IncomeTaxEveryone(companyId, year, new Dictionary<int, bool>(yearEndInventory))
             : [await api.IncomeTaxYear(companyId, year, contactId, YearEndInventory)];
         // Wybór zmienił się w trakcie odczytu (inny podatnik, wejście w widok albo powrót) — odczyt powtarza się dla nowego.
-        if (IsOutdated || all != IsEveryone || responses.Length == 0) return;
+        if (IsOutdated || all != IsEveryone || IsCompany || responses.Length == 0) return;
         var response = responses.FirstOrDefault(x => x.ContactId == contactId) ?? responses[0];
         var saved = view == History && historyPeriod is { } period && response.ContactId is { } id ? await api.IncomeTaxHistory(companyId, id, period) : [];
         var unpaid = view == Unpaid && response.ContactId is { } taxpayer && response.Mode != AdvancePaymentModes.Simplified
             ? await api.IncomeTaxUnpaid(companyId, year, taxpayer) : [];
-        if (IsOutdated || all != IsEveryone) return;
+        if (IsOutdated || all != IsEveryone || IsCompany) return;
         loaded = responses;
         AcceptRules([.. responses.SelectMany(x => x.Rules)], [.. responses.SelectMany(x => x.Years)], [.. responses.SelectMany(x => x.Own)]);
         Accept(response.Owners, response.ContactId, view switch
@@ -363,16 +366,16 @@ public sealed partial class IncomeTaxViewModel : TaxYearViewModel
     // --- Obliczenie okresu krok po kroku ---
 
     protected override int? CurrentPeriod => Row?.Values.Period;
-    public bool ShowsDetails => HasDetails || SelectedMonth is not null;
+    public bool ShowsDetails => HasDetails || SelectedMonth is not null || SelectedCompanyRow is not null;
     private IncomeTaxRow? Row => IsPeriods ? current?.Item as IncomeTaxRow : null;
     private IncomeTaxPeriod? Shown => Row?.Values ?? (view == History ? (current?.Item as IncomeTaxSaved)?.Values : null);
     public bool HasDetails => Shown is not null;
     public bool ShowsPanel => ShowsDetails || IsAdding;
     public string DetailsTitle => Shown is { } x
-        ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}{Whom(contactId)}" + (view == History ? $" — wersja {((IncomeTaxSaved)current!.Item).Version}" : " — kwoty od początku roku") : MonthTitle;
-    public IncomeTaxStep[] Steps => Shown is { } x ? StepsOf(x, data?.Form, data?.Mode) : MonthSteps;
-    public string BlockingText => Row is { } x ? string.Join("\n", x.Values.Blocking) : "";
-    public string InfoText => Row is { } x ? string.Join("\n", x.Values.Info) : MonthInfo;
+        ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}{Whom(contactId)}" + (view == History ? $" — wersja {((IncomeTaxSaved)current!.Item).Version}" : " — kwoty od początku roku") : IsCompany ? CompanyTitle : MonthTitle;
+    public IncomeTaxStep[] Steps => Shown is { } x ? StepsOf(x, data?.Form, data?.Mode) : IsCompany ? CompanySteps("Zaliczki należne") : MonthSteps;
+    public string BlockingText => Row is { } x ? string.Join("\n", x.Values.Blocking) : CompanyBlocking;
+    public string InfoText => Row is { } x ? string.Join("\n", x.Values.Info) : IsCompany ? CompanyInfo : MonthInfo;
     public string SavedText => Row is not { } x ? "" : x.Saved is { } saved
         ? $"Zapisano wersję {saved.Version}: {Zloty(saved.Values.ToPay)} do wpłaty, {saved.SavedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm}, {saved.ActorName}."
             + (x.ChangedAfterSave ? $" Od tego czasu dane się zmieniły — teraz wychodzi {Zloty(x.Values.ToPay)}. Zapisana wersja zostaje bez zmian." : "")
@@ -545,7 +548,7 @@ public sealed partial class IncomeTaxViewModel : TaxYearViewModel
 
     public override string[] EditableColumns => view switch
     {
-        Periods => canEdit ? ["Paid", "PaidOn", "PaymentNotes"] : [],
+        Periods => canEdit && !IsCompany ? ["Paid", "PaidOn", "PaymentNotes"] : [],
         _ when !CanEditView => [],
         Adjustments => ["Period", "Kind", "Amount", "Description", "Notes"],
         Payments => ["Period", "PaidOn", "Amount", "Notes"],

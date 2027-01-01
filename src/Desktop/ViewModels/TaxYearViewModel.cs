@@ -46,6 +46,7 @@ public sealed class IncomeTaxTableRow(string view, object item, Func<string, obj
         LumpSumRow x => $"{view}:{x.Source}:{x.Rate}",
         TaxOwnCell x => $"{view}:{x.Name}:{x.Month}",
         IncomeTaxMonthSummary x => $"{view}:M:{x.Period}",
+        CompanyTaxRow x => $"{view}:{x.Kind}:{x.Period}",
         _ => $"{view}:{Id ?? (item as IncomeTaxRow)?.Values.Period ?? (item as LumpSumPeriodRow)?.Values.Period}"
     };
 }
@@ -62,7 +63,7 @@ public sealed record TaxOwnCell(string Name, string Description, int? Month, Tax
 
 // ADR-084 §7 i ADR-085 §5: wspólna część ekranów „Zaliczki na podatek dochodowy” i „Ryczałt” — rok i właściciel nad tabelą, jedna
 // tabela zależna od widoku, wejście w widok szczegółowy i powrót do okresu, panel dodawania jednego wpisu, edycja w komórkach.
-public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
+public abstract partial class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 {
     public const string Periods = "Periods";
     public const string Adjustments = "Adjustments";
@@ -114,30 +115,31 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     public static readonly TaxCodeChoice EveryoneChoice = new("*", "Wszyscy podatnicy");
     protected bool everyone;
     protected virtual bool OffersEveryone => false;
-    public bool IsEveryone => everyone && IsPeriods;
-    public bool RemembersEveryone => everyone; // powrót na ekran, np. z księgi
+    public bool IsEveryone => everyone && !company && IsPeriods;
+    public bool RemembersEveryone => everyone && !company; // powrót na ekran, np. z księgi
     // Czy wiadomo, kogo dotyczy operacja: w widoku wszystkich — tylko z zaznaczonym wierszem.
-    public bool HasTaxpayer => !IsEveryone || current is not null;
+    public bool HasTaxpayer => !IsCompany && (!IsEveryone || current is not null);
 
     public TaxCodeChoice? Owner
     {
-        get => IsEveryone ? EveryoneChoice : OwnerChoices.FirstOrDefault(x => x.Code == Text(contactId));
+        get => IsCompany ? CompanyChoice : IsEveryone ? EveryoneChoice : OwnerChoices.FirstOrDefault(x => x.Code == Text(contactId));
         set
         {
             if (value?.Code is not { } code || code == Owner?.Code) return;
-            var before = everyone;
-            if (code == EveryoneChoice.Code)
+            var before = everyone || company;
+            if (code == EveryoneChoice.Code || code == CompanyChoice.Code)
             {
-                everyone = true;
+                everyone = code == EveryoneChoice.Code;
+                company = !everyone;
                 // Z widoku szczegółowego — jak „Wróć do rozliczenia”.
                 if (!IsPeriods) { choice++; ResetChoice(true); _ = Back(); return; }
             }
             else
             {
-                if (IsPeriods) everyone = false;
+                if (IsPeriods) everyone = company = false;
                 contactId = int.Parse(code, CultureInfo.InvariantCulture);
             }
-            ChangedChoice(before || everyone);
+            ChangedChoice(before || everyone || company);
         }
     }
     public int? ContactId => contactId;
@@ -182,7 +184,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     private void FollowTaxpayer() { if (IsEveryone && current?.ContactId is { } contact) contactId = contact; }
     public string PartLabel => CountName;
     protected abstract string CountName { get; }
-    public virtual string CountText => TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false)
+    public virtual string CountText => IsCompany ? CompanyCount : TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false)
         + (all.Count(x => x.Selected) is > 0 and var marked ? $" · zaznaczone: {marked}" : "");
     public string CountHint => TableCounts.Hint(CountName, $"za {year} r.", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
 
@@ -258,9 +260,9 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
         if (IsOutdated) return;
         Owners = owners;
         contactId = contact;
-        if (owners.Length < 2) everyone = false; // został jeden podatnik — zwykły ekran
+        if (owners.Length < 2) everyone = company = false; // został jeden podatnik — zwykły ekran
         // Stała lista wyboru, dopóki właściciele się nie zmienią (ComboBox porównuje pozycje).
-        TaxCodeChoice[] choices = [.. OffersEveryone && owners.Length > 1 ? new[] { EveryoneChoice } : [], .. owners.Select(x => new TaxCodeChoice(Text(x.ContactId), x.Name))];
+        TaxCodeChoice[] choices = [.. OffersEveryone && owners.Length > 1 ? new[] { EveryoneChoice, CompanyChoice } : [], .. owners.Select(x => new TaxCodeChoice(Text(x.ContactId), x.Name))];
         if (!choices.SequenceEqual(OwnerChoices)) OwnerChoices = choices;
         all = items;
         ArrangeRows();
@@ -272,14 +274,14 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
         returnTo = null;
         rows = LocalTable.Apply(all, Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
         // Po odczycie okresów — ostatnio wskazany, a bez niego pierwszy do zapisania.
-        current = Find(place, contactId) ?? (IsPeriods ? FirstToSettle(contactId) : null);
+        current = Find(place, contactId) ?? (IsCompany ? LastCounted() : IsPeriods ? FirstToSettle(contactId) : null);
         FollowTaxpayer();
         ChangedAll();
         TableRows.Select(rows, current);
     }
 
     // W widoku wszystkich wskazany może być tylko wiersz widoczny: operacja nie może dotyczyć kogoś, kogo ukrył filtr.
-    private IncomeTaxTableRow[] Selectable => IsEveryone ? rows : all;
+    private IncomeTaxTableRow[] Selectable => IsEveryone || IsCompany ? rows : all;
 
     private IncomeTaxTableRow? Find(string? place, int? contact) =>
         place is null ? null : Selectable.FirstOrDefault(x => x.Place == place && (x.ContactId is null || x.ContactId == contact));

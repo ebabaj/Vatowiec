@@ -152,6 +152,9 @@ public static class TaxRuleNames
     public const string SkipPayment = "zaliczka_bez_wplaty";
     public const string SimplifiedAdvance = "zaliczka_uproszczona";
     public const string SimplifiedDeduction = "odliczenie_zaliczki_uproszczonej";
+    // Limity przychodów w euro — tylko informacja na ekranie (ADR-084 §11.9); zestaw bez nich jest poprawny.
+    public const string BooksLimit = "limit_ksiag_euro";
+    public const string LumpSumLimit = "limit_ryczaltu_euro";
 
     public static (string Name, string Description)[] Data(string? form) => form == AssetRules.Form ? [] :
     [
@@ -177,6 +180,13 @@ public static class TaxRuleNames
             (TaxBase, "w kwocie zmniejszającej: podstawa opodatkowania"), (ReturnIncome, "w zaliczce uproszczonej: dochód z zeznania"),
             (ReturnTax, "w zaliczce uproszczonej: podatek od dochodu z zeznania według stawek zestawu")
         }
+    ];
+
+    // Parametry nieobowiązkowe: bez nich program nie pokazuje informacji, a wynik się nie zmienia.
+    public static (string Name, string Description)[] Optional(string? form) => form == AssetRules.Form ? [] :
+    [
+        .. form == IncomeTaxForms.LumpSum ? new (string, string)[] { (LumpSumLimit, "przychody roku w euro, po których przekroczeniu w następnym roku nie ma ryczałtu") } : [],
+        (BooksLimit, "przychody roku w euro, od których w następnym roku prowadzi się księgi rachunkowe")
     ];
 
     // Parametry, po które sięga program.

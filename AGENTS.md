@@ -625,6 +625,10 @@ rozliczenia czyta jednym odczytem `IncomeTaxService.Everyone`, a liczy dalej wy�
 (właściciel 2026-12-31: „Tak, wdrażaj w ryczałcie, rób commity i pushe”, ADR-085 §5.1, instrukcja [docs/ryczalt.md](docs/ryczalt.md)): odczyt `LumpSumService.Everyone`, liczy wyłącznie `LumpSumCalculator`. Kwot z obliczenia ryczałtu nie
 porównuj ani nie sumuj między osobami, bo zależą od sposobu liczenia; służą do tego tylko „Przychody za okres” i „Najem prywatny za okres” (`LumpSumCalculator.RevenueOf`). „Ustawienia roku” należą do osoby, dla której je otwarto.
 
+**Cała firma (polecenie właściciela 2027-01-01, ADR-084 §11.9, ADR-085 §5.2):** wiersze układa wyłącznie `CompanyTaxYear`, dane składa `CompanyTaxService`: kwoty firmy wprost z księgi albo ewidencji, zaliczki jako suma
+rozliczeń z `Everyone`. Widok tylko do odczytu; podatku spółki program nie liczy, nieznanej zaliczki nie zastępuje zerem, a „Pozostaje” nigdy nie sumuje się między okresami. Limit ksiąg i ryczałtu liczy wyłącznie
+`TurnoverLimits` z nieobowiązkowych parametrów zestawu reguł (`limit_ksiag_euro`, `limit_ryczaltu_euro`) i kursu z 1. dnia roboczego października; to przybliżenie — nie pisz, że firma ma obowiązek prowadzić księgi.
+
 **Kolumna operacji w niskim oknie (właściciel 2026-12-26: „Popraw okno, żeby przycisk zapisu był widoczny”, ADR-079 §15):** wszystkie operacje mają być widoczne. Rozmiar przycisków wybiera wyłącznie `OperationColumn`
 z `WorkScreenMetrics.OperationSizes`, a przewija dopiero wtedy, gdy nie mieszczą się nawet najciaśniejsze. Nie skracaj zestawu operacji z tego powodu.
 

@@ -29,11 +29,13 @@ public sealed class LumpSumViewModel : TaxYearViewModel
     private bool ratesAnnual; // zestawienie roczne osobno od okresów liczonych każdy z osobna
 
     public LumpSumViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
-        Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, int? year = null, int? contactId = null, DateOnly? today = null, bool everyone = false)
-        : base(api, companyId, canEdit, run, report, sort, filters, TaxRuleBook.BuiltIn.Years(IncomeTaxForms.LumpSum), year, contactId, today) => this.everyone = everyone;
+        Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, int? year = null, int? contactId = null, DateOnly? today = null, bool everyone = false, bool company = false)
+        : base(api, companyId, canEdit, run, report, sort, filters, TaxRuleBook.BuiltIn.Years(IncomeTaxForms.LumpSum), year, contactId, today) => (this.everyone, this.company) = (everyone, company);
 
     protected override bool OffersEveryone => true;
     public const string EveryoneTable = "LumpSumEveryone";
+    public const string CompanyTable = "LumpSumCompany";
+    protected override Task<CompanyTaxYearResponse> ReadCompany() => api.LumpSumCompany(companyId, year);
 
     private static string RateCode(decimal rate) => rate.ToString("0.##", CultureInfo.InvariantCulture);
     private static string? RateText(decimal? rate) => rate is { } x ? RevenueRecordRules.RateText(x) : null;
@@ -59,7 +61,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
         History => historyPeriod is { } x ? $"Zapisane wersje rozliczenia za {ClosedPeriodAreas.Month(x)}" : "Zapisane wersje",
         _ => ""
     };
-    public override string TableId => IsEveryone ? EveryoneTable : TableOf(view);
+    public override string TableId => IsCompany ? CompanyTable : IsEveryone ? EveryoneTable : TableOf(view);
     public static string TableOf(string view) => view switch
     {
         Rates => "LumpSumRates",
@@ -70,7 +72,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
         OwnData => "LumpSumOwn",
         _ => "LumpSumPeriods"
     };
-    public static readonly string[] Tables = [.. new[] { Periods, Rates, Rents, Adjustments, Payments, History, OwnData }.Select(TableOf), EveryoneTable];
+    public static readonly string[] Tables = [.. new[] { Periods, Rates, Rents, Adjustments, Payments, History, OwnData }.Select(TableOf), EveryoneTable, CompanyTable];
 
     public override bool CanEditView => canEdit && view is Rents or Adjustments or Payments or OwnData && data?.ContactId is not null;
     public bool CanChoose => canEdit && IsPeriods && HasTaxpayer && data?.ContactId is not null;
@@ -85,6 +87,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
     {
         get
         {
+            if (IsCompany) return CompanyProblem;
             if (!IsEveryone) return data?.Problem ?? "";
             var problems = loaded.Where(x => !string.IsNullOrEmpty(x.Problem)).GroupBy(x => x.Problem!).ToArray();
             IEnumerable<string> lines = problems.Select(g => g.Count() == loaded.Length || g.All(x => NameOf(x.ContactId) is { Length: > 0 } name && g.Key.Contains(name, StringComparison.Ordinal))
@@ -124,13 +127,14 @@ public sealed class LumpSumViewModel : TaxYearViewModel
 
     protected override async Task ReadYear()
     {
+        if (IsCompany && await ReadCompanyYear()) return;
         var all = IsEveryone;
         LumpSumYearResponse[] responses = all ? await api.LumpSumEveryone(companyId, year) : [await api.LumpSumYear(companyId, year, contactId)];
         // Wybór zmienił się w trakcie odczytu (inny właściciel, wejście w widok albo powrót) — odczyt powtarza się dla nowego.
-        if (IsOutdated || all != IsEveryone || responses.Length == 0) return;
+        if (IsOutdated || all != IsEveryone || IsCompany || responses.Length == 0) return;
         var response = responses.FirstOrDefault(x => x.ContactId == contactId) ?? responses[0];
         var saved = view == History && historyPeriod is { } period && response.ContactId is { } id ? await api.LumpSumHistory(companyId, id, period) : [];
-        if (IsOutdated || all != IsEveryone) return;
+        if (IsOutdated || all != IsEveryone || IsCompany) return;
         loaded = responses;
         AcceptRules([.. responses.SelectMany(x => x.Rules)], [.. responses.SelectMany(x => x.Years)], [.. responses.SelectMany(x => x.Own)]);
         TaxCodeChoice[] rates = [.. rules.SelectMany(x => x.Rates).Where(x => x.Evidence).Select(x => x.Rate).Distinct().OrderDescending().Select(x => new TaxCodeChoice(RateCode(x), RevenueRecordRules.RateText(x)))];
@@ -150,7 +154,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
     private LumpSumPeriod? RatesOf(LumpSumYearResponse? response) =>
         ratesAnnual && response?.Annual is { } annual ? annual : response?.Periods.FirstOrDefault(x => x.Values.Period == ratesPeriod)?.Values;
 
-    protected override bool IsSaved(IncomeTaxTableRow period) => ((LumpSumPeriodRow)period.Item).Saved is not null;
+    protected override bool IsSaved(IncomeTaxTableRow period) => period.Item is LumpSumPeriodRow { Saved: not null };
 
     private static IncomeTaxPaymentItem[] PaymentsOf(LumpSumYearResponse? taxpayer, int period) => PaymentsOf(taxpayer?.Payments ?? [], period, taxpayer?.Mode);
 
@@ -274,15 +278,17 @@ public sealed class LumpSumViewModel : TaxYearViewModel
     protected override int? CurrentPeriod => Row?.Values.Period;
     private LumpSumPeriod? Shown => Row?.Values ?? (view == History ? (current?.Item as LumpSumSaved)?.Values : null)
         ?? (view == Rates ? RatesOf(data) : null);
-    public bool HasDetails => Shown is not null && !IsAdding && !choosing;
+    public bool HasDetails => (Shown is not null || SelectedCompanyRow is not null) && !IsAdding && !choosing;
     public bool ShowsPanel => HasDetails || IsAdding || IsChoosing;
     public bool HasPeriod => Row is not null;
+    // Ewidencja, z której wynika wiersz: okres rozliczenia — od początku roku, w widoku firmy — sam okres.
+    public (int From, int To)? RecordsRange => IsCompany ? CompanyRange : Row?.Values.Period is { } period ? (period / 100 * 100 + 1, period) : null;
     public string DetailsTitle => Shown is { } x
-        ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}{Whom(contactId)}" + (view == History ? $" — wersja {((LumpSumSaved)current!.Item).Version}" : ShownSeparate ? " — kwoty tego okresu" : " — kwoty od początku roku") : "";
+        ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}{Whom(contactId)}" + (view == History ? $" — wersja {((LumpSumSaved)current!.Item).Version}" : ShownSeparate ? " — kwoty tego okresu" : " — kwoty od początku roku") : CompanyTitle;
     private bool ShownSeparate => view == History ? ((current?.Item as LumpSumSaved)?.Method ?? LumpSumMethods.YearToDate) != LumpSumMethods.YearToDate : IsSeparate && !(view == Rates && ratesAnnual);
-    public IncomeTaxStep[] Steps => Shown is { } x ? StepsOf(x, ShownSeparate) : [];
-    public string BlockingText => Shown is { } x && view != History ? string.Join("\n", x.Blocking) : "";
-    public string InfoText => Shown is { } x && view != History ? string.Join("\n", x.Info) : "";
+    public IncomeTaxStep[] Steps => Shown is { } x ? StepsOf(x, ShownSeparate) : CompanySteps("Ryczałt należny");
+    public string BlockingText => Shown is { } x && view != History ? string.Join("\n", x.Blocking) : CompanyBlocking;
+    public string InfoText => Shown is { } x && view != History ? string.Join("\n", x.Info) : CompanyInfo;
     public string SavedText => Row is not { } x ? "" : x.Saved is { } saved
         ? $"Zapisano wersję {saved.Version}: {Zloty(saved.Values.ToPay)} do wpłaty, {saved.SavedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm}, {saved.ActorName}."
             + (x.ChangedAfterSave ? $" Od tego czasu dane się zmieniły — teraz wychodzi {Zloty(x.Values.ToPay)}. Zapisana wersja zostaje bez zmian." : "")
@@ -461,7 +467,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
 
     public override string[] EditableColumns => view switch
     {
-        Periods => canEdit ? ["Paid", "PaidOn", "PaymentNotes"] : [],
+        Periods => canEdit && !IsCompany ? ["Paid", "PaidOn", "PaymentNotes"] : [],
         _ when !CanEditView => [],
         Rents => ["ReceivedOn", "Amount", "Description", "RelatedParty", "Notes"],
         Adjustments => ["Period", "Kind", "Rate", "Amount", "Description", "Notes"],

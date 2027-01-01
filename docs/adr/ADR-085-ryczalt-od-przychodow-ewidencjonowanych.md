@@ -164,6 +164,19 @@ z widoków są te same co w zaliczkach i pochodzą ze wspólnej klasy `TaxYearVi
 - Testy: `LumpSumEveryoneTests`, `LumpSumEveryoneSqlTests` (trzech wspólników, udziały zmienione w maju, wpłaty miesięczne i kwartalne, dwa sposoby liczenia, najem jednej osoby — porównanie
   z odczytem pojedynczym i sumą ewidencji), `LumpSum_EveryTaxpayerInOneTable_InRealWindow`.
 
+### 5.2 Cała firma (2027-01-01)
+
+Ten sam widok co w zaliczkach ([ADR-084 §11.9](ADR-084-zaliczki-na-podatek-dochodowy.md)), ze wspólnymi klasami `CompanyTaxYear` i `CompanyTaxService` (`GET …/lump-sum/{rok}/company`).
+Różnice:
+
+- Przychody są wprost z ewidencji przychodów, pod tabelą z podziałem na stawki. Kosztów i dochodu nie ma, bo ryczałt ich nie zna.
+- Najem prywatny wspólników nie jest przychodem firmy. Wchodzi tylko do sumy ryczałtu i program o tym pisze.
+- Pod tabelą są dwa limity: ksiąg rachunkowych i ryczałtu. Limit ryczałtu to 2 000 000 euro przychodów z działalności w poprzednim roku, w spółce razem wszystkich wspólników (art. 6 ust. 4
+  ustawy o ryczałcie, Dz.U. 2025 poz. 843), przeliczone kursem z pierwszego dnia roboczego października (art. 4 ust. 2). Parametr reguł: `limit_ryczaltu_euro`. Ten limit się przekracza,
+  a limit ksiąg wystarczy osiągnąć.
+- Jeżeli w roku zmieniła się forma opodatkowania, do limitów wchodzą przychody z księgi i z ewidencji razem.
+- „Pokaż ewidencję” otwiera zaznaczony miesiąc, kwartał albo rok.
+
 ## 6. Wydruki (ADR-083)
 
 `revenue-records` — ewidencja przychodów według wzoru od 2026 r. (podsumowanie strony, przeniesienie, suma od początku miesiąca).

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:contracts="using:Vatowiec.SharedContracts"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.LumpSumView" x:DataType="vm:MainViewModel">
   <!-- ADR-085 §5, ADR-079 §10: DOKUMENTY → Ryczałt — rok i właściciel (albo wszyscy, §5.1) nad tabelą, jedna tabela zależna od widoku, pod nią obliczenie
@@ -13,7 +14,7 @@
         <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding Year, Mode=TwoWay}" Width="90" Margin="0,0,12,4" AutomationProperties.AutomationId="LumpSumYear"/>
         <TextBlock Text="Właściciel" VerticalAlignment="Center" Margin="0,0,6,4" IsVisible="{Binding HasManyOwners}"/>
         <ComboBox ItemsSource="{Binding OwnerChoices}" SelectedItem="{Binding Owner, Mode=TwoWay}" Width="240" Margin="0,0,12,4" IsVisible="{Binding HasManyOwners}"
-                  ToolTip.Tip="Właściciele z karty własnej firmy (Kontakty → Właściciel). Każdy wspólnik ma osobne rozliczenie; „Wszyscy podatnicy” pokazuje je w jednej tabeli, a operacje dotyczą wtedy zaznaczonego wiersza."
+                  ToolTip.Tip="Właściciele z karty własnej firmy (Kontakty → Właściciel). Każdy wspólnik ma osobne rozliczenie; „Wszyscy podatnicy” pokazuje je w jednej tabeli, a operacje dotyczą wtedy zaznaczonego wiersza. „Cała firma” pokazuje razem kwoty firmy, bez zmian w danych."
                   AutomationProperties.AutomationId="LumpSumOwner"/>
         <TextBlock Text="{Binding TermsText}" ToolTip.Tip="{Binding TermsHint}" Opacity="0.8" VerticalAlignment="Center" Margin="0,0,12,4" AutomationProperties.AutomationId="LumpSumTerms"/>
         <TextBlock Text="{Binding ViewTitle}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,4" AutomationProperties.AutomationId="LumpSumViewTitle"/>
@@ -21,6 +22,13 @@
     </desktop:WorkScreen.Toolbar>
     <desktop:WorkScreen.Footer>
       <StackPanel Spacing="2">
+        <ItemsControl ItemsSource="{Binding Limits}" IsVisible="{Binding HasLimits}" AutomationProperties.AutomationId="LumpSumLimits">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="contracts:TurnoverLimit">
+              <TextBlock Classes="screenFooter" Text="{Binding Text}" TextWrapping="Wrap" ToolTip.Tip="{Binding Hint}" Foreground="{Binding IsWarning, Converter={x:Static vm:MessageTones.WarningWhenTrue}}"/>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <TextBlock Classes="screenFooter" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                    Foreground="{x:Static vm:MessageTones.WarningBrush}" AutomationProperties.AutomationId="LumpSumProblem"/>
         <TextBlock Classes="screenFooter" Text="{Binding ListStatus}" TextWrapping="Wrap" IsVisible="{Binding ListStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -39,10 +47,12 @@
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:IncomeTaxTableRow">
-              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSumColumns}"
-                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSum.CellStates}"
-                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSum.EditableColumns, FallbackValue={x:Null}}"
-                                  CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSum.CellEditor, FallbackValue={x:Null}}"/>
+              <StackPanel Orientation="Horizontal" Classes.tableSummary="{Binding IsSummary}">
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSumColumns}"
+                                    CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSum.CellStates}"
+                                    EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSum.EditableColumns, FallbackValue={x:Null}}"
+                                    CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSum.CellEditor, FallbackValue={x:Null}}"/>
+              </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

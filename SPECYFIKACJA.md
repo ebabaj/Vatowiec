@@ -690,6 +690,7 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | PIT-004 | Zaliczki miesięczne/kwartalne liczone metodą zgodną z właściwymi zasadami i uwzględniające wcześniejsze okresy | P1 |
 | PIT-015 | Zbiorczy widok zaliczek wszystkich wspólników w jednej tabeli („Wszyscy podatnicy”), z wpłatami w komórkach i bez podwójnego sumowania miesięcy i kwartałów — wdrożony 2026-12-31: [ADR-084 §11.8](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md), [instrukcja](docs/zaliczki-na-podatek-dochodowy.md) | P1 |
 | PIT-016 | Zbiorczy widok ryczałtu wszystkich wspólników w jednej tabeli („Wszyscy podatnicy”), z wpłatami w komórkach i sumą samych przychodów okresów — wdrożony 2026-12-31: [ADR-085 §5.1](docs/adr/ADR-085-ryczalt-od-przychodow-ewidencjonowanych.md), [instrukcja](docs/ryczalt.md) | P1 |
+| PIT-017 | Widok „Cała firma” w zaliczkach i ryczałcie: przychody, koszty i dochód spółki, suma zaliczek wspólników, wpłat i kwot do zapłaty w miesiącach, kwartałach i roku, z wykorzystaniem limitu ksiąg rachunkowych i ryczałtu — wdrożony 2027-01-01: [ADR-084 §11.9](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md), [ADR-085 §5.2](docs/adr/ADR-085-ryczalt-od-przychodow-ewidencjonowanych.md) | P1 |
 | PIT-005 | Ewidencja składek ZUS i innych odliczeń — z datą zapłaty i rokiem podatkowym | P1 |
 | PIT-006 | Remanent początkowy i końcowy, różnice remanentowe | P1 |
 | PIT-007 | Obliczenia okresowe i roczne, księga, podsumowania, zestawienie różnic i korekt | P1 |

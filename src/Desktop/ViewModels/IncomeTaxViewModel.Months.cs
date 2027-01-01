@@ -88,7 +88,7 @@ public sealed partial class IncomeTaxViewModel
     }
 
     // Księga, z której wynika wiersz: okres rozliczenia — od początku roku, sam miesiąc — tylko ten miesiąc.
-    public (int From, int To)? LedgerRange => Row?.Values.Period is { } period ? (period / 100 * 100 + 1, period)
+    public (int From, int To)? LedgerRange => IsCompany ? CompanyRange : Row?.Values.Period is { } period ? (period / 100 * 100 + 1, period)
         : SelectedMonth is { Values: not null } month ? (month.Period, month.Period) : null;
 
     private string MonthTitle => SelectedMonth is { } month ? $"Kwoty za {ClosedPeriodAreas.Month(month.Period)}{Whom(contactId)}" : "";
@@ -131,7 +131,8 @@ public sealed partial class IncomeTaxViewModel
     private Func<object, string, string?>? cellLock;
     public Func<object, string, string?> CellLock => cellLock ??= PaymentLock;
 
-    private string? PaymentLock(object row, string column) => row is not IncomeTaxTableRow { Item: IncomeTaxMonthSummary month } own || column is not ("Paid" or "PaidOn" or "PaymentNotes") ? null
+    private string? PaymentLock(object row, string column) => row is IncomeTaxTableRow { Item: CompanyTaxRow } && column is "Paid"
+        ? "To suma wpłat wspólników. Wpłatę wpisuje się u osoby: wybierz ją albo „Wszyscy podatnicy” z listy „Podatnik”." : row is not IncomeTaxTableRow { Item: IncomeTaxMonthSummary month } own || column is not ("Paid" or "PaidOn" or "PaymentNotes") ? null
         : IsQuarter(Of(own.ContactId)) && month.State is not (IncomeTaxMonthStates.OtherForm or IncomeTaxMonthStates.NoForm)
             ? all.Any(x => x.ContactId == own.ContactId && x.Item is IncomeTaxRow quarter && quarter.Values.Period == QuarterEnd(month.Period))
                 ? $"Zaliczkę wpłaca się za kwartał — wpisz ją w wierszu „{QuarterName(month.Period)}”."
@@ -144,7 +145,7 @@ public sealed partial class IncomeTaxViewModel
     {
         get
         {
-            if (!IsPeriods || loaded.All(x => x.Months.Length == 0)) return base.CountText;
+            if (!IsPeriods || IsCompany || loaded.All(x => x.Months.Length == 0)) return base.CountText;
             var quarters = rows.Count(x => x.IsSummary);
             return TableCounts.Text("Miesiące", TableCounts.Local(rows.Length - quarters, all.Count(x => !x.IsSummary)), rows.Length - quarters, false) + (quarters > 0 ? $" · kwartały: {quarters}" : "");
         }

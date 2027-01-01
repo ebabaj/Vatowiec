@@ -141,6 +141,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
                 + "\n\nDane, które zna program (kwoty od początku roku):\n" + Lines(TaxRuleNames.Data(set.Form))
                 + "\n\nZnane dopiero w trakcie liczenia:\n" + Lines(TaxRuleNames.Calculated(set.Form))
                 + "\n\nParametry, których program wymaga:\n" + Lines(TaxRuleNames.Required(set.Form))
+                + (TaxRuleNames.Optional(set.Form) is { Length: > 0 } optional ? "\n\nParametry nieobowiązkowe (tylko informacja na ekranie):\n" + Lines(optional) : "")
                 + (set.OwnData.Length == 0 ? "" : "\n\nWłasne dane tego zestawu:\n" + Lines(set.OwnData.Select(x => (x.Name, x.Description))))
                 + "\n\nKroki liczy się w kolejności na liście. „Najwyżej” — tyle można odliczyć, „Pod warunkiem” — krok działa tylko wtedy, gdy warunek jest spełniony.";
         }

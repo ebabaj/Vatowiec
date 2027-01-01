@@ -502,6 +502,32 @@ public static class TableCatalog
         .OrderBy(x => Array.IndexOf(EveryoneFirst, x.Id) is >= 0 and var first ? first : EveryoneFirst.Length)
         .Select((x, order) => x with { Order = order })]);
 
+    // ADR-084 §11.9, ADR-085 §5.2: cała firma — miesiące, kwartały i rok; osobny układ użytkownika, tylko do odczytu.
+    private static TableColumn[] CompanyTaxColumns(string source, string due, bool costs) =>
+    [
+        new("Period", "Okres", "Text", 0, true, Width: 125, Hint: "Miesiące roku, po każdym kwartale jego podsumowanie, a na końcu cały rok."),
+        TaxAmount("Revenue", "Przychody za okres", 1, true, $"Wprost z {source} całej firmy, tylko za ten okres.") with { Width = 155 },
+        .. costs ? new[]
+        {
+            TaxAmount("Costs", "Koszty za okres", 2, true, $"Wprost z {source} całej firmy, tylko za ten okres.") with { Width = 140 },
+            TaxAmount("Income", "Dochód za okres", 3, true, "Przychody minus koszty okresu; strata ze znakiem minus. Bez różnicy spisów z natury.") with { Width = 145 }
+        } : [],
+        TaxAmount("RevenueToDate", "Przychody narastająco", 4, true, "Od początku roku do końca okresu.") with { Width = 170 },
+        .. costs ? new[]
+        {
+            TaxAmount("CostsToDate", "Koszty narastająco", 5, true, "Od początku roku do końca okresu.") with { Width = 150 },
+            TaxAmount("IncomeToDate", "Dochód narastająco", 6, true, "Od początku roku do końca okresu; strata ze znakiem minus.") with { Width = 155 }
+        } : [],
+        TaxAmount("Due", due, 7, true, "Suma z rozliczeń wspólników. Kwota wspólnika, który wpłaca co kwartał, jest dopiero w wierszu kwartału i roku. Puste — u kogoś kwota nie jest jeszcze znana (kolumna „Stan”).") with { Width = 190 },
+        TaxAmount("Paid", "Wpłacono razem", 8, true, "Suma wpłat wspólników za ten okres. Wpisuje się je w widoku podatnika albo wszystkich podatników.") with { Width = 130 },
+        TaxAmount("Remaining", "Pozostaje do zapłaty", 9, true, "Stan na koniec okresu, razem z zaległymi za wcześniejsze okresy — dlatego tych kwot się nie dodaje.") with { Width = 155 },
+        new("State", "Stan", "Text", 10, true, Width: 210),
+        new("Notes", "Uwagi", "Text", 11, false, Width: 300)
+    ];
+
+    public static readonly TableDefinition IncomeTaxCompany = new("IncomeTaxCompany", "ViewDocuments", CompanyTaxColumns("księgi", "Zaliczki należne razem", true));
+    public static readonly TableDefinition LumpSumCompany = new("LumpSumCompany", "ViewDocuments", CompanyTaxColumns("ewidencji przychodów", "Ryczałt należny razem", false));
+
     public static readonly TableDefinition IncomeTaxAdjustments = new("IncomeTaxAdjustments", "ViewDocuments", [
         new("Period", "Okres", "Text", 0, true, Width: 90, Hint: "Miesiąc, od którego kwota wchodzi do sumy od początku roku."),
         new("Kind", "Rodzaj", "Text", 1, true, Width: 310),
@@ -1138,6 +1164,7 @@ public static class TableCatalog
         "SocialContributions" => SocialContributions,
         "IncomeTaxPeriods" => IncomeTaxPeriods,
         "IncomeTaxEveryone" => IncomeTaxEveryone,
+        "IncomeTaxCompany" => IncomeTaxCompany,
         "IncomeTaxAdjustments" => IncomeTaxAdjustments,
         "IncomeTaxPayments" => IncomeTaxPayments,
         "IncomeTaxUnpaid" => IncomeTaxUnpaid,
@@ -1153,6 +1180,7 @@ public static class TableCatalog
         "RevenuePendingDocuments" => RevenuePendingDocuments,
         "LumpSumPeriods" => LumpSumPeriods,
         "LumpSumEveryone" => LumpSumEveryone,
+        "LumpSumCompany" => LumpSumCompany,
         "LumpSumRates" => LumpSumRates,
         "LumpSumRents" => LumpSumRents,
         "LumpSumAdjustments" => LumpSumAdjustments,

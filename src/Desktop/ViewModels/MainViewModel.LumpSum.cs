@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
     // --- Ryczałt: jedna tabela, której układ zależy od widoku (jak zaliczki) ---
 
     private LumpSumViewModel? lumpSum;
-    private (Guid Company, int Year, int? Contact, bool Everyone)? lumpSumChoice; // wybór z ostatniego otwarcia — powrót z ewidencji wraca do niego
+    private (Guid Firm, int Year, int? Contact, bool Everyone, bool Company)? lumpSumChoice; // wybór z ostatniego otwarcia — powrót z ewidencji wraca do niego
     public LumpSumViewModel? LumpSum => lumpSum;
     public bool IsLumpSumScreen => IsWorkspace && lumpSum != null;
     public string LumpSumTableId => lumpSum?.TableId ?? LumpSumViewModel.TableOf(TaxYearViewModel.Periods);
@@ -132,8 +132,8 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenLumpSum(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        var last = lumpSumChoice is { } choice && choice.Company == selectedCompany.CompanyId ? lumpSumChoice : null;
-        var opened = lumpSum = new LumpSumViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact, everyone: last?.Everyone == true) { Abandoned = ListAbandoned() };
+        var last = lumpSumChoice is { } choice && choice.Firm == selectedCompany.CompanyId ? lumpSumChoice : null;
+        var opened = lumpSum = new LumpSumViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact, everyone: last?.Everyone == true, company: last?.Company == true) { Abandoned = ListAbandoned() };
         var table = opened.TableId;
         opened.PropertyChanged += (_, _) =>
         {
@@ -153,7 +153,12 @@ public sealed partial class MainViewModel
         if (lumpSum != null) await lumpSum.Load();
     }
 
-    public WorkspaceOperation[] LumpSumOperations => lumpSum is not { } t ? [] : t.IsPeriods ? [
+    public WorkspaceOperation[] LumpSumOperations => lumpSum is not { } t ? [] : t.IsCompany ? [
+        DocumentOperation("Pokaż ewidencję", "LumpSumRecords", () => Fire(() => OpenLumpSumRecords(t)), () => t.RecordsRange != null,
+            hint: "Ewidencja przychodów zaznaczonego miesiąca, kwartału albo roku. „Zamknij” wraca do ryczałtu."),
+        DocumentOperation("Odśwież", "LumpSumRefresh", () => Fire(t.Refresh), () => true, gap: true),
+        CloseOperation("LumpSumClose", CloseDocumentArea)
+    ] : t.IsPeriods ? [
         DocumentOperation("Zapisz rozliczenie", "LumpSumSave", () => Fire(t.Save), () => t.CanSave, hint: t.SaveHint),
         DocumentOperation("Dodaj wpłatę", "LumpSumPay", () => Fire(t.PayCurrent), () => t.CanEdit && t.HasPeriod,
             hint: "Wpłata ryczałtu za zaznaczony okres — kwotę i datę sprawdzasz przed zapisem."),
@@ -191,15 +196,15 @@ public sealed partial class MainViewModel
 
     private async Task OpenLumpSumRecords(LumpSumViewModel screen)
     {
-        if (busy || screen.Current?.Item is not LumpSumPeriodRow row) return;
+        if (busy || screen.RecordsRange is not { } range) return;
         RememberLumpSumChoice();
-        workingPeriod = (row.Values.Period / 100 * 100 + 1, row.Values.Period);
+        workingPeriod = range;
         await OpenRevenue();
     }
 
     private void RememberLumpSumChoice()
     {
-        if (lumpSum is { } t && selectedCompany is { } company) lumpSumChoice = (company.CompanyId, t.Year, t.ContactId, t.RemembersEveryone);
+        if (lumpSum is { } t && selectedCompany is { } company) lumpSumChoice = (company.CompanyId, t.Year, t.ContactId, t.RemembersEveryone, t.RemembersCompany);
     }
 
     private void CloseLumpSumScreens()

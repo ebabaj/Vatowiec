@@ -57,6 +57,9 @@ public static class RevenueEndpoints
         // §5.1: wszyscy właściciele naraz — do jednej tabeli.
         root.MapGet("/{year:int}/all", (Guid companyId, int year, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Read(companyId, http, s, (db, rules, ct) => Box(new LumpSumService(db, s.Clock, rules).Everyone(year, ct))));
+        // ADR-085 §5.2: cała firma — ewidencja, suma rozliczeń właścicieli i limity; tylko odczyt.
+        root.MapGet("/{year:int}/company", (Guid companyId, int year, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Read(companyId, http, s, (db, rules, ct) => Box(new CompanyTaxService(db, s.Clock, rules, new ExchangeRateReader(s.System)).LumpSum(year, ct))));
         root.MapGet("/{year:int}/print", (Guid companyId, int year, int? contactId, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Print(companyId, http, s, PrintKindCodes.LumpSum, async (db, rules, ct) =>
             {

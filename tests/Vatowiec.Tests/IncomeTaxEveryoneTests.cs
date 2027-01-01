@@ -29,7 +29,7 @@ public sealed class IncomeTaxEveryoneTests
     public async Task OneTable_ShowsEveryPartner_WithOwnShareFormAndPayments()
     {
         var (model, api, _) = await Everyone();
-        Assert.Equal(["Wszyscy podatnicy", "Anna Fikcyjna", "Bogdan Fikcyjny", "Celina Fikcyjna"], model.OwnerChoices.Select(x => x.Label));
+        Assert.Equal(["Wszyscy podatnicy", "Cała firma", "Anna Fikcyjna", "Bogdan Fikcyjny", "Celina Fikcyjna"], model.OwnerChoices.Select(x => x.Label));
         Assert.Equal(TaxYearViewModel.EveryoneChoice, model.Owner);
         Assert.Equal((IncomeTaxViewModel.EveryoneTable, "Miesiące: 36 · kwartały: 2"), (model.TableId, model.CountText));
         Assert.Equal(model.Rows.Length, model.Rows.Select(x => x.Key).Distinct().Count());
@@ -288,6 +288,18 @@ internal sealed class PartnersFakeApi : IVatowiecApiClient
     {
         if (Gate is { } gate) await gate.Task;
         return [.. Owners.Select(x => Year(year, x.ContactId, yearEndInventory.TryGetValue(x.ContactId, out var chosen) ? chosen : null))];
+    }
+
+    // „Cała firma” (§11.9): ta sama księga i te same rozliczenia osób, składa CompanyTaxYear — jak serwer.
+    public Task<CompanyTaxYearResponse> IncomeTaxCompany(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory)
+    {
+        IncomeTaxYearResponse[] people = [.. Owners.Select(x => Year(year, x.ContactId, yearEndInventory.TryGetValue(x.ContactId, out var chosen) ? chosen : null))];
+        CompanyTaxPerson[] persons = [.. people.Select((x, i) => new CompanyTaxPerson(Owners[i].Name, x.Mode, x.Problem,
+            [.. x.Periods.Select(p => new CompanyTaxSettlement(p.Values.Period, p.Values.Due, p.Values.Remaining, p.Values.Blocking))], [.. x.Payments.Select(p => new IncomeTaxPaymentAmount(p.Value.Period, p.Value.Amount!.Value))]))];
+        CompanyTaxMonth[] months = [.. Enumerable.Range(1, 12).Select(m => new CompanyTaxMonth(year * 100 + m, m > Math.Min(LastMonth, 5) ? 0 : 50_000, m > Math.Min(LastMonth, 5) ? 0 : 10_000))];
+        return Task.FromResult(new CompanyTaxYearResponse(year, [.. Owners], CompanyTaxYear.Build(year, year * 100 + LastMonth, months, persons), CompanyTaxYear.Problems(persons), [],
+            [TurnoverLimits.Build(TurnoverLimitKinds.Books, year, months.Sum(x => x.Revenue), people[0].Rules[0], null, new(1, "EUR", "NBP", "A", "1/A/NBP", new(year - 1, 10, 1), null, 4m, null, null), new(year, 5, 31))])
+        { Years = [2026, 2027] });
     }
 
     public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value)

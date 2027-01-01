@@ -79,6 +79,15 @@ public sealed class LumpSumEveryoneSqlTests
         Assert.Equal([3, 1], new[] { 3, 4 }.Select(x => everyone[0].Periods[x].PeriodRevenue!.Shares.Single().Numerator * 6 / everyone[0].Periods[x].PeriodRevenue!.Shares.Single().Denominator));
         Assert.Equal((150_000m, 1), (everyone[1].Periods[1].PeriodRevenue!.Rent, everyone[1].Periods[1].PeriodRevenue!.Shares.Length));
 
+        // „Cała firma” (§5.2): ewidencja co do grosza, a ryczałt i wpłaty — suma rozliczeń osób; najem prywatny nie jest przychodem firmy.
+        var company = await new CompanyTaxService(db, TimeProvider.System, TaxRuleBook.BuiltIn, new FakeRates()).LumpSum(2027, ct);
+        var firm = company.Rows[^1];
+        Assert.Equal((17, CompanyTaxRowKinds.Year, records, null), (company.Rows.Length, firm.Kind, firm.Revenue, firm.Costs));
+        Assert.Equal((records, everyone.Sum(x => x.Periods.Sum(p => p.Values.Due)), 600m), (firm.Rates.Sum(x => x.Amount), firm.Due, firm.Paid));
+        Assert.Equal(everyone.Sum(x => x.Periods[^1].Values.Remaining), firm.Remaining);
+        Assert.Contains("najem prywatny", Assert.Single(company.Info));
+        Assert.Equal([TurnoverLimitKinds.LumpSum, TurnoverLimitKinds.Books], company.Limits.Select(x => x.Kind));
+
         // Drugi rok bez danych i ustawień — żadna osoba nie dostaje kwot z innego roku.
         Assert.All(await tax.Everyone(2026, ct), x => Assert.NotNull(x.Problem));
     }

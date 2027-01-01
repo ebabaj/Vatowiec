@@ -14,6 +14,9 @@ danych i dostosowuje je do nowej wersji.
 - **Import ze starego VATowca pyta o numery z UE bez prefiksu.** Zamiast wpisywać taki numer w pole NIP, program proponuje numer VAT UE, a Ty to zatwierdzasz.
 - **Cena jednostkowa idzie za wpisaną wartością.** Gdy zmienisz wartość netto albo brutto pozycji, program przeliczy też jej cenę jednostkową: przy dowolnej ilości, z rabatem
   i w korektach, tak samo w formularzu i w tabeli. Dotąd po zmianie wartości brutto cena netto zostawała stara. Zapisanych dokumentów program sam nie przelicza.
+- **Cała firma w zaliczkach i ryczałcie.** Na liście podatników jest pozycja „Cała firma”: przychody, koszty i dochód spółki w miesiącach, kwartałach i roku, a obok suma zaliczek wspólników,
+  wpłat i kwot do zapłaty. Pod tabelą widać, jaką część limitu ksiąg rachunkowych (i limitu ryczałtu) firma już wykorzystała. [Zaliczki](docs/zaliczki-na-podatek-dochodowy.md),
+  [ryczałt](docs/ryczalt.md).
 - **Numer drugiej faktury w styczniu.** Po fakturze „1/2027” program nie podpowiadał następnego numeru, bo jedynka pasowała też do miesiąca. Teraz podpowiada „2/2027”.
 - **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za
   okres, odliczenia, ryczałt, wpłatę i to, co zostało do zapłaty. Wpłaty wpisujesz w komórkach, a operacje po prawej dotyczą osoby i okresu z zaznaczonego wiersza.

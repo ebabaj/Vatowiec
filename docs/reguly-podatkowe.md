@@ -43,6 +43,9 @@ działalność, tylko najem). Może mieć limit i warunek. Reszta niewykorzystan
 | Część składki zdrowotnej od podatku (do 2021 r.) | od podatku | `zdrowotna * 7,75 / 9` |
 | Połowa składki zdrowotnej od przychodu (od czerwca 2022 r.) | od przychodu | `zdrowotna * 50%` |
 
+Dwa parametry są nieobowiązkowe i nie zmieniają podatku: `limit_ksiag_euro` (limit ksiąg rachunkowych) i `limit_ryczaltu_euro` (limit ryczałtu). Program pokazuje według nich
+w widoku „Cała firma”, ile limitu na następny rok firma już wykorzystała. Własny zestaw bez tych kwot działa bez zmian, a program napisze, że limitu w regułach nie ma.
+
 **Własne dane** wpisuje potem księgowy na ekranie Ryczałt albo Zaliczki, w widoku „Własne dane”: raz na rok albo co miesiąc. Bez
 wpisanej wartości program nie poda podatku. Jeżeli wartości nie ma, trzeba wpisać 0.
 

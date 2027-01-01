@@ -68,6 +68,14 @@ public static class TaxRuleDefaults
     ];
     private static readonly TaxRuleParameter HealthShare = new("czesc_zdrowotnej", "50%", "Odliczana część zapłaconej składki zdrowotnej", "art. 11 ust. 1a");
 
+    // Limity przychodów na następny rok — tylko informacja w widoku „Cała firma” (ADR-084 §11.9). Sprawdzone w tekstach jednolitych 2027-01-01; dla lat przed 2025 ich nie podajemy.
+    private static readonly TaxRuleParameter BooksLimit = new(TaxRuleNames.BooksLimit, "2 500 000", "Przychody roku w euro, od których w następnym roku prowadzi się księgi rachunkowe",
+        "ustawa o rachunkowości (t.j. Dz.U. 2026 poz. 522) art. 2 ust. 1 pkt 2; ustawa o PIT art. 24a ust. 4");
+    private static readonly TaxRuleParameter[] LumpSumLimits =
+    [
+        new(TaxRuleNames.LumpSumLimit, "2 000 000", "Przychody roku w euro, po których przekroczeniu w następnym roku nie ma ryczałtu", "art. 6 ust. 4"), BooksLimit
+    ];
+
     private static readonly TaxRuleExample[] LumpSumExamples =
     [
         new("Dwie stawki i składki", 1, "przychod_8_5 = 100 000; przychod_5_5 = 50 000; spoleczne = 15 000; zdrowotna = 6 000", 9_900, "ADR-085 §4.3 A"),
@@ -126,10 +134,12 @@ public static class TaxRuleDefaults
     private static TaxRuleSet[] Current(int year, string version, string law, string limit, string notice) =>
     [
         Pit(IncomeTaxForms.Scale, year * 100 + 1, year * 100 + 12, version, $"{PitLaw} ({law}) art. 27 ust. 1 i art. 44", Scale(12, 120_000, true),
-            Advances("kwota_zmniejszajaca / 12%", "0", Reduction("3 600")), ScaleSteps, ScaleExamples),
+            [.. Advances("kwota_zmniejszajaca / 12%", "0", Reduction("3 600")), .. Limits(year)], ScaleSteps, ScaleExamples),
         Pit(IncomeTaxForms.Linear, year * 100 + 1, year * 100 + 12, version, $"{PitLaw} ({law}) art. 30c i 44; limit składki zdrowotnej — {notice}", Linear,
-            Advances("30 000", LinearSimplified, HealthLimit(limit, notice)), LinearSteps)
+            [.. Advances("30 000", LinearSimplified, HealthLimit(limit, notice)), .. Limits(year)], LinearSteps)
     ];
+
+    private static TaxRuleParameter[] Limits(int year) => year >= 2025 ? [BooksLimit] : [];
 
     private static readonly TaxRuleStep[] ScaleSteps = [Loss, Social, Other, Unpaid with { Scope = TaxRuleScopes.All }];
     private static readonly TaxRuleStep[] LinearSteps = [Loss, Social, HealthIncome, Other, Unpaid with { Scope = TaxRuleScopes.All }];
@@ -152,10 +162,10 @@ public static class TaxRuleDefaults
         LumpSum(202301, 202312, "RYC-2023-1", $"{LumpSumLaw} (zm. Dz.U. 2022 poz. 1265 i Dz.U. 2023 poz. 1059 art. 8 i 29 ust. 2)", LumpSum2022, [HealthShare, .. Rent("200 000")], HalfHealth, "20.01",
             "Granica 200 000 zł dla małżonków weszła w życie 1.07.2023 i dotyczy przychodów od 1.01.2023."),
         LumpSum(202401, 202412, "RYC-2024-1", $"{LumpSumLaw} (t.j. Dz.U. 2024 poz. 776) art. 6, 11, 12 i 21", LumpSum2022, [HealthShare, .. Rent("200 000")], HalfHealth, "20.01"),
-        LumpSum(202501, 202512, "RYC-2025-1", $"{LumpSumLaw} (t.j. Dz.U. 2025 poz. 843) art. 6, 11, 12 i 21", LumpSum2022, [HealthShare, .. Rent("200 000")], HalfHealth, "20.01"),
-        LumpSum(202601, 202612, "RYC-2026-1", $"{LumpSumLaw} (t.j. Dz.U. 2025 poz. 843) art. 6, 11, 12 i 21", LumpSum2022, [HealthShare, .. Rent("200 000")], HalfHealth, "20.01", examples: LumpSumExamples),
+        LumpSum(202501, 202512, "RYC-2025-1", $"{LumpSumLaw} (t.j. Dz.U. 2025 poz. 843) art. 6, 11, 12 i 21", LumpSum2022, [HealthShare, .. Rent("200 000"), .. LumpSumLimits], HalfHealth, "20.01"),
+        LumpSum(202601, 202612, "RYC-2026-1", $"{LumpSumLaw} (t.j. Dz.U. 2025 poz. 843) art. 6, 11, 12 i 21", LumpSum2022, [HealthShare, .. Rent("200 000"), .. LumpSumLimits], HalfHealth, "20.01", examples: LumpSumExamples),
         LumpSum(202701, 202712, "RYC-2027-1", $"{LumpSumLaw} (t.j. Dz.U. 2025 poz. 843, zm. Dz.U. 2026 poz. 1585) art. 6, 11, 12 i 21", LumpSum2022,
-            [HealthShare, .. Rent("200 000", "15%")], HalfHealth, "20.01", "Od 2027 r. nadwyżka najmu od podmiotu powiązanego jest opodatkowana stawką 15%.", LumpSumExamples),
+            [HealthShare, .. Rent("200 000", "15%"), .. LumpSumLimits], HalfHealth, "20.01", "Od 2027 r. nadwyżka najmu od podmiotu powiązanego jest opodatkowana stawką 15%.", LumpSumExamples),
 
         .. Old(201801, 201812, "PIT-2018-1", $"{PitLaw} (t.j. Dz.U. 2018 poz. 1509)", 18, "556,02", false),
         .. Old(201901, 201909, "PIT-2019-1", $"{PitLaw} (t.j. Dz.U. 2018 poz. 1509)", 18, "556,02", false),

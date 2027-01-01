@@ -30,10 +30,22 @@ takie same jak w widoku jednej osoby.
   zaliczki ze spisem, bo nie ustali, jaka część różnicy na nią przypada.
 - **Brak danych jednej osoby** nie ukrywa pozostałych. Pod tabelą jest przyczyna z nazwiskiem.
 
+## Cała firma
+
+Pozycja **„Cała firma”** na tej samej liście pokazuje wynik spółki: przychody, koszty, dochód albo stratę za okres i narastająco, a obok należne zaliczki, wpłaty i to, co zostało do zapłaty. Wiersze to miesiące, po każdym kwartale jego podsumowanie, a na końcu rok.
+
+- **Kwoty firmy** są wprost z księgi przychodów i rozchodów, bez dzielenia na udziały.
+- **Zaliczki należne razem** to suma rozliczeń wspólników. Kwota osoby, która wpłaca co kwartał, jest dopiero w wierszu kwartału. Pod tabelą widać, ile przypada na kogo.
+- **„Pozostaje do zapłaty”** to stan na koniec okresu, razem z zaległymi. Dlatego tych kwot się nie dodaje.
+- Puste pole znaczy, że czyjeś rozliczenie jest wstrzymane. Przyczyna z nazwiskiem jest pod tabelą.
+- Ten widok służy do czytania. Wpłaty wpiszesz w widoku podatnika albo wszystkich podatników.
+- **Limit ksiąg rachunkowych.** Pod tabelą program porównuje przychody firmy z limitem na następny rok. Przed październikiem używa kursu z poprzedniego roku i to zaznacza. To przybliżenie:
+  program nie zna przychodów z innej działalności wspólników, a ustawy inaczej określają, które przychody się liczą. O obowiązku rozstrzyga księgowa.
+
 ## Arkusz XLSX
 
 Prawy przycisk na nagłówku → „Zapisz do arkusza (XLSX)” zapisuje widoczne wiersze i kolumny. Wiersz „Razem” sumuje tylko przychody, koszty i dochód **za okres**. Dla każdej osoby liczy miesiące,
-a gdy filtr zostawił same kwartały — kwartały. Kwot od początku roku, zaliczek i wpłat program nie sumuje.
+a gdy filtr zostawił same kwartały — kwartały. W widoku „Cała firma” liczy miesiące. Kwot od początku roku, zaliczek i wpłat program nie sumuje.
 
 ## Ryczałt
 

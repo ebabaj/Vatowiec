@@ -75,6 +75,7 @@ public interface IVatowiecApiClient : IDisposable
     // ADR-084: zaliczki na podatek dochodowy; path — rodzaj danych z IncomeTaxItems.
     Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => throw new NotSupportedException();
     Task<IncomeTaxYearResponse[]> IncomeTaxEveryone(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory) => throw new NotSupportedException();
+    Task<CompanyTaxYearResponse> IncomeTaxCompany(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory) => throw new NotSupportedException();
     Task<string> IncomeTaxPrint(Guid companyId, int year, int contactId, bool? yearEndInventory) => throw new NotSupportedException();
     Task<IncomeTaxUnpaidCandidate[]> IncomeTaxUnpaid(Guid companyId, int year, int contactId) => throw new NotSupportedException();
     Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => throw new NotSupportedException();
@@ -97,6 +98,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<string> LumpSumPrint(Guid companyId, int year, int contactId) => throw new NotSupportedException();
     Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) => throw new NotSupportedException();
     Task<LumpSumYearResponse[]> LumpSumEveryone(Guid companyId, int year) => throw new NotSupportedException();
+    Task<CompanyTaxYearResponse> LumpSumCompany(Guid companyId, int year) => throw new NotSupportedException();
     Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) => throw new NotSupportedException();
     Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) => throw new NotSupportedException();
     Task SaveLumpSumItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => throw new NotSupportedException();
@@ -1094,7 +1096,10 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Get<IncomeTaxYearResponse>($"api/v1/companies/{companyId}/income-tax/{year}?" + (contactId is { } id ? $"contactId={id}&" : "")
             + (yearEndInventory is { } value ? $"yearEndInventory={(value ? "true" : "false")}" : ""));
     public Task<IncomeTaxYearResponse[]> IncomeTaxEveryone(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory) =>
-        Get<IncomeTaxYearResponse[]>($"api/v1/companies/{companyId}/income-tax/{year}/all?" + string.Join("&", yearEndInventory.Select(x => $"{(x.Value ? "withInventory" : "withoutInventory")}={x.Key}")));
+        Get<IncomeTaxYearResponse[]>($"api/v1/companies/{companyId}/income-tax/{year}/all?" + InventoryChoice(yearEndInventory));
+    public Task<CompanyTaxYearResponse> IncomeTaxCompany(Guid companyId, int year, IReadOnlyDictionary<int, bool> yearEndInventory) =>
+        Get<CompanyTaxYearResponse>($"api/v1/companies/{companyId}/income-tax/{year}/company?" + InventoryChoice(yearEndInventory));
+    private static string InventoryChoice(IReadOnlyDictionary<int, bool> yearEndInventory) => string.Join("&", yearEndInventory.Select(x => $"{(x.Value ? "withInventory" : "withoutInventory")}={x.Key}"));
     public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) =>
         Get<IncomeTaxSaved[]>($"api/v1/companies/{companyId}/income-tax/calculations?contactId={contactId}&period={period}");
     public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value) =>
@@ -1129,6 +1134,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Get<LumpSumYearResponse>($"api/v1/companies/{companyId}/lump-sum/{year}" + (contactId is { } id ? $"?contactId={id}" : ""));
     public Task<LumpSumYearResponse[]> LumpSumEveryone(Guid companyId, int year) =>
         Get<LumpSumYearResponse[]>($"api/v1/companies/{companyId}/lump-sum/{year}/all");
+    public Task<CompanyTaxYearResponse> LumpSumCompany(Guid companyId, int year) =>
+        Get<CompanyTaxYearResponse>($"api/v1/companies/{companyId}/lump-sum/{year}/company");
     public Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) =>
         Get<LumpSumSaved[]>($"api/v1/companies/{companyId}/lump-sum/calculations?contactId={contactId}&period={period}");
     public Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) =>
