@@ -129,6 +129,42 @@ internal static class DocumentWindowChecks
         Assert.Empty(model.FiltersOf("DocumentLines")); Assert.Single(model.DocumentFilters); Assert.Same(button, Assert.Single(FiltersButtons(window)));
     });
 
+    // ADR-079 §19: „Filtruj według tej wartości” z menu komórki — serwer dostaje filtr tej kolumny, a filtry pozostałych, sortowanie, okres i szukany tekst zostają.
+    internal static Task CellValueFiltersTable() => InWindow(async (window, model, api) =>
+    {
+        api.DocumentList = [Item(7), Item(9)];
+        model.Documents!.SearchText = "FV"; await model.ChangeSort("Documents", "Number", true); await Settle();
+        await model.ApplyFilter("Documents", "IssueDate", new("IssueDate", From: "2026-11-01", To: "2026-11-30"));
+        await model.ApplyFilter("Documents", "Number", new("Number", ["coś innego"])); await Settle();
+        var table = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.Name == "DocumentTable");
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "DocumentRowsList");
+        async Task<MenuItem> Menu(int row, string column)
+        {
+            var cells = list.ContainerFromIndex(row)!.GetVisualDescendants().OfType<TableCells>().Single();
+            var cell = (Control)cells.Children[model.DocumentColumns.Select((c, i) => (c.Id, i)).Single(x => x.Id == column).i];
+            var at = cell.TranslatePoint(new Point(Math.Min(12, cell.Bounds.Width / 2), cell.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(at, MouseButton.Right); window.MouseUp(at, MouseButton.Right); await Settle();
+            Assert.Equal([ConfigurableTable.CopyLabel, ConfigurableTable.FilterLabel], table.OpenedCellMenu!.Items.OfType<MenuItem>().Take(2).Select(x => x.Header as string));
+            return table.OpenedCellMenu.Items.OfType<MenuItem>().Single(x => AutomationProperties.GetAutomationId(x) == "FilterByCellValue");
+        }
+        var before = api.DocumentSearches[^1]; var count = api.DocumentSearches.Count;
+        var item = await Menu(1, "Number"); Assert.True(item.IsEnabled);
+        item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); await Settle(150);
+        table.OpenedCellMenu!.Close(); await Settle();
+        var after = api.DocumentSearches[^1];
+        Assert.Equal(count + 1, api.DocumentSearches.Count);
+        Assert.Equal([Item(9).Number!], after.Filters!.Single(x => x.Column == "Number").Values!);
+        Assert.Equal(("2026-11-01", 2), (after.Filters!.Single(x => x.Column == "IssueDate").From, after.Filters!.Length));
+        Assert.Equal((before.Period, before.Text, before.Sort![0]), (after.Period, after.Text, after.Sort![0]));
+        Assert.Contains("Przycisk „Filtruj według tej wartości”", model.Trail.Text);
+        // Bez autofiltru lejka nie ma, więc nie ma też tej pozycji.
+        table.RaiseEvent(new TableMenuEventArgs(ConfigurableTable.TableMenuEvent, "Documents", TableMenuAction.AutoFilter, on: false)); await Settle(150);
+        var number = list.ContainerFromIndex(0)!; var point = number.TranslatePoint(new Point(60, number.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Right); window.MouseUp(point, MouseButton.Right); await Settle();
+        Assert.DoesNotContain(table.OpenedCellMenu!.Items.OfType<MenuItem>(), x => Equals(x.Header, ConfigurableTable.FilterLabel));
+        table.OpenedCellMenu.Close(); await Settle();
+    });
+
     // ADR-092 §11.28: „Poprzedni / Następny dokument” w kolumnie operacji formularza — pytanie o niezapisane zmiany, zakładka i wiersz po zamknięciu.
     internal static Task DocumentsAreBrowsedInForm() => InWindow(async (window, model, api) =>
     {
@@ -450,7 +486,7 @@ internal static class DocumentWindowChecks
         var at = row.TranslatePoint(new Point(30, row.Bounds.Height / 2), window)!.Value;
         window.MouseDown(at, MouseButton.Right); window.MouseUp(at, MouseButton.Right); await Settle();
         var items = table.OpenedCellMenu!.Items.OfType<MenuItem>().ToArray(); var item = items[^1];
-        Assert.Equal([ConfigurableTable.CopyLabel, DocumentDetailsView.SaveAsProductLabel], items.Select(x => x.Header as string)); // ADR-079 §16
+        Assert.Equal([ConfigurableTable.CopyLabel, ConfigurableTable.FilterLabel, DocumentDetailsView.SaveAsProductLabel], items.Select(x => x.Header as string)); // ADR-079 §16, §19
         Assert.True(table.OpenedCellMenu.IsOpen); Assert.True(item.IsEnabled);
         item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); await Settle(150);
         Assert.Equal("Usługa B", Assert.Single(api.SavedDictionaryRows).Values["Name"]);

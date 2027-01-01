@@ -59,7 +59,7 @@ public sealed class TableSortingSqlTests
         Assert.Equal(new[] { prefix + "0", prefix + "1", prefix + "3" }, await Codes(new TableFilter("CountryCode", ["PL"])));
         Assert.Equal(new[] { prefix + "1", prefix + "3" }, await Codes(new TableFilter("TaxId", Empty: true))); // NULL i pusty tekst
         Assert.Equal(new[] { prefix + "0", prefix + "1" }, await Codes(new TableFilter("TaxId", ["111"], Empty: true), new TableFilter("Name", ["Ala", "Ola"])));
-        var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var today = PolishTime.Today(TimeProvider.System).ToString("yyyy-MM-dd");
         Assert.Equal(4, (await Codes(new TableFilter("CreatedAtUtc", From: today, To: today))).Length); // „do” obejmuje cały dzień
         Assert.Empty(await Codes(new TableFilter("CreatedAtUtc", To: DateTime.UtcNow.AddDays(-2).ToString("yyyy-MM-dd"))));
 

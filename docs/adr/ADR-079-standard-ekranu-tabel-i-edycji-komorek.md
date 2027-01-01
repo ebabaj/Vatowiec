@@ -379,3 +379,19 @@ Polecenie właściciela: użytkownik wybiera, czy tabelę sortuje pojedyncze kli
 - **Gest** rozpoznaje wyłącznie `TableHeaderGestures`. Okno podaje wybór przez dziedziczoną właściwość `ConfigurableTable.SortOnDoubleClick`, więc nowy ekran niczego nie dodaje.
 - **Bez zmian w obu trybach:** Shift dodaje kolejny poziom sortowania, przeciągnięcie zmienia kolejność albo szerokość kolumny, a lejek otwiera filtr jednym kliknięciem.
 - Pilnują tego `ScreenToolbarTests` i `DocumentWindowChecks.HeaderSortsWithChosenClick` (mysz w oknie, wszystkie tabele okna głównego).
+
+## 19. „Filtruj według tej wartości” (2027-01-01)
+
+Uwaga użytkowniczki: żeby zobaczyć wiersze z tą samą wartością, trzeba było otworzyć lejek kolumny i szukać jej na liście.
+
+- **Prawy przycisk na komórce**, pod „Kopiuj wartość”: „Filtruj według tej wartości”. Działa w każdej tabeli z włączonym autofiltrem, także w kolumnach pól własnych.
+- **Droga** jest ta sama co z lejka: `MainViewModel.FilterByCell` → `ApplyFilter`. Tabela czytana porcjami filtruje więc na serwerze, we wszystkich wierszach, a nie tylko w pobranych.
+  Filtr tej kolumny zostaje zastąpiony; filtry pozostałych kolumn, sortowanie, okres i wyszukiwanie nie zmieniają się. Usuwa się go jak każdy inny (§17).
+- **Filtr z wartości** układa wyłącznie `TableFilters.For`. Pusta komórka daje „(puste)”, słownik — nazwę wpisu, liczba — dokładnie tę liczbę (100 i 100,00 to to samo), data — ten dzień.
+- **Data z godziną** filtruje cały dzień czasu polskiego. Serwer liczył dotąd dzień według UTC, więc zapis z 0:30 trafiał do poprzedniego dnia; teraz granice podaje `PolishTime.StartOfDay`.
+  Kolumny „Utworzono” i „Zmieniono” kontrahentów i dokumentów pokazują ten sam czas polski, bez dopisku UTC.
+- **Nieczynna** jest pozycja w kolumnie bez filtra (np. Lp. JPK) i przy wartości, której zapis się nie udał.
+- **Poprawione przy okazji w rejestrach VAT:** „(puste)” w kolumnach kwot nie znajdowało niczego, bo brak kwoty liczył się na serwerze jako 0. Kolumna oznaczeń filtruje teraz po wszystkich
+  oznaczeniach wiersza, tak jak je widać (np. „GTU_01 TP”), a nie po pierwszym.
+- Pilnują tego `CellFilterSqlTests` — każda kolumna dokumentów, rejestru VAT, skrzynki KSeF, kontrahentów i słowników: filtr z komórki zwraca jej wiersz i tylko wiersze z tą samą wartością —
+  oraz `TableFilterTests` i `DocumentWindowChecks.CellValueFiltersTable` (mysz w oknie).

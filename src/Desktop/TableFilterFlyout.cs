@@ -41,7 +41,7 @@ public sealed class TableFilterFlyout
     {
         this.column = column; this.load = load; this.apply = apply;
         allByDefault = current?.Values == null && current?.Empty != true;
-        if (current?.Values != null) foreach (var value in current.Values) chosen.Add(value);
+        if (current?.Values != null) foreach (var value in current.Values) chosen.Add(TableFilters.Normal(column, value));
         if (current?.Empty == true) chosen.Add(null);
         Content.Children.Add(new TextBlock { Text = "Filtr: " + column.Label, FontWeight = Avalonia.Media.FontWeight.SemiBold });
         if (TableFilters.HasRange(column))
@@ -99,7 +99,7 @@ public sealed class TableFilterFlyout
             var result = await load(string.IsNullOrEmpty(text) ? null : text);
             if (current != generation) return;
             Remember();
-            shown = result.Values.Where(v => column.DataType == "Text" || string.IsNullOrEmpty(text) ||
+            shown = result.Values.Select(v => v with { Value = TableFilters.Normal(column, v.Value) }).Where(v => column.DataType == "Text" || string.IsNullOrEmpty(text) ||
                 Label(v.Value).Contains(text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
             more = result.More;
             list.Children.Clear();

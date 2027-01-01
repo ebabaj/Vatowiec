@@ -27,6 +27,12 @@ public sealed class ColumnFilterEventArgs(TableColumn column, Control anchor) : 
     public Control Anchor { get; } = anchor;
 }
 
+public sealed class CellFilterEventArgs(TableColumn column, object row) : EventArgs
+{
+    public TableColumn Column { get; } = column;
+    public object Row { get; } = row;
+}
+
 // ADR-079 §9: polecenia z menu nagłówka tabeli (ptaszki kolumn, autofiltr, układ domyślny) — zdarzenie bąbelkowe,
 // obsługuje je raz okno (MainWindow) dla wszystkich tabel.
 public enum TableMenuAction { Column, AutoFilter, SortOnDoubleClick, ResetMine, SaveInstallation, ResetInstallation, SaveSheet }
@@ -258,16 +264,28 @@ public sealed class ConfigurableTable : Grid
     // ADR-079 §16: prawy przycisk na wierszu — „Kopiuj wartość” wskazanej komórki i pozycje ekranu dla tego wiersza.
     public const string CopyLabel = "Kopiuj wartość";
     internal Func<object, IEnumerable<MenuItem>>? RowMenu { get; set; }
+    // ADR-079 §19: „tylko wiersze z tą wartością” — ta sama droga co lejek kolumny (na serwerze, gdy lista przychodzi porcjami).
+    public const string FilterLabel = "Filtruj według tej wartości";
+    public event EventHandler<CellFilterEventArgs>? CellFilterRequested;
     private void OpenCellMenu(ListBoxItem row, Visual? source)
     {
         // Kolumnę ustawiło już naciśnięcie przycisku na komórce; za ostatnią kolumną nie ma czego kopiować.
         var column = source?.FindAncestorOfType<TableCells>(true) is { } cells && source != cells ? Columns?.FirstOrDefault(c => c.Id == CurrentColumn) : null;
-        var text = column is null ? null : row.GetVisualDescendants().OfType<TableCells>().FirstOrDefault()?.TextToCopy(column);
+        var rowCells = row.GetVisualDescendants().OfType<TableCells>().FirstOrDefault();
+        var text = column is null ? null : rowCells?.TextToCopy(column);
         var copy = new MenuItem { Header = CopyLabel, InputGesture = new KeyGesture(Key.C, KeyModifiers.Control), IsEnabled = text is not null };
         AutomationProperties.SetAutomationId(copy, "CopyCellValue");
         copy.Click += (_, _) => { if (text is not null) Copy(column!, text); };
         OpenedCellMenu = new ContextMenu();
         OpenedCellMenu.Items.Add(copy);
+        if (IsAutoFilterOn && CellFilterRequested is { } requested && rowCells?.Value is { } shown)
+        {
+            // Wartość odrzucona przy zapisie nie jest wartością wiersza — nie ma według czego filtrować.
+            var filter = new MenuItem { Header = FilterLabel, IsEnabled = column is { Searchable: true } && text is not null && !rowCells.ShowsFailed(column) };
+            AutomationProperties.SetAutomationId(filter, "FilterByCellValue");
+            filter.Click += (_, _) => requested(this, new(column!, shown));
+            OpenedCellMenu.Items.Add(filter);
+        }
         foreach (var item in row.DataContext is { } value ? RowMenu?.Invoke(value) ?? [] : []) OpenedCellMenu.Items.Add(item);
         OpenedCellMenu.Open(this);
     }

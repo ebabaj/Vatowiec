@@ -75,8 +75,8 @@ public sealed class TableViewSqlTests
             Assert.Empty(await api.SearchContractors(company, new("InnyRejestrowy", VisibleColumns: ["AddressCity"]), default));
             Assert.Equal(contractor, Assert.Single(await api.SearchContractors(company, new("192598184", VisibleColumns: ["Regon"]), default)).Id);
             var dated = Assert.Single(await api.SearchContractors(company, new("CITY", VisibleColumns: ["Code"]), default));
-            var dateMatches = await api.SearchContractors(company, new(dated.CreatedAtUtc!.Value.ToString("yyyy-MM-dd"), VisibleColumns: ["CreatedAtUtc"]), default);
-            Assert.NotEmpty(dateMatches); Assert.All(dateMatches, x => Assert.Equal(dated.CreatedAtUtc.Value.Date, x.CreatedAtUtc!.Value.Date));
+            var dateMatches = await api.SearchContractors(company, new(PolishTime.Local(dated.CreatedAtUtc!.Value).ToString("dd.MM.yyyy"), VisibleColumns: ["CreatedAtUtc"]), default);
+            Assert.NotEmpty(dateMatches); Assert.All(dateMatches, x => Assert.Equal(PolishTime.Date(dated.CreatedAtUtc.Value), PolishTime.Date(x.CreatedAtUtc!.Value)));
             Assert.Equal(400, (await Assert.ThrowsAsync<ApiException>(() => api.SearchContractors(company, new("x", VisibleColumns: ["Name]; DROP TABLE Users"]), default))).StatusCode);
             // Preview reads do not alter data, timestamps, version or audit.
             var before = await api.Contractor(company, contractor);

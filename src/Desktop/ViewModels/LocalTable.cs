@@ -5,7 +5,7 @@ namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-057 krok 6b: listy wczytywane w całości (użytkownicy instalacji, importy JPK) — sortowanie i autofiltr
 // w pamięci według tych samych reguł co serwer: TableFilters.Matches/Canonical, puste na końcu.
-// Data z godziną filtruje się po dniu czasu lokalnego, tak jak ją widać w tabeli.
+// Data z godziną filtruje się po dniu czasu polskiego, tak jak na serwerze.
 public static class LocalTable
 {
     public static T[] Apply<T>(IEnumerable<T> rows, TableDefinition table, TableSort[] sort, TableFilter[] filters, Func<T, string, object?> value) =>
@@ -20,8 +20,9 @@ public static class LocalTable
     public static TableColumnValuesResponse Values<T>(IEnumerable<T> rows, TableDefinition table, string columnId, TableFilter[] others,
         string? search, Func<T, string, object?> value)
     {
-        var numeric = table.Columns.FirstOrDefault(c => c.Id == columnId)?.DataType is "Integer" or "Decimal";
-        var values = Matching(rows, table, others, value).Select(row => TableFilters.Canonical(FilterValue(value(row, columnId))))
+        var column = table.Columns.FirstOrDefault(c => c.Id == columnId);
+        var numeric = column?.DataType is "Integer" or "Decimal";
+        var values = Matching(rows, table, others, value).Select(row => TableFilters.Canonical(FilterValue(value(row, columnId)))).Select(v => column is null ? v : TableFilters.Normal(column, v))
             .Where(v => string.IsNullOrWhiteSpace(search) || v != null && v.Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase))
             .GroupBy(v => v).Select(g => new TableColumnValue(g.Key, g.Count())).OrderBy(v => v.Value == null)
             .ThenBy(v => numeric && v.Value != null ? decimal.Parse(v.Value, TableFilters.NumberStyle, CultureInfo.InvariantCulture) : 0m)
@@ -29,5 +30,5 @@ public static class LocalTable
         return new(columnId, values, false);
     }
 
-    private static object? FilterValue(object? value) => value is DateTimeOffset date ? DateOnly.FromDateTime(date.ToLocalTime().DateTime) : value;
+    private static object? FilterValue(object? value) => value is DateTimeOffset date ? PolishTime.Date(date) : value;
 }

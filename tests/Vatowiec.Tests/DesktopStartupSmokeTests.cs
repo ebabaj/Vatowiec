@@ -66,6 +66,7 @@ public sealed class DesktopStartupSmokeTests
                             TableCopyChecks.EveryTableSupportsCopy(window);
                             DocumentWindowChecks.EveryTableClearsFilters(window);
                             await DocumentWindowChecks.FiltersAreClearedFromToolbar();
+                            await DocumentWindowChecks.CellValueFiltersTable();
                             await DocumentWindowChecks.FiltersButtonFollowsVisibleTable();
                             await DocumentWindowChecks.HeaderSortsWithChosenClick();
                             await LastRowAboveHorizontalScrollBar();

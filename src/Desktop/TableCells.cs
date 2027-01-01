@@ -345,6 +345,8 @@ public sealed class TableCells : StackPanel
     internal string? TextToCopy(TableColumn column) => (Value is CurrencySelection selection ? selection.Currency : Value) is { } value
         ? ForClipboard(Shown(value, column, StateOf(value, column.Id)), column) : null;
 
+    internal bool ShowsFailed(TableColumn column) => Value is { } value && Failed(StateOf(value, column.Id));
+
     // Liczba bez odstępów między tysiącami (w tabeli są to spacje nierozdzielające, z którymi arkusz bierze kwotę za tekst), z przecinkiem
     // i zwykłym minusem. Odstępy w tekście (telefon, rachunek) zostają.
     public static string ForClipboard(string shown, TableColumn column) =>
@@ -771,7 +773,7 @@ public sealed class TableCells : StackPanel
         null => "",
         bool active when column.Format == "Activity" => active ? "Aktywny" : "Nieaktywny",
         bool yes => yes ? "Tak" : "Nie",
-        DateTimeOffset date => (column.Format?.Contains("UTC", StringComparison.Ordinal) == true ? date.ToUniversalTime() : date.ToLocalTime()).ToString(column.Format, CultureInfo.GetCultureInfo("pl-PL")),
+        DateTimeOffset date => PolishTime.Local(date).ToString(column.Format, CultureInfo.GetCultureInfo("pl-PL")),
         IFormattable formatted => formatted.ToString(column.Format, CultureInfo.GetCultureInfo("pl-PL")),
         _ => value.ToString() ?? ""
     };

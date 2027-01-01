@@ -105,7 +105,8 @@ public static class TableFiltering
         if (kind == typeof(DateTimeOffset))
         {
             var day = DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-            return new DateTimeOffset((upper ? day.AddDays(1) : day).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            // Dzień czasu polskiego — taki, jaki widać w tabeli.
+            return PolishTime.StartOfDay(upper ? day.AddDays(1) : day);
         }
         if (kind == typeof(decimal)) return decimal.Parse(text, TableFilters.NumberStyle, CultureInfo.InvariantCulture);
         if (kind == typeof(int)) return int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);

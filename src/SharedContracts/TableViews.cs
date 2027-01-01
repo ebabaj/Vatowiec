@@ -36,8 +36,8 @@ public static class TableCatalog
         new("AddressRegion", "Region", "Text", 18), new("AddressCountryCode", "Kraj adresu", "Text", 19),
         new("AddressIsActive", "Adres aktywny", "Boolean", 20, Format: "Activity"),
         new("AddressIsDefault", "Adres preferowany", "Boolean", 21, Format: "YesNo"),
-        new("CreatedAtUtc", "Utworzono (UTC)", "DateTime", 22, Format: "yyyy-MM-dd HH:mm 'UTC'"),
-        new("UpdatedAtUtc", "Zaktualizowano (UTC)", "DateTime", 23, Format: "yyyy-MM-dd HH:mm 'UTC'"),
+        new("CreatedAtUtc", "Utworzono", "DateTime", 22, Format: "dd.MM.yyyy HH:mm"),
+        new("UpdatedAtUtc", "Zmieniono", "DateTime", 23, Format: "dd.MM.yyyy HH:mm"),
         // ADR-067: podmiot powiązany (TP) i forma działalności ze słownika firmy.
         new("IsRelatedParty", "Podmiot powiązany (TP)", "Boolean", 24, Format: "YesNo"),
         new("LegalForm", "Forma działalności", "Text", 25),
@@ -105,8 +105,8 @@ public static class TableCatalog
         new("FirstLineUnitPriceGross", "Pozycja 1 — cena brutto", "Decimal", 40, Format: "#,##0.00######", Width: 130),
         new("FirstLineNetAmount", "Pozycja 1 — wartość netto", "Decimal", 41, Format: "N2", Width: 130),
         new("FirstLineVatRate", "Pozycja 1 — stawka VAT", "Text", 42, Width: 110),
-        new("CreatedAtUtc", "Utworzono (UTC)", "DateTime", 43, Format: "dd.MM.yyyy HH:mm", Width: 140),
-        new("UpdatedAtUtc", "Zmieniono (UTC)", "DateTime", 44, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("CreatedAtUtc", "Utworzono", "DateTime", 43, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("UpdatedAtUtc", "Zmieniono", "DateTime", 44, Format: "dd.MM.yyyy HH:mm", Width: 140),
         // ADR-055 §10: widoczna od razu — dokumenty z błędem wystawcy albo niepełnym importem (znak ⚠ jest też przy numerze).
         new("Attention", "Wymaga uwagi", "Text", 45, true, Width: 260),
         new(DocumentFields.PaymentMethod, "Forma płatności", "Text", 46, Width: 120),

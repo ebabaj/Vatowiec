@@ -131,6 +131,17 @@ public sealed partial class MainViewModel
         return ReloadFiltered(tableId);
     }
 
+    // ADR-079 §19: „Filtruj według tej wartości” — zastępuje filtr tej kolumny, a filtry pozostałych, sortowanie i okres zostają.
+    public Task FilterByCell(string tableId, TableColumn column, object row) => ApplyFilter(tableId, column.Id, TableFilters.For(column, FilterValue(row, column.Id)));
+
+    // Wartość, według której tabela filtruje; w kilku miejscach komórka pokazuje co innego (np. „od zawsze” zamiast daty).
+    private static object? FilterValue(object row, string column) => row switch
+    {
+        CardHistoryRow x => x.Value(column),
+        CurrencySelection x => TableCells.Cell(x.Currency, column),
+        _ => TableCells.Cell(row, column)
+    };
+
     public Task ClearFilters(string tableId)
     {
         if (busy || !TableOpen(tableId) || !tableFilters.Remove(tableId)) return Task.CompletedTask;

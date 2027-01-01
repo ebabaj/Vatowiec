@@ -257,6 +257,8 @@ i imporcie niczego nie liczy.
 **Numery kontrahenta z dokumentami (ADR-112, instrukcja [docs/contractors.md](docs/contractors.md)):** blokada z ADR-062 zostaje; NIP i numer VAT UE tego samego podmiotu poprawia wyłącznie `ContractorNumberRepairService`
 („Napraw numer…”), po podglądzie skutków. Dokument, którego naprawa nie zmienia (poza zakresem, zamknięty okres, wysłany z programu do KSeF), zachowuje dawny numer w `doc.DocumentPartyNumbers`, a numer strony dokumentu
 podaje wyłącznie `KeptPartyNumbers` (w SQL ta sama reguła w `DocumentTableQuery` i `VatEntryTableQuery`) — nowy odczyt numeru na dokumencie musi jej użyć. W imporcie numer z kraju UE bez prefiksu jest pytaniem do użytkownika, nigdy założeniem.
+**Filtr z komórki (ADR-079 §19):** „Filtruj według tej wartości” układa wyłącznie `TableFilters.For`, a zakłada `MainViewModel.FilterByCell` przez `ApplyFilter` — nowy ekran niczego nie dodaje. Klucz kolumny na serwerze ma dawać to samo,
+co pokazuje komórka, a brak wartości ma być `NULL`, nie 0 (w EF samo `Sum()` daje 0); nową tabelę czytaną porcjami dopisz do `CellFilterSqlTests`. Dzień daty z godziną to dzień czasu polskiego.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

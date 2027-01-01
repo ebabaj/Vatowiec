@@ -441,6 +441,12 @@ public partial class MainWindow : Window, IProgramWindow
             filter => model.ApplyFilter(id, e.Column.Id, filter), model.ReportUnexpectedError);
         OpenedFilter.ShowAt(e.Anchor);
     }
+    // ADR-079 §19: „Filtruj według tej wartości” z menu komórki.
+    private void TableCellFilterRequested(object? sender, CellFilterEventArgs e)
+    {
+        model.Trail.Action(ReportTrail.Button(ConfigurableTable.FilterLabel)!);
+        Run(() => model.FilterByCell((sender as ConfigurableTable)?.TableId ?? "", e.Column, e.Row));
+    }
     private void TableClearFiltersRequested(object? sender, EventArgs e) => Run(() => model.ClearFilters((sender as ConfigurableTable)?.TableId ?? ""));
     // ADR-057 krok 2: kliknięcie nagłówka sortuje (Shift — kolejny poziom), przewinięcie do końca doczytuje.
     private void TableSortRequested(object? sender, ColumnSortEventArgs e) => Run(async () =>
@@ -488,6 +494,7 @@ public partial class MainWindow : Window, IProgramWindow
     {
         table.FilterRequested += TableFilterRequested;
         table.ClearFiltersRequested += TableClearFiltersRequested;
+        table.CellFilterRequested += TableCellFilterRequested;
         table.SortRequested += TableSortRequested;
         table.MoreRowsRequested += TableMoreRowsRequested;
         table.LayoutPreview += TableLayoutPreview;

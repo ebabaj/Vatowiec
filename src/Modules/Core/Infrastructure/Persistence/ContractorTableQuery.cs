@@ -67,16 +67,16 @@ public static class ContractorTableQuery
                 "AddressCountryCode" => r => r.Address == null ? null : r.Address.CountryCode,
                 "AddressIsActive" => r => r.Address == null ? null : r.Address.IsActive ? "Aktywny" : "Nieaktywny",
                 "AddressIsDefault" => r => r.Address == null ? null : r.Address.IsDefault ? "Tak" : "Nie",
-                "CreatedAtUtc" => r => r.Contractor.CreatedAtUtc.Year.ToString() + "-" +
-                    (r.Contractor.CreatedAtUtc.Month < 10 ? "0" : "") + r.Contractor.CreatedAtUtc.Month.ToString() + "-" +
-                    (r.Contractor.CreatedAtUtc.Day < 10 ? "0" : "") + r.Contractor.CreatedAtUtc.Day.ToString() + " " +
-                    (r.Contractor.CreatedAtUtc.Hour < 10 ? "0" : "") + r.Contractor.CreatedAtUtc.Hour.ToString() + ":" +
-                    (r.Contractor.CreatedAtUtc.Minute < 10 ? "0" : "") + r.Contractor.CreatedAtUtc.Minute.ToString() + " UTC",
-                "UpdatedAtUtc" => r => r.Contractor.UpdatedAtUtc.Year.ToString() + "-" +
-                    (r.Contractor.UpdatedAtUtc.Month < 10 ? "0" : "") + r.Contractor.UpdatedAtUtc.Month.ToString() + "-" +
-                    (r.Contractor.UpdatedAtUtc.Day < 10 ? "0" : "") + r.Contractor.UpdatedAtUtc.Day.ToString() + " " +
-                    (r.Contractor.UpdatedAtUtc.Hour < 10 ? "0" : "") + r.Contractor.UpdatedAtUtc.Hour.ToString() + ":" +
-                    (r.Contractor.UpdatedAtUtc.Minute < 10 ? "0" : "") + r.Contractor.UpdatedAtUtc.Minute.ToString() + " UTC",
+                "CreatedAtUtc" => r => (EF.Functions.AtTimeZone(r.Contractor.CreatedAtUtc, PolishTime.WindowsId).Day < 10 ? "0" : "") + EF.Functions.AtTimeZone(r.Contractor.CreatedAtUtc, PolishTime.WindowsId).Day.ToString() + "." +
+                    (EF.Functions.AtTimeZone(r.Contractor.CreatedAtUtc, PolishTime.WindowsId).Month < 10 ? "0" : "") + EF.Functions.AtTimeZone(r.Contractor.CreatedAtUtc, PolishTime.WindowsId).Month.ToString() + "." +
+                    EF.Functions.AtTimeZone(r.Contractor.CreatedAtUtc, PolishTime.WindowsId).Year.ToString() + " " +
+                    (EF.Functions.AtTimeZone(r.Contractor.CreatedAtUtc, PolishTime.WindowsId).Hour < 10 ? "0" : "") + EF.Functions.AtTimeZone(r.Contractor.CreatedAtUtc, PolishTime.WindowsId).Hour.ToString() + ":" +
+                    (EF.Functions.AtTimeZone(r.Contractor.CreatedAtUtc, PolishTime.WindowsId).Minute < 10 ? "0" : "") + EF.Functions.AtTimeZone(r.Contractor.CreatedAtUtc, PolishTime.WindowsId).Minute.ToString(),
+                "UpdatedAtUtc" => r => (EF.Functions.AtTimeZone(r.Contractor.UpdatedAtUtc, PolishTime.WindowsId).Day < 10 ? "0" : "") + EF.Functions.AtTimeZone(r.Contractor.UpdatedAtUtc, PolishTime.WindowsId).Day.ToString() + "." +
+                    (EF.Functions.AtTimeZone(r.Contractor.UpdatedAtUtc, PolishTime.WindowsId).Month < 10 ? "0" : "") + EF.Functions.AtTimeZone(r.Contractor.UpdatedAtUtc, PolishTime.WindowsId).Month.ToString() + "." +
+                    EF.Functions.AtTimeZone(r.Contractor.UpdatedAtUtc, PolishTime.WindowsId).Year.ToString() + " " +
+                    (EF.Functions.AtTimeZone(r.Contractor.UpdatedAtUtc, PolishTime.WindowsId).Hour < 10 ? "0" : "") + EF.Functions.AtTimeZone(r.Contractor.UpdatedAtUtc, PolishTime.WindowsId).Hour.ToString() + ":" +
+                    (EF.Functions.AtTimeZone(r.Contractor.UpdatedAtUtc, PolishTime.WindowsId).Minute < 10 ? "0" : "") + EF.Functions.AtTimeZone(r.Contractor.UpdatedAtUtc, PolishTime.WindowsId).Minute.ToString(),
                 _ => throw new ArgumentException("Nieznana kolumna wyszukiwania.")
             };
             var expression = new ReplaceParameter(field.Parameters[0], parameter).Visit(field.Body)!;

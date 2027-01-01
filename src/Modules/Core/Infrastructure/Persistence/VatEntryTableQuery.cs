@@ -153,10 +153,11 @@ public sealed class VatEntryTableQuery(CompanyDbContext db, OwnField[]? own = nu
             "ManualChangedAt" => Key(x => x.Entry.ManualChangedAtUtc),
             "CreatedAt" => Key(x => x.Entry.CreatedAtUtc),
             "UpdatedAt" => Key(x => x.Entry.UpdatedAtUtc),
-            VatEntryTable.Markers => Key(x => db.VatRegisterMarkers.Where(m => m.EntryId == x.Entry.Id).Min(m => m.Code)),
+            VatEntryTable.Markers => Key(x => db.VatRegisterMarkers.Where(m => m.EntryId == x.Entry.Id).GroupBy(m => m.EntryId) // wszystkie oznaczenia, jak w komórce
+                .Select(g => string.Join(" ", g.OrderBy(m => m.Code).Select(m => m.Code))).FirstOrDefault()),
             VatEntryTable.TaxTotal => Tax(side),
-            VatEntryTable.RateNet => Key(x => Math.Round(db.VatRegisterEntryBases.Where(b => b.EntryId == x.Entry.Id).Sum(b => (decimal?)b.NetAmount)!.Value * (x.Entry.ExchangeRate ?? 1), 2)),
-            VatEntryTable.RateVat => Key(x => Math.Round(db.VatRegisterEntryBases.Where(b => b.EntryId == x.Entry.Id).Sum(b => (decimal?)b.VatAmount)!.Value * (x.Entry.ExchangeRate ?? 1), 2)),
+            VatEntryTable.RateNet => Key(x => (decimal?)Math.Round(db.VatRegisterEntryBases.Where(b => b.EntryId == x.Entry.Id).GroupBy(b => b.EntryId).Select(g => (decimal?)g.Sum(b => b.NetAmount)).FirstOrDefault()!.Value * (x.Entry.ExchangeRate ?? 1), 2)),
+            VatEntryTable.RateVat => Key(x => (decimal?)Math.Round(db.VatRegisterEntryBases.Where(b => b.EntryId == x.Entry.Id).GroupBy(b => b.EntryId).Select(g => (decimal?)g.Sum(b => b.VatAmount)).FirstOrDefault()!.Value * (x.Entry.ExchangeRate ?? 1), 2)),
             JpkDate => side == VatRegisterKind.Purchase ? Key(x => x.Entry.ReceivedDate ?? x.Entry.IssueDate) : Key(x => x.Entry.SaleDate ?? x.Entry.IssueDate),
             _ => throw new ArgumentException("Nieznana kolumna tabeli ewidencji VAT.")
         };
@@ -164,8 +165,9 @@ public sealed class VatEntryTableQuery(CompanyDbContext db, OwnField[]? own = nu
 
     public static readonly LambdaExpression UniqueKey = Key(x => x.Entry.Id);
 
+    // Brak kwoty pola ma zostać pusty, jak w komórce. Samo Sum() w EF daje wtedy 0, więc filtr „(puste)” niczego by nie znalazł.
     private LambdaExpression Amount(string field) =>
-        Key(x => db.VatRegisterAmounts.Where(a => a.EntryId == x.Entry.Id && a.Field == field).Sum(a => (decimal?)a.Amount));
+        Key(x => db.VatRegisterAmounts.Where(a => a.EntryId == x.Entry.Id && a.Field == field).GroupBy(a => a.EntryId).Select(g => (decimal?)g.Sum(a => a.Amount)).FirstOrDefault());
 
     private LambdaExpression Tax(string side)
     {

@@ -48,6 +48,36 @@ public sealed class TableFilterTests
         Assert.False(TableFilters.Matches(new("Mid", From: "4"), mid, null));
     }
 
+    // ADR-079 §19: filtr z wartości komórki — każdy rodzaj kolumny, puste komórki i wartości, które zapisane inaczej są tą samą liczbą.
+    [Fact]
+    public void CellFilter_MatchesExactlyThatValue()
+    {
+        static string Shape(TableFilter f) => $"{string.Join("|", f.Values ?? [])};{f.Empty};{f.From};{f.To}";
+        TableColumn text = new("T", "T", "Text", 0), money = new("M", "M", "Decimal", 0), whole = new("I", "I", "Integer", 0), yes = new("B", "B", "Boolean", 0),
+            day = new("D", "D", "Date", 0), moment = new("C", "C", "DateTime", 0);
+        Assert.Equal("Ala ma kota;False;;", Shape(TableFilters.For(text, "Ala ma kota")));
+        Assert.Equal("100;False;;", Shape(TableFilters.For(money, 100.00m))); Assert.Equal("-0.5;False;;", Shape(TableFilters.For(money, -0.50m))); Assert.Equal("0;False;;", Shape(TableFilters.For(money, 0m)));
+        Assert.Equal("7;False;;", Shape(TableFilters.For(whole, 7))); Assert.Equal("false;False;;", Shape(TableFilters.For(yes, false)));
+        Assert.Equal("2026-11-02;False;;", Shape(TableFilters.For(day, new DateOnly(2026, 11, 2))));
+        // Data z godziną: cały dzień czasu polskiego (31.12 23:30 UTC to już 1 stycznia).
+        Assert.Equal(";False;2027-01-01;2027-01-01", Shape(TableFilters.For(moment, new DateTimeOffset(2026, 12, 31, 23, 30, 0, TimeSpan.Zero))));
+        foreach (var column in new[] { text, money, whole, yes, day, moment })
+            foreach (var empty in new object?[] { null, "" })
+                Assert.Equal(";True;;", Shape(TableFilters.For(column, empty)));
+        Assert.True(TableFilters.Matches(TableFilters.For(money, 100m), money, 100.00m)); Assert.False(TableFilters.Matches(TableFilters.For(money, 100m), money, 100.01m));
+        Assert.True(TableFilters.Matches(new("M", ["100.00"]), money, 100m));
+        Assert.True(TableFilters.Matches(TableFilters.For(text, null), text, "")); Assert.False(TableFilters.Matches(TableFilters.For(text, null), text, "x"));
+        // Tekst wyglądający jak liczba zostaje tekstem; długie uwagi też dają się wybrać.
+        Assert.Equal("0100;False;;", Shape(TableFilters.For(text, "0100"))); Assert.False(TableFilters.Matches(TableFilters.For(text, "0100"), text, "100"));
+        Assert.True(TableFilters.Valid([TableFilters.For(text, new string('x', TableFilters.MaxValueLength))], [text]));
+        Assert.False(TableFilters.Valid([TableFilters.For(text, new string('x', TableFilters.MaxValueLength + 1))], [text]));
+        // Pola własne (ADR-089 §12): kwota, tekst i data z osobnej tabeli wartości.
+        OwnValue[] own = [new("kwota", Amount: 12.50m), new("opis", Text: "abc"), new("dzien", Date: new(2026, 5, 1))];
+        object? Own(string name) => OwnColumns.Cell(own, OwnColumns.Id(name));
+        Assert.Equal(["12.5;False;;", "abc;False;;", "2026-05-01;False;;", ";True;;"],
+            new[] { TableFilters.For(money, Own("kwota")), TableFilters.For(text, Own("opis")), TableFilters.For(day, Own("dzien")), TableFilters.For(text, Own("brak")) }.Select(Shape));
+    }
+
     [Fact]
     public void EveryContractorFilterTranslatesToParameterizedSql()
     {

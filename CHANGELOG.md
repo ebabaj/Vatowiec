@@ -17,6 +17,9 @@ danych i dostosowuje je do nowej wersji.
 - **Cała firma w zaliczkach i ryczałcie.** Na liście podatników jest pozycja „Cała firma”: przychody, koszty i dochód spółki w miesiącach, kwartałach i roku, a obok suma zaliczek wspólników,
   wpłat i kwot do zapłaty. Pod tabelą widać, jaką część limitu ksiąg rachunkowych (i limitu ryczałtu) firma już wykorzystała. [Zaliczki](docs/zaliczki-na-podatek-dochodowy.md),
   [ryczałt](docs/ryczalt.md).
+- **Filtr z komórki.** Prawy przycisk na komórce ma pozycję „Filtruj według tej wartości”: zostają tylko wiersze z tą samą wartością, we wszystkich wierszach tabeli, a nie tylko w widocznych.
+  Filtry innych kolumn, sortowanie i okres się nie zmieniają. Działa też dla pustych komórek i pól własnych.
+- **Poprawki filtrów.** W rejestrach VAT „(puste)” w kolumnach kwot znajduje wiersze bez kwoty. Filtr daty z godziną i kolumny „Utworzono” oraz „Zmieniono” używają czasu polskiego.
 - **Numer drugiej faktury w styczniu.** Po fakturze „1/2027” program nie podpowiadał następnego numeru, bo jedynka pasowała też do miesiąca. Teraz podpowiada „2/2027”.
 - **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za
   okres, odliczenia, ryczałt, wpłatę i to, co zostało do zapłaty. Wpłaty wpisujesz w komórkach, a operacje po prawej dotyczą osoby i okresu z zaznaczonego wiersza.

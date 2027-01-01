@@ -31,6 +31,7 @@ public static class TableFilters
 {
     public const int MaxValues = 1000;
     public const int ValueListLimit = 1000;
+    public const int MaxValueLength = 4000; // najdłuższe pola tekstowe tabel (uwagi, opisy)
     // Liczby w postaci kanonicznej: tylko znak i kropka dziesiętna (bez separatora tysięcy).
     public const NumberStyles NumberStyle = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
 
@@ -49,12 +50,25 @@ public static class TableFilters
             if (filter == null || !byId.TryGetValue(filter.Column, out var column) || !column.Searchable) return false;
             if (filter.Values == null && !filter.Empty && filter.From == null && filter.To == null) return false;
             if (filter.Values != null && (!HasValueList(column) || filter.Values.Length > MaxValues ||
-                filter.Values.Any(v => v == null || v.Length > 200 || !ValidValue(column, v)))) return false;
+                filter.Values.Any(v => v == null || v.Length > MaxValueLength || !ValidValue(column, v)))) return false;
             if ((filter.From != null || filter.To != null) && !HasRange(column)) return false;
             if (filter.From != null && !ValidValue(column, filter.From) || filter.To != null && !ValidValue(column, filter.To)) return false;
         }
         return true;
     }
+
+    // ADR-079 §19: filtr „tylko ta wartość” z komórki. Pusta komórka — „(puste)”; kolumna z godziną filtruje się zakresem, więc cały dzień czasu polskiego.
+    public static TableFilter For(TableColumn column, object? value)
+    {
+        if (value is DateTimeOffset moment) value = PolishTime.Date(moment);
+        if (Canonical(value) is not { } text) return new(column.Id, Empty: true);
+        return HasValueList(column) ? new(column.Id, [Normal(column, text)!]) : new(column.Id, From: text, To: text);
+    }
+
+    // Wartość filtru: 100,00 i 100 to w kolumnie liczbowej ta sama wartość.
+    public static string? Normal(TableColumn column, string? canonical) =>
+        column.DataType is "Decimal" or "Integer" && decimal.TryParse(canonical, NumberStyle, CultureInfo.InvariantCulture, out var number)
+            ? number.ToString("0.############################", CultureInfo.InvariantCulture) : canonical;
 
     private static bool ValidValue(TableColumn column, string value) => column.DataType switch
     {
@@ -71,7 +85,7 @@ public static class TableFilters
         var canonical = Canonical(value);
         if (filter.Values != null || filter.Empty)
         {
-            var listed = canonical == null ? filter.Empty : filter.Values?.Contains(canonical, StringComparer.Ordinal) == true;
+            var listed = canonical == null ? filter.Empty : filter.Values?.Any(x => string.Equals(Normal(column, x), Normal(column, canonical), StringComparison.Ordinal)) == true;
             if (!listed) return false;
         }
         if (filter.From == null && filter.To == null) return true;
@@ -95,7 +109,7 @@ public static class TableFilters
         bool flag => flag ? "true" : "false",
         DateOnly date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         DateTime date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        DateTimeOffset date => date.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        DateTimeOffset date => PolishTime.Date(date).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         decimal number => number.ToString(CultureInfo.InvariantCulture),
         IFormattable other => other.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString()
