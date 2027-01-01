@@ -80,3 +80,23 @@ nie zgadzał się z kartką, a „Suma strony” powtarzała się na każdej z n
 2. Szablon czyta zmienną `wydruk.stopka`. Własny szablon sprzed tej zmiany, w którym zdanie zostało, też reaguje na ustawienie: `PrintFooter` dodaje warunek przy wydruku, a zapisanej treści nie rusza.
 3. Ustawienie jest wierszem `print.PrintTemplates` o kodzie `wydruk-stopka` i ma tę samą niezmienną historię co szablony. **Bez migracji bazy.**
 4. Wizualizacje faktur z KSeF i UPO nie są szablonami programu i tego ustawienia nie używają.
+
+## 9. Stopka w dwóch częściach (polecenie właściciela 2027-01-01, po uwagach użytkowniczki 0.2.7)
+
+Jedno pole z §8 zastępują dwa, niezależne od siebie: **„Pokaż nazwę programu VATowiec”** i **„Pokaż datę i godzinę wydruku”**. Numery stron nie zależą od żadnego.
+
+| Nazwa programu | Data i godzina | Stopka |
+|---|---|---|
+| tak | tak | Wydruk z programu VATowiec, 31.12.2026 12:00 |
+| tak | nie | Wydruk z programu VATowiec |
+| nie | tak | Data wydruku: 31.12.2026 12:00 |
+| nie | nie | (brak) |
+
+1. **Bez migracji bazy.** Ustawienie zostaje w wierszu `wydruk-stopka`: `bez-programu`, `bez-daty` albo `nie`. Zapis `nie` z wersji 0.2.7 znaczy to samo co dotąd, czyli brak obu części.
+2. Szablony programu drukują nową zmienną `wydruk.napis`. `wydruk.stopka` mówi teraz, czy w stopce jest cokolwiek; `wydruk.stopka_program` i `wydruk.stopka_data` podają każdą część osobno.
+   Dawne zmienne (`wydruk.program`, `wydruk.data`, `wydruk.godzina`) mają zawsze wartość, bo szablon może ich używać w treści dokumentu.
+3. **Własne szablony instalacji** mają zdanie wpisane wprost. Przy pełnej stopce drukuje się co do znaku tak jak dotąd, a przy częściowej zastępuje je `wydruk.napis`. Zapisanej treści program nie
+   zmienia. Regułę ma wyłącznie `PrintFooter`. Zdania napisanego przez administratora własnymi słowami program nie rozpozna; wtedy trzeba użyć tych zmiennych.
+4. Zapis zmienia tylko kliknięte pole, więc dwóch administratorów nie nadpisze sobie drugiego.
+
+Testy: `PrintTemplateTests` (każdy szablon w każdym układzie, własne szablony), `PrintTemplateApiSqlTests`, `PrintTemplatesDesktopTests`, `PrintPagesTests` (PDF).

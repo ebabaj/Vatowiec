@@ -23,6 +23,8 @@ danych i dostosowuje je do nowej wersji.
   do tego samego towaru. Widać dokumenty, których pozycje są powiązane z kartoteką.
 - **Powielanie wpisów słowników.** „Powiel wpis” zakłada nowy rodzaj dokumentu na podstawie istniejącego, np. FVS z FS: wszystkie ustawienia są już wpisane, podajesz tylko inny symbol.
   Działa tak samo w seriach numeracji, kategoriach księgowych, towarach i pozostałych słownikach.
+- **Stopka wydruków w dwóch częściach.** W Ustawieniach instalacji → Wydruki osobno włącza się nazwę programu oraz datę i godzinę wydruku. Dotychczasowe ustawienie i własne szablony działają dalej,
+  a numery stron nie zależą od tych pól. [Instrukcja](docs/wydruki.md).
 - **Poprawki filtrów.** W rejestrach VAT „(puste)” w kolumnach kwot znajduje wiersze bez kwoty. Filtr daty z godziną i kolumny „Utworzono” oraz „Zmieniono” używają czasu polskiego.
 - **Numer drugiej faktury w styczniu.** Po fakturze „1/2027” program nie podpowiadał następnego numeru, bo jedynka pasowała też do miesiąca. Teraz podpowiada „2/2027”.
 - **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za

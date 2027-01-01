@@ -65,6 +65,6 @@
     <tr class="suma"><td colspan="9">Razem</td><td class="n">{{ ewidencja.wartosc_poczatkowa | kwota }}</td><td class="n">{{ ewidencja.odpisy_roku | kwota }}</td><td class="n">{{ ewidencja.odpisy_roku_koszt | kwota }}</td><td class="n">{{ ewidencja.umorzenie | kwota }}</td><td class="n">{{ ewidencja.netto | kwota }}</td><td></td></tr>
   </tfoot>
 </table>
-<p class="male">{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.{% endif %}</p>
+<p class="male">{% if wydruk.stopka %}{{ wydruk.napis }}.{% endif %}</p>
 </body>
 </html>

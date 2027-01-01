@@ -28,8 +28,8 @@ public sealed partial class MainViewModel
         if (model.IsDirty) { RequestDiscard(Open); Changed(nameof(PrintTemplates)); } else Open();
     }
 
-    public Task SetPrintFooter(bool show) => printTemplates is not { } model || busy ? Task.CompletedTask
-        : Run(async () => Report(await model.SetFooter(show)));
+    public Task SetPrintFooter(bool? program = null, bool? date = null) => printTemplates is not { } model || busy ? Task.CompletedTask
+        : Run(async () => Report(await model.SetFooter(program, date)));
 
     public void ClosePrintTemplates()
     {

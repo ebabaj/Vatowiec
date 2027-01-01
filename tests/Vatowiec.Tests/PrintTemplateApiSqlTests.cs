@@ -161,10 +161,25 @@ public sealed class PrintTemplateApiSqlTests
         using (var preview = await adminClient.PostAsJsonAsync(Route + "/kpir/preview", new PrintTemplatePreviewRequest(kpir.DefaultContent), Web))
             Assert.DoesNotContain("Wydruk z programu", await preview.Content.ReadAsStringAsync());
         Assert.DoesNotContain((await adminClient.GetFromJsonAsync<PrintTemplateSummary[]>(Route, Web))!, x => x.IsCustomized);
-        Assert.Equal(HttpStatusCode.OK, (await adminClient.PutAsJsonAsync(Route + "/footer", new PrintFooterSetting(true), Web)).StatusCode);
+        // ADR-111 §9: osobno nazwa programu oraz data i godzina; zapis jednego pola nie rusza drugiego.
+        async Task<PrintFooterSetting> Footer(PrintFooterSetting value)
+        {
+            using var saved = await adminClient.PutAsJsonAsync(Route + "/footer", value, Web);
+            Assert.True(saved.StatusCode == HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+            return (await saved.Content.ReadFromJsonAsync<PrintFooterSetting>(Web))!;
+        }
+        Assert.Equal(new(true, true, false), await Footer(new(true, Program: true)));
+        var named = await clerkClient.GetStringAsync(print);
+        Assert.Contains("Wydruk z programu VATowiec<", named); Assert.DoesNotContain("Data wydruku", named);
+        Assert.Equal(new(true, true, true), await Footer(new(true, Date: true)));
+        Assert.Equal(new(true, false, true), await Footer(new(false, Program: false)));
+        var dated = await clerkClient.GetStringAsync(print);
+        Assert.Contains("Data wydruku: ", dated); Assert.DoesNotContain("Wydruk z programu", dated);
+        // Zapis klienta 0.2.7 (samo Show) dotyczy obu pól.
+        Assert.Equal(new(true, true, true), await Footer(new(true)));
         Assert.Contains("Wydruk z programu", await clerkClient.GetStringAsync(print));
         var footer = await system.PrintTemplateChanges.AsNoTracking().Where(x => x.ActorId == admin.Id && x.Code == PrintFooter.Code).OrderBy(x => x.Id).ToArrayAsync();
-        Assert.Equal([(null, "nie"), ("nie", null)], footer.Select(x => (x.BeforeContent, x.AfterContent)));
+        Assert.Equal([(null, "nie"), ("nie", "bez-daty"), ("bez-daty", null), (null, "bez-programu"), ("bez-programu", null)], footer.Select(x => (x.BeforeContent, x.AfterContent)));
 
         // Historia: zapis i przywrócenie z treścią przed i po oraz trwałym wykonawcą; wyzwalacz chroni ją przed zmianą.
         var history = await system.PrintTemplateChanges.AsNoTracking().Where(x => x.ActorId == admin.Id && x.Code != PrintFooter.Code).OrderBy(x => x.Id).ToArrayAsync();

@@ -121,7 +121,7 @@
     </tfoot>
   </table>
   <div class="stopka">
-    <span>{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}{% endif %}</span>
+    <span>{% if wydruk.stopka %}{{ wydruk.napis }}{% endif %}</span>
     <span>{{ e.nazwa }} — strona {{ strona.numer }} z {{ strona.liczba_stron }}</span>
   </div>
 </div>
@@ -150,7 +150,7 @@
   <p class="male">Podsumowanie nie uwzględnia danych wpisywanych przy tworzeniu pliku JPK (nadwyżka z poprzedniej deklaracji — P_39,
     ulga na kasy rejestrujące, zwrot), dlatego nie podaje kwoty do wpłaty ani do przeniesienia — te pokazuje okno RAPORTY → Plik JPK_VAT.</p>
   <div class="stopka">
-    <span>{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}{% endif %}</span>
+    <span>{% if wydruk.stopka %}{{ wydruk.napis }}{% endif %}</span>
     <span>Podsumowanie</span>
   </div>
 </div>

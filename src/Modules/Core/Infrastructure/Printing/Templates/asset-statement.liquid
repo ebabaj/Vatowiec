@@ -55,6 +55,6 @@
 {%- endif %}
 <p>Zatwierdził(a): {{ zestawienie.zatwierdzil }}</p>
 <table class="podpisy"><tr><td></td><td></td><td><span>podpis</span></td></tr></table>
-<p class="male">{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.{% endif %}</p>
+<p class="male">{% if wydruk.stopka %}{{ wydruk.napis }}.{% endif %}</p>
 </body>
 </html>

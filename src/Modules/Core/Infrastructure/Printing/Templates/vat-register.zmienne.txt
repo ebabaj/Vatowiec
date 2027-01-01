@@ -46,7 +46,8 @@ odliczenie_procent, opis (opis dokumentu), uwagi, rodzaj_szczegolny (rodzaj wier
 Kwota pola wybranego w pętli kolumn: {{ w.kwoty[c.pole] | kwota }}.
 
 wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”; wydruk.stopka — czy drukować
-napis „Wydruk z programu…” (Ustawienia instalacji → Wydruki).
+stopkę; wydruk.napis — jej tekst według ustawień (Ustawienia instalacji → Wydruki), np. „Wydruk z programu VATowiec, 31.12.2026 12:00”;
+wydruk.stopka_program, wydruk.stopka_data — czy w stopce jest nazwa programu i czy jest data z godziną.
 
 FILTRY PROGRAMU: kwota (2 miejsca po przecinku), ilosc (do 4 miejsc), liczba (do 2 miejsc; liczba: 3 — 3 miejsca),
 strony. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

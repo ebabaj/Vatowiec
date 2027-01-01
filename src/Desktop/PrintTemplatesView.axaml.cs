@@ -17,8 +17,10 @@ public partial class PrintTemplatesView : UserControl
         if (ReferenceEquals(e.Source, sender) && sender is TabControl { SelectedItem: TabItem tab }) Model?.RememberReportTab(nameof(ActiveScreen.PrintTemplates), tab.Header as string);
     }
 
-    private void FooterClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
-        UiActions.Run(async () => { if (Model is { } model && sender is CheckBox box) await model.SetPrintFooter(box.IsChecked == true); }, error => Model?.ReportUnexpectedError(error));
+    private void FooterProgramClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => SetFooter(sender, (model, shown) => model.SetPrintFooter(program: shown));
+    private void FooterDateClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => SetFooter(sender, (model, shown) => model.SetPrintFooter(date: shown));
+    private void SetFooter(object? sender, Func<MainViewModel, bool, Task> save) =>
+        UiActions.Run(async () => { if (Model is { } model && sender is CheckBox box) await save(model, box.IsChecked == true); }, error => Model?.ReportUnexpectedError(error));
 
     private void KindSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {

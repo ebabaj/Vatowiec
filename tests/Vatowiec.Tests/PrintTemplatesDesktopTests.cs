@@ -65,18 +65,23 @@ public sealed class PrintTemplatesDesktopTests : IDisposable
         Assert.Equal(FakeApi.Default, model.Content);
 
         // Stopka wydruków: zapis od razu, bez wpływu na szablon; błąd zapisu zostawia poprzedni stan.
-        Assert.True(model.ShowsFooter);
-        Assert.Contains("nie będzie napisu", await model.SetFooter(false));
-        Assert.False(model.ShowsFooter);
+        (bool, bool) Shown() => (model.ShowsProgram, model.ShowsPrintDate);
+        Assert.Equal((true, true), Shown());
+        Assert.Contains("data i godzina wydruku, bez nazwy programu", await model.SetFooter(program: false));
+        Assert.Equal((false, true), Shown());
+        Assert.Contains("bez nazwy programu oraz bez daty i godziny", await model.SetFooter(date: false));
+        Assert.Equal((false, false), Shown());
         Assert.False(model.IsDirty);
         await model.Load();
-        Assert.False(model.ShowsFooter);
+        Assert.Equal((false, false), Shown());
         api.FooterFails = true;
-        await Assert.ThrowsAsync<HttpRequestException>(() => model.SetFooter(true));
-        Assert.False(model.ShowsFooter);
+        await Assert.ThrowsAsync<HttpRequestException>(() => model.SetFooter(program: true));
+        Assert.Equal((false, false), Shown());
         api.FooterFails = false;
-        Assert.Contains("będzie napis", await model.SetFooter(true));
-        Assert.True(model.ShowsFooter);
+        Assert.Contains("bez daty i godziny", await model.SetFooter(program: true));
+        Assert.Equal((true, false), Shown());
+        Assert.Contains("z datą i godziną", await model.SetFooter(date: true));
+        Assert.Equal((true, true), Shown());
 
         await model.Open(PrintKindCodes.KpirInventory);
         Assert.Equal("Spis z natury", model.CurrentKind!.Name);
@@ -90,12 +95,12 @@ public sealed class PrintTemplatesDesktopTests : IDisposable
         public (string, string?, string?)? Saved;
         public (string, string)? Reset;
 
-        private bool footer = true;
+        private PrintFooterSetting footer = new(true, true, true);
         public bool FooterFails;
 
-        public Task<PrintFooterSetting> PrintFooter() => Task.FromResult(new PrintFooterSetting(footer));
+        public Task<PrintFooterSetting> PrintFooter() => Task.FromResult(footer);
         public Task<PrintFooterSetting> SavePrintFooter(PrintFooterSetting value) =>
-            FooterFails ? throw new HttpRequestException() : Task.FromResult(new PrintFooterSetting(footer = value.Show));
+            FooterFails ? throw new HttpRequestException() : Task.FromResult(footer = footer with { Program = value.Program ?? footer.Program, Date = value.Date ?? footer.Date });
 
         private static string Name(string code) => code == "kpir" ? "Księga przychodów i rozchodów" : "Spis z natury";
 

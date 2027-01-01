@@ -45,11 +45,12 @@ public sealed partial class DesktopTests
 
     private sealed partial class FakeApi
     {
-        public bool FooterShown = true;
+        public PrintFooterSetting Footer = new(true, true, true);
         public Task<PrintTemplateSummary[]> PrintTemplates() => Task.FromResult(PrintKinds.All.Select(x => new PrintTemplateSummary(x.Code, x.Name, x.Description, false, null, null)).ToArray());
         public Task<PrintTemplateResponse> PrintTemplate(string code) => Task.FromResult(PrintKinds.Find(code) is { } x
             ? new PrintTemplateResponse(code, x.Name, x.Description, x.Variables, x.DefaultTemplate, x.DefaultTemplate, false, null, null, null) : throw new NotSupportedException());
-        public Task<PrintFooterSetting> PrintFooter() => Task.FromResult(new PrintFooterSetting(FooterShown));
-        public Task<PrintFooterSetting> SavePrintFooter(PrintFooterSetting value) { FooterShown = value.Show; return Task.FromResult(value); }
+        public Task<PrintFooterSetting> PrintFooter() => Task.FromResult(Footer);
+        public Task<PrintFooterSetting> SavePrintFooter(PrintFooterSetting value) =>
+            Task.FromResult(Footer = Footer with { Program = value.Program ?? Footer.Program, Date = value.Date ?? Footer.Date });
     }
 }

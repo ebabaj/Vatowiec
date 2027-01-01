@@ -24,10 +24,15 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <CheckBox Grid.Row="1" IsChecked="{Binding ShowsFooter, Mode=OneWay}" Click="FooterClick" AutomationProperties.AutomationId="PrintFooter"
-                ToolTip.Tip="Dotyczy wszystkich wydruków tej instalacji. Numery stron zostają.">
-        <TextBlock Text="Drukuj stopkę „Wydruk z programu VATowiec, data i godzina”" TextWrapping="Wrap"/>
-      </CheckBox>
+      <StackPanel Grid.Row="1" Spacing="2" ToolTip.Tip="Dotyczy wszystkich wydruków tej instalacji i zapisuje się od razu. Numery stron zostają.">
+        <TextBlock Text="Stopka wszystkich wydruków" FontWeight="SemiBold"/>
+        <CheckBox IsChecked="{Binding ShowsProgram, Mode=OneWay}" Click="FooterProgramClick" AutomationProperties.AutomationId="PrintFooterProgram">
+          <TextBlock Text="Pokaż nazwę programu VATowiec" TextWrapping="Wrap"/>
+        </CheckBox>
+        <CheckBox IsChecked="{Binding ShowsPrintDate, Mode=OneWay}" Click="FooterDateClick" AutomationProperties.AutomationId="PrintFooterDate">
+          <TextBlock Text="Pokaż datę i godzinę wydruku" TextWrapping="Wrap"/>
+        </CheckBox>
+      </StackPanel>
       </Grid>
       <Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding IsLoaded}">
         <SelectableTextBlock Text="{Binding Description}" TextWrapping="Wrap" Opacity="0.85" AutomationProperties.AutomationId="PrintTemplateDescription"/>

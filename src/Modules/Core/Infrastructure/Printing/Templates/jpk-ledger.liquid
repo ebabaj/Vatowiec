@@ -87,6 +87,6 @@
   </tbody>
 </table>
 {%- endif %}
-<p class="male">{% unless plik.gotowy %}Plik jeszcze nie może powstać — są uwagi do poprawy. {% endunless %}{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.{% endif %}</p>
+<p class="male">{% unless plik.gotowy %}Plik jeszcze nie może powstać — są uwagi do poprawy. {% endunless %}{% if wydruk.stopka %}{{ wydruk.napis }}.{% endif %}</p>
 </body>
 </html>

@@ -17,8 +17,9 @@ zapisze wydruk jako HTML i o tym powie.
 ## 1. Ekran „Wydruki”
 
 - Po lewej lista wydruków; napis „zmieniony w tej instalacji” oznacza, że obowiązuje Twój szablon, a nie domyślny.
-- Pod listą jest pole **Drukuj stopkę „Wydruk z programu VATowiec, data i godzina”**. Odznaczenie usuwa ten napis ze wszystkich wydruków instalacji, a numery stron zostają.
-  Zapisuje się od razu, bez „Zapisz szablon”, i działa także we własnych szablonach.
+- Pod listą jest **Stopka wszystkich wydruków** z dwoma niezależnymi polami: **Pokaż nazwę programu VATowiec** i **Pokaż datę i godzinę wydruku**. Dotyczą wszystkich wydruków instalacji,
+  a numery stron zostają. Zapisują się od razu, bez „Zapisz szablon”, i działają także we własnych szablonach ze zdaniem „Wydruk z programu…”. Gdy piszesz stopkę własnymi słowami,
+  użyj `{% if wydruk.stopka %}{{ wydruk.napis }}{% endif %}`.
 - Zakładka **Szablon** — treść szablonu. Zakładka **Zmienne** — dane, które program podaje do wydruku. Zakładka
   **Jak zmienić wydruk** — skrót tej instrukcji.
 - Operacje po prawej:

@@ -161,29 +161,53 @@ public sealed class PrintTemplateTests
         Assert.DoesNotContain("Obliczenie dochodu", html);
     }
 
-    // ADR-111 §8: bez stopki znika samo zdanie „Wydruk z programu…”, numery stron zostają — także we własnym szablonie sprzed tego ustawienia.
+    // ADR-111 §9: nazwa programu oraz data i godzina znikają niezależnie od siebie, numery stron zostają — we wszystkich szablonach programu.
     [Fact]
-    public async Task Footer_IsOptionalInEveryPrintAndOldOwnTemplates()
+    public async Task Footer_HasTwoIndependentPartsInEveryPrint()
     {
         foreach (var kind in PrintKinds.All)
         {
             Assert.Contains("wydruk.stopka", kind.Variables);
             var sample = kind.Sample(Now);
+            var at = $"{sample.Data["wydruk"]!["data"]} {sample.Data["wydruk"]!["godzina"]}";
             var shown = await PrintEngine.Render(kind.DefaultTemplate, sample, CancellationToken.None);
-            Assert.Contains("Wydruk z programu VATowiec", shown);
-            sample.Data["wydruk"]!["stopka"] = false;
-            var hidden = await PrintEngine.Render(kind.DefaultTemplate, sample, CancellationToken.None);
-            Assert.DoesNotContain("Wydruk z programu", hidden);
-            Assert.Equal(shown.Contains("Strona 1 z"), hidden.Contains("Strona 1 z"));
+            Assert.Contains("Wydruk z programu VATowiec, " + at, shown);
+            foreach (var (program, date) in new[] { (true, false), (false, true), (false, false) })
+            {
+                PrintFooter.Set(sample.Data["wydruk"]!, new(program, date));
+                var html = await PrintEngine.Render(kind.DefaultTemplate, sample, CancellationToken.None);
+                Assert.Equal(program, html.Contains("Wydruk z programu VATowiec"));
+                Assert.Equal(date, html.Contains(at));
+                Assert.Equal(date && !program, html.Contains("Data wydruku: " + at));
+                Assert.Equal(shown.Contains("Strona 1 z"), html.Contains("Strona 1 z"));
+            }
         }
+    }
+
+    // Własny szablon ma zdanie wpisane wprost: sprzed ustawienia — bez warunku, z 0.2.7 — z warunkiem wydruk.stopka. Pełna stopka nie zmienia go wcale.
+    [Theory]
+    [InlineData("<p>Strona 1. Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>", "DATA GODZ.", ".")]
+    [InlineData("<p>Strona 1. Wydruk z programu VATowiec, {{wydruk.data}}</p>", "DATA", "")]
+    [InlineData("<p>Strona 1. {% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}{% endif %}</p>", "DATA GODZ", "")]
+    [InlineData("<p>Strona 1. {% if wydruk.stopka %}{{ wydruk.napis }}{% endif %}</p>", "DATA GODZ", "")]
+    public async Task Footer_OfOwnTemplate_FollowsSettings(string own, string full, string dot)
+    {
         var model = PrintKinds.Find(PrintKindCodes.Kpir)!.Sample(Now);
-        foreach (var own in new[] { "<p>Strona 1. Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}</p>", "<p>Strona 1. Wydruk z programu VATowiec, {{wydruk.data}}</p>" })
-        {
-            model.Data["wydruk"]!["stopka"] = true;
-            Assert.Contains("Wydruk z programu VATowiec, " + model.Data["wydruk"]!["data"], await PrintEngine.Render(own, model, CancellationToken.None));
-            model.Data["wydruk"]!["stopka"] = false;
-            Assert.Equal("<p>Strona 1. </p>", await PrintEngine.Render(own, model, CancellationToken.None));
-        }
+        var print = model.Data["wydruk"]!;
+        string At(string text) => text.Replace("DATA", (string)print["data"]!).Replace("GODZ", (string)print["godzina"]!);
+        async Task<string> With(bool program, bool date) { PrintFooter.Set(print, new(program, date)); return await PrintEngine.Render(own, model, CancellationToken.None); }
+        Assert.Equal(At($"<p>Strona 1. Wydruk z programu VATowiec, {full}</p>"), await With(true, true));
+        Assert.Equal($"<p>Strona 1. Wydruk z programu VATowiec{dot}</p>", await With(true, false));
+        Assert.Equal(At($"<p>Strona 1. Data wydruku: DATA GODZ{dot}</p>"), await With(false, true));
+        Assert.Equal("<p>Strona 1. </p>", await With(false, false));
+    }
+
+    [Fact]
+    public void Footer_SettingIsReadBack_AndOldValueHidesBoth()
+    {
+        foreach (var parts in new PrintFooterParts[] { new(true, true), new(true, false), new(false, true), new(false, false) }) Assert.Equal(parts, PrintFooter.Parse(PrintFooter.Text(parts)));
+        Assert.Equal(new(false, false), PrintFooter.Parse("nie")); // zapis z 0.2.7
+        Assert.Null(PrintFooter.Text(PrintFooterParts.All));
     }
 
     // ADR-111 §7: szacowanie wysokości wierszy i opis kolumn w szablonie.

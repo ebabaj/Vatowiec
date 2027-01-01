@@ -32,5 +32,6 @@ public sealed record PrintTemplateWriteRequest(string? Content, string? RowVersi
 
 public sealed record PrintTemplatePreviewRequest(string? Content);
 
-// ADR-111 §8: czy na wydrukach instalacji drukować „Wydruk z programu VATowiec, data i godzina”.
-public sealed record PrintFooterSetting(bool Show);
+// ADR-111 §9: stopka wydruków instalacji — osobno nazwa programu oraz data i godzina. Odczyt podaje oba pola; w zapisie null znaczy „bez zmian”.
+// Show — jedno pole z wersji 0.2.7: w odczycie „cokolwiek jest w stopce”, a w zapisie bez Program i Date dotyczy obu.
+public sealed record PrintFooterSetting(bool Show, bool? Program = null, bool? Date = null);

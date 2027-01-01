@@ -219,13 +219,14 @@ public static class KpirPrintModel
     public static JsonObject Printed(DateTimeOffset at)
     {
         var local = PolishTime.Local(at);
-        return new JsonObject
+        var print = new JsonObject
         {
             ["data"] = local.ToString("dd.MM.yyyy", Polish),
             ["godzina"] = local.ToString("HH:mm", Polish),
-            ["program"] = "VATowiec",
-            ["stopka"] = true // wyłącza ją administrator instalacji (PrintFooter)
+            ["program"] = "VATowiec"
         };
+        PrintFooter.Set(print, PrintFooterParts.All); // zmienia ją administrator instalacji (PrintFooter.Apply)
+        return print;
     }
 
     public static string? Date(DateOnly? date) => date?.ToString("dd.MM.yyyy", Polish);

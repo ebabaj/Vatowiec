@@ -38,8 +38,9 @@ public sealed class PrintTemplatesViewModel(IVatowiecApiClient api) : INotifyPro
             Changed(); Changed(nameof(IsDirty)); Changed(nameof(StateText));
         }
     }
-    // „Wydruk z programu VATowiec, data i godzina” na wszystkich wydrukach (ADR-111 §8) — zapis od razu, niezależnie od szablonu.
-    public bool ShowsFooter { get; private set; } = true;
+    // ADR-111 §9: stopka wszystkich wydruków — nazwa programu oraz data i godzina osobno; zapis od razu, niezależnie od szablonu.
+    public bool ShowsProgram { get; private set; } = true;
+    public bool ShowsPrintDate { get; private set; } = true;
     public string Variables => current?.Variables ?? "";
     public string Description => current?.Description ?? "";
     // Porównanie bez różnicy końców linii (serwer zapisuje \n, pole tekstowe może oddać \r\n).
@@ -55,8 +56,7 @@ public sealed class PrintTemplatesViewModel(IVatowiecApiClient api) : INotifyPro
     public async Task Load(string? code = null)
     {
         kinds = await api.PrintTemplates();
-        ShowsFooter = (await api.PrintFooter()).Show;
-        Changed(nameof(ShowsFooter));
+        Apply(await api.PrintFooter());
         var chosen = code ?? current?.Code ?? kinds.FirstOrDefault()?.Code;
         Changed(nameof(Kinds));
         if (chosen != null) await Open(chosen);
@@ -67,12 +67,23 @@ public sealed class PrintTemplatesViewModel(IVatowiecApiClient api) : INotifyPro
         Apply(await api.PrintTemplate(code));
     }
 
-    public async Task<string> SetFooter(bool show)
+    // Zapisuje tylko zmienione pole (null — bez zmian).
+    public async Task<string> SetFooter(bool? program = null, bool? date = null)
     {
-        try { ShowsFooter = (await api.SavePrintFooter(new(show))).Show; }
-        finally { Changed(nameof(ShowsFooter)); }
-        return ShowsFooter ? "Na następnych wydrukach będzie napis „Wydruk z programu VATowiec” z datą i godziną."
-            : "Na następnych wydrukach nie będzie napisu „Wydruk z programu VATowiec” z datą i godziną.";
+        try { Apply(await api.SavePrintFooter(new(program ?? date ?? true, program, date))); }
+        finally { Changed(nameof(ShowsProgram)); Changed(nameof(ShowsPrintDate)); }
+        return "Stopka następnych wydruków: " + (ShowsProgram, ShowsPrintDate) switch
+        {
+            (true, true) => "„Wydruk z programu VATowiec” z datą i godziną.",
+            (true, false) => "„Wydruk z programu VATowiec”, bez daty i godziny.",
+            (false, true) => "data i godzina wydruku, bez nazwy programu.",
+            _ => "bez nazwy programu oraz bez daty i godziny."
+        } + " Numery stron zostają.";
+    }
+    private void Apply(PrintFooterSetting footer)
+    {
+        (ShowsProgram, ShowsPrintDate) = (footer.Program ?? footer.Show, footer.Date ?? footer.Show);
+        Changed(nameof(ShowsProgram)); Changed(nameof(ShowsPrintDate));
     }
 
     public async Task<string> Save()

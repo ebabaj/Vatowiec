@@ -153,7 +153,7 @@
   </div>
   {%- endif %}
   <div class="stopka">
-    <span>{% if wydruk.stopka %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}{% endif %}</span>
+    <span>{% if wydruk.stopka %}{{ wydruk.napis }}{% endif %}</span>
     <span>Strona {{ strona.numer }} z {{ strona.liczba_stron }}</span>
   </div>
 </div>

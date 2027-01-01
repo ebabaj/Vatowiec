@@ -77,26 +77,31 @@ public static class PrintTemplateEndpoints
     }
 
     private static async Task<IResult> Footer(SystemDbContext system, CancellationToken ct) =>
-        Results.Ok(new PrintFooterSetting(await PrintFooter.IsShown(system, ct)));
+        Results.Ok(Setting(await PrintFooter.Shown(system, ct)));
+    private static PrintFooterSetting Setting(PrintFooterParts x) => new(x.Program || x.Date, x.Program, x.Date);
 
-    // ADR-111 §8: napis „Wydruk z programu VATowiec…” na wydrukach instalacji. Jedno pole tak/nie, więc bez wersji wiersza; historia jak szablonów.
+    // ADR-111 §9: stopka wydruków instalacji. Zapis zmienia tylko podane pole, więc bez wersji wiersza; historia jak szablonów.
     private static async Task<IResult> SaveFooter(PrintFooterSetting? value, HttpContext http, SystemDbContext system, IAntiforgery csrf, TimeProvider clock)
     {
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
-        if (value is null) return Error(400, "validation_failed", "Podaj, czy drukować stopkę.");
+        if (value is null) return Error(400, "validation_failed", "Podaj, co drukować w stopce.");
         if (await Actor(http, system) is not { } actor)
             return Error(503, "audit_identity_unavailable", "Brak trwałej identyfikacji wykonawcy. Nie zapisano ustawienia.");
         await using var transaction = await system.Database.BeginTransactionAsync(http.RequestAborted);
         await SqlAppLock.AcquireOperation(system.Database, "PrintTemplate:" + PrintFooter.Code, "Print template lock unavailable", 10000, http.RequestAborted);
         var row = await system.PrintTemplates.SingleOrDefaultAsync(x => x.Code == PrintFooter.Code, http.RequestAborted);
-        if (value.Show == (row is null)) return Results.Ok(value);
-        var now = clock.GetUtcNow();
-        if (row is null) system.PrintTemplates.Add(new PrintTemplate(PrintFooter.Code, PrintFooter.Off, now, actor.Name));
-        else system.PrintTemplates.Remove(row);
-        system.PrintTemplateChanges.Add(new PrintTemplateChange(PrintFooter.Code, actor.Actor, actor.Issuer, actor.Name, now, row?.Content, row is null ? PrintFooter.Off : null));
+        var before = row?.Content;
+        var shown = PrintFooter.Parse(before);
+        var next = value is { Program: null, Date: null } ? new PrintFooterParts(value.Show, value.Show) : new(value.Program ?? shown.Program, value.Date ?? shown.Date);
+        if (next == shown) return Results.Ok(Setting(shown));
+        var (now, content) = (clock.GetUtcNow(), PrintFooter.Text(next));
+        if (content is null) system.PrintTemplates.Remove(row!);
+        else if (row is null) system.PrintTemplates.Add(new PrintTemplate(PrintFooter.Code, content, now, actor.Name));
+        else row.Update(content, now, actor.Name);
+        system.PrintTemplateChanges.Add(new PrintTemplateChange(PrintFooter.Code, actor.Actor, actor.Issuer, actor.Name, now, before, content));
         try { await system.SaveChangesAsync(http.RequestAborted); await transaction.CommitAsync(http.RequestAborted); }
         catch (DbUpdateException) { return Error(503, "print_template_audit_failed", "Nie zapisano ustawienia stopki. Spróbuj ponownie."); }
-        return Results.Ok(value);
+        return Results.Ok(Setting(next));
     }
 
     private static async Task<IResult> Save(string code, PrintTemplateWriteRequest? value, HttpContext http, SystemDbContext system, IAntiforgery csrf, TimeProvider clock)
