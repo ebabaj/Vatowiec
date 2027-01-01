@@ -381,13 +381,19 @@ public sealed partial class DocumentsViewModel(IVatowiecApiClient api, Guid comp
     private Choice? contractor;
     public Choice? Contractor { get => contractor; init => contractor = value; }
     public bool HasContractor => contractor is not null;
-    public bool HasPeriod => contractor is null;
+    public bool HasPeriod => contractor is null && product is null;
     public string ContractorText => contractor is null ? "" : $"Kontrahent: {contractor.Label}  ✕";
-    public Task ShowAllContractors()
+    // §11.32: „Dokumenty towaru” — dokumenty, których pozycja jest powiązana z tym towarem; tak samo bez miesięcy.
+    private Choice? product;
+    public Choice? Product { get => product; init => product = value; }
+    public bool HasProduct => product is not null;
+    public string ProductText => product is null ? "" : $"Towar: {product.Label}  ✕";
+    public Task ShowAllOwners()
     {
-        if (contractor is null) return Task.CompletedTask;
-        contractor = null;
+        if (HasPeriod) return Task.CompletedTask;
+        contractor = null; product = null;
         Changed(nameof(Contractor)); Changed(nameof(HasContractor)); Changed(nameof(HasPeriod)); Changed(nameof(ContractorText));
+        Changed(nameof(Product)); Changed(nameof(HasProduct)); Changed(nameof(ProductText));
         return Search();
     }
 
@@ -453,11 +459,11 @@ public sealed partial class DocumentsViewModel(IVatowiecApiClient api, Guid comp
     public bool IsShifted => chunks.Shifted;
     public Task<bool> IsCurrent() => chunks.IsCurrent(Rows);
     // ADR-079 §9 (uwaga właściciela 2026-12-12): liczba dokumentów — na pasku stanu okna, pod tabelą tylko brak wyników.
-    public string Status => Rows.Count == 0 ? $"Brak dokumentów spełniających filtry ({Scope})." : "";
+    public string Status => Rows.Count == 0 ? product is not null ? $"Brak dokumentów z towarem „{product.Label}”. Widać tu tylko dokumenty, których pozycja jest powiązana z kartoteką." : $"Brak dokumentów spełniających filtry ({Scope})." : "";
     private string Scope => contractor is null ? Period.Label : contractor.Label;
     private TableCountResponse? count;
     public string CountText => IsBrowsing ? TableCounts.Text("Dokumenty", count, Rows.Count, hasMore) : "";
-    public string CountHint => IsBrowsing ? TableCounts.Hint("Dokumenty", contractor is null ? $"w okresie {Period.Label}" : $"kontrahenta {contractor.Label}", "szukanie, kierunek, rodzaj, autofiltr", count, hasMore) : "";
+    public string CountHint => IsBrowsing ? TableCounts.Hint("Dokumenty", product is not null ? $"z towarem {product.Label}" : contractor is null ? $"w okresie {Period.Label}" : $"kontrahenta {contractor.Label}", "szukanie, kierunek, rodzaj, autofiltr", count, hasMore) : "";
     public bool IsDirty => editor?.IsDirty == true;
 
     // ADR-079: edycja komórek listy dokumentów (DocumentCellWriter — zasady i granice pól).
@@ -584,8 +590,8 @@ public sealed partial class DocumentsViewModel(IVatowiecApiClient api, Guid comp
     {
         var columnFilters = forValues ? others : filters?.Invoke();
         var order = sort?.Invoke();
-        return new(DocumentText.Text(searchText), kindFilter.Id, direction.Code, Period: contractor is null ? Period.Value : null,
-            Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null, OnlyIncomplete: onlyIncomplete, ContractorId: contractor?.Id);
+        return new(DocumentText.Text(searchText), kindFilter.Id, direction.Code, Period: HasPeriod ? Period.Value : null,
+            Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null, OnlyIncomplete: onlyIncomplete, ContractorId: contractor?.Id, ProductId: product?.Id);
     }
 
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
@@ -726,7 +732,8 @@ public sealed partial class DocumentsViewModel(IVatowiecApiClient api, Guid comp
         if (!CanAddRow) return Task.CompletedTask;
         if (HasDetailsDraft) { Discard?.Invoke(() => { DropDetailsDraft(); _ = AddRow(kind); }); return Task.CompletedTask; }
         var fills = Fills(kind);
-        var notice = fills ? SaleNotice : AddedNotice;
+        // §11.32: pozycję nowego dokumentu wybiera użytkownik, więc towaru listy program nie wpisuje.
+        var notice = (fills ? SaleNotice : AddedNotice) + (product is null ? "" : $" Lista pokazuje dokumenty z towarem „{product.Label}” — nowy zostanie na niej, gdy wskażesz ten towar w pozycji.");
         return run(async () =>
         {
             // Pusty wiersz dodany wcześniej wystarczy — kolejne kliknięcia nie mnożą pustych dokumentów.

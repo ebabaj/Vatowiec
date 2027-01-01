@@ -72,7 +72,7 @@ public sealed class ContractorDocumentsDesktopTests
         using var _m = model;
         await model.OpenContractorDocuments();
         var list = model.Documents!;
-        await list.ShowAllContractors();
+        await list.ShowAllOwners();
         Assert.Null(api.DocumentSearches[^1].ContractorId);
         Assert.Equal(list.Period.Value, api.DocumentSearches[^1].Period);
         Assert.True(list.HasPeriod);

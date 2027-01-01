@@ -19,6 +19,8 @@ danych i dostosowuje je do nowej wersji.
   [ryczałt](docs/ryczalt.md).
 - **Filtr z komórki.** Prawy przycisk na komórce ma pozycję „Filtruj według tej wartości”: zostają tylko wiersze z tą samą wartością, we wszystkich wierszach tabeli, a nie tylko w widocznych.
   Filtry innych kolumn, sortowanie i okres się nie zmieniają. Działa też dla pustych komórek i pól własnych.
+- **Dokumenty towaru.** W kartotece towarów i usług jest operacja „Pokaż dokumenty towaru”: wszystkie dokumenty sprzedaży i zakupu z tym towarem, ze wszystkich miesięcy. „Zamknij” wraca
+  do tego samego towaru. Widać dokumenty, których pozycje są powiązane z kartoteką.
 - **Poprawki filtrów.** W rejestrach VAT „(puste)” w kolumnach kwot znajduje wiersze bez kwoty. Filtr daty z godziną i kolumny „Utworzono” oraz „Zmieniono” używają czasu polskiego.
 - **Numer drugiej faktury w styczniu.** Po fakturze „1/2027” program nie podpowiadał następnego numeru, bo jedynka pasowała też do miesiąca. Teraz podpowiada „2/2027”.
 - **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za

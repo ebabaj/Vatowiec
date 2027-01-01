@@ -42,10 +42,10 @@ public sealed partial class MainViewModel
     {
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocuments(); }); return Task.CompletedTask; }
-        return ShowDocuments(api, selectedCompany, null);
+        return ShowDocuments(api, selectedCompany);
     }
 
-    private Task ShowDocuments(IVatowiecApiClient api, CompanyResponse selectedCompany, Choice? contractor)
+    private Task ShowDocuments(IVatowiecApiClient api, CompanyResponse selectedCompany, Choice? contractor = null, Choice? product = null)
     {
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
@@ -53,6 +53,7 @@ public sealed partial class MainViewModel
             DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument)
         {
             Contractor = contractor,
+            Product = product,
             SessionLost = BackgroundSessionLost,
             Abandoned = ListAbandoned(),
             LineSort = () => DocumentLineSort,
@@ -156,7 +157,7 @@ public sealed partial class MainViewModel
     private bool HasDocumentChanges => LinkedDocument?.HasPending == true || lumpSum?.HasStartedPayments == true || incomeTax?.HasStartedPayments == true || incomeTax?.CellStates.Count > 0 || documents?.IsDirty == true || documents?.HasPendingCells == true || documents?.HasDetailsDraft == true || documentDictionaries?.IsDirty == true || documentDictionaries?.HasPendingCells == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0 || socialContributions?.CellStates.Count > 0 || kpir?.CellStates.Count > 0 || kpir?.InventoryChanged == true ||
         revenue?.CellStates.Count > 0 || revenue?.HasDraft == true || lumpSum?.CellStates.Count > 0 || euSummary?.CellStates.Count > 0 || taxReturn?.CellStates.Count > 0 || assets?.IsDirty == true;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); LinkedDocument?.Stop(); if (documents != keptDocuments) documents?.StopCellWrites(); documents = null; documentDictionaries?.StopCellWrites(); documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; parkedKsef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; euSummary = null; parkedEuSummary = null; ledgerVat = null; parkedLedgerVat = null; CloseVatYear(); CloseTaxCalendar(); CloseTaxReturns(); jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); LinkedDocument?.Stop(); if (documents != keptDocuments) documents?.StopCellWrites(); documents = null; if (documentDictionaries != keptDictionaries) documentDictionaries?.StopCellWrites(); documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; parkedKsef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; euSummary = null; parkedEuSummary = null; ledgerVat = null; parkedLedgerVat = null; CloseVatYear(); CloseTaxCalendar(); CloseTaxReturns(); jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
@@ -299,6 +300,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Otwórz (Ctrl+O)", "OpenDictionaryEntry", s.Open, () => s.CanOpen, hint: s.CellHint),
         DocumentOperation("Usuń wpis…", "DeleteDictionaryEntry", () => Fire(s.Delete), () => s.CanDelete,
             hint: "Usuwa wpis, którego nic nie używa. Używany można tylko wyłączyć."),
+        .. ProductDocumentsOperation(s),
         .. s.SeriesTarget is { } target ? new[] { DocumentOperation(target == "NumberingSeries" ? "Serie numeracji…" : "Rodzaje dokumentów…", "DictionarySeries", () => Fire(() => s.Show(target)), () => !s.IsEditing,
             gap: true, hint: DocumentDictionariesViewModel.SeriesHint) } : [],
         DocumentOperation("Odśwież", "SearchDictionary", () => Fire(s.Search), () => s.Definition != null, gap: true),

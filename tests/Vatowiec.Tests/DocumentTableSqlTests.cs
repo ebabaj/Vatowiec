@@ -141,6 +141,16 @@ public sealed class DocumentTableSqlTests
         Assert.Equal(new[] { N(1), N(2), N(3) }, await Of(buyer.Id));
         Assert.Equal(new[] { N(1) }, await Of(other.Id));
 
+        // ADR-092 §11.32: dokumenty towaru — tylko pozycje powiązane z kartoteką, sprzedaż i zakup, każdy dokument raz.
+        var product = new Product { Name = "Towar " + tag }; var unused = new Product { Name = "Inny " + tag };
+        db.Products.AddRange(product, unused); await db.SaveChangesAsync();
+        db.DocumentLines.AddRange(new DocumentLine { DocumentId = december.Id, ProductId = product.Id, Name = "A" }, new DocumentLine { DocumentId = december.Id, ProductId = product.Id, Name = "B" },
+            new DocumentLine { DocumentId = undated.Id, ProductId = product.Id }, new DocumentLine { DocumentId = november.Id, Name = product.Name });
+        await db.SaveChangesAsync();
+        async Task<int[]> With(int id) => await DocumentTableQuery.Search(db, new DocumentSearchRequest(ProductId: id), null)!.Value.Rows.Select(x => x.Document.Id).Order().ToArrayAsync();
+        Assert.Equal(new[] { december.Id, undated.Id }.Order(), await With(product.Id));
+        Assert.Empty(await With(unused.Id));
+
         Assert.Null(DocumentTableQuery.Search(db, new DocumentSearchRequest(Period: new("Paid", 209912, 209912)), null));
         Assert.Null(DocumentTableQuery.Search(db, new DocumentSearchRequest(Period: new(TablePeriods.Issue, 209912, 209911)), null));
         Assert.Null(DocumentTableQuery.Search(db, new DocumentSearchRequest(Sort: [new("RowVersion")]), null));

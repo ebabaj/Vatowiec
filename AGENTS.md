@@ -213,7 +213,8 @@ do ekranów, danych nieodczytanych nie zgłasza jako braku. Nowe ustawienie, bez
 **Kolejność prac po przeglądzie instrukcji starego programu (decyzje właściciela 2026-12-25):** najpierw **kursy walut** i **VAT-UE**; dokumentów cyklicznych
 nie robimy; rozrachunki (a z nimi różnice kursowe zależne od zapłat, przelewy, windykacja) na później — nie dodawaj ich przy okazji. Historia kontaktów należy do
 kartoteki kontrahentów. „Dokumenty kontrahenta” (ADR-092 §11.21) otwiera wyłącznie `MainViewModel.OpenDocumentsOf`: wszystkie okresy, kryterium
-`DocumentSearchRequest.ContractorId` (dowolna rola strony albo wystawca), powrót do tego samego kontrahenta.
+`DocumentSearchRequest.ContractorId` (dowolna rola strony albo wystawca), powrót do tego samego kontrahenta. „Pokaż dokumenty towaru” (§11.32, `MainViewModel.OpenProductDocuments`)
+działa tak samo, według powiązania pozycji z kartoteką (`ProductId`), nigdy według nazwy.
 **Historia kontaktów kontrahenta (właściciel 2026-12-26: „notatki z datą, rodzaj kontaktu i przypomnienie o terminie. Przede wszystkim chcę mieć wszystkie
 dokumenty kontrahenta”):** projekt w [ADR-097](docs/adr/ADR-097-dokumenty-i-historia-kontaktow-kontrahenta.md) — **odłożony** (właściciel 2026-12-26: „zostawiamy na później”); nie wdrażaj żadnej części, także zakładki „Dokumenty” na karcie, bez polecenia.
 **Kurs waluty dokumentu (właściciel 2026-12-25: „Akceptuję ADR-095, wdrażaj, rób commity i pushe”, [ADR-095](docs/adr/ADR-095-kurs-waluty-dokumentu.md) §7):** dokument

@@ -67,8 +67,8 @@ public sealed partial class MainViewModel
         if (screen == ActiveScreen.Dashboard) returns.Clear();
         if (returns.Count > 0 && returns[^1].Key == back.Key)
         {
-            if (keptDocuments == null && contractorReturn == null) return;
-            returns.RemoveAt(returns.Count - 1); // wraca ta sama lista dokumentów albo ten sam kontrahent, nie nowy ekran
+            if (keptDocuments == null && contractorReturn == null && keptDictionaries == null) return;
+            returns.RemoveAt(returns.Count - 1); // wraca ta sama lista dokumentów, ten sam kontrahent albo towar, nie nowy ekran
         }
         returns.Add(back);
         if (returns.Count > 20) returns.RemoveAt(0);
@@ -89,7 +89,8 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when parkedAssets != null => ("Assets", OpenAssets),
         ActiveScreen.DocumentArea when parkedEuSummary != null => ("EuSummary", OpenEuSummary),
         ActiveScreen.DocumentArea when parkedLedgerVat != null => ("LedgerVat", OpenLedgerVat),
-        ActiveScreen.DocumentArea when documents != null => ("Documents", keptDocuments is { } list ? ReturnToDocuments(list) : documents.Contractor is { Id: { } id, Label: var name } ? () => OpenDocumentsOf(id, name) : OpenDocuments),
+        ActiveScreen.DocumentArea when documents != null => ("Documents", keptDocuments is { } list ? ReturnToDocuments(list) : documents.Contractor is { Id: { } id, Label: var name } ? () => OpenDocumentsOf(id, name)
+            : documents.Product is { Id: { } productId, Label: var productName } ? () => OpenDocumentsOfProduct(productId, productName) : OpenDocuments),
         ActiveScreen.DocumentArea when assets != null => ("Assets", OpenAssets),
         ActiveScreen.DocumentArea when ksef != null => ("Ksef", OpenKsef),
         ActiveScreen.DocumentArea when vatRegisters != null => ("VatRegisters", OpenVatRegisters),
@@ -110,7 +111,7 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when vatImport != null => ("VatImport", OpenVatImport),
         ActiveScreen.DocumentArea when fakturaXl != null => ("FakturaXl", OpenFakturaXl),
         ActiveScreen.DocumentArea when documentDictionaries != null =>
-            ("Dictionaries", () => OpenDocumentDictionaries(documentDictionaries.TableId?[TableCatalog.DictionaryPrefix.Length..])),
+            ("Dictionaries", keptDictionaries is { } catalogue ? () => ReturnToDictionaries(catalogue) : () => OpenDocumentDictionaries(documentDictionaries.TableId?[TableCatalog.DictionaryPrefix.Length..])),
         _ => null
     };
 

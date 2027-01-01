@@ -295,6 +295,17 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     }
 
     public Task Search() => definition is null ? Task.CompletedTask : run(() => ReadRows(0));
+    // ADR-092 §11.32: powrót z dokumentów towaru — ten sam filtr, wczytane wiersze i zaznaczenie, świeże dane.
+    public Task Returned()
+    {
+        var (shown, ids) = (Rows.Count, marked.OfType<DictionaryTableRow>().Select(x => x.Id).ToHashSet());
+        return run(async () =>
+        {
+            await ReadRows(0);
+            while (hasMore && Rows.Count < shown) await ReadRows(Rows.Count);
+            Mark([.. Rows.Where(x => ids.Contains(x.Id))]);
+        });
+    }
     public Task LoadMore() => definition is null || !hasMore ? Task.CompletedTask : run(() => ReadRows(Rows.Count));
 
     public DocumentDictionarySearchRequest Request(TableFilter[]? others = null, bool forValues = false, string? valuesOf = null)

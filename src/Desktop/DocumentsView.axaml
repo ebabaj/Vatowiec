@@ -56,8 +56,11 @@
           <ComboBox ItemsSource="{x:Static vm:DocumentsViewModel.Directions}" SelectedItem="{Binding Direction, Mode=TwoWay}" Width="120" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentDirection"/>
           <ComboBox ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter, Mode=TwoWay}" Width="150" Margin="0,0,8,4" ToolTip.Tip="Rodzaj dokumentu" AutomationProperties.AutomationId="DocumentKindFilter"/>
           <!-- ADR-092 §11.21: lista jednego kontrahenta — wszystkie jego dokumenty, bez miesięcy; kliknięcie zdejmuje ograniczenie. -->
-          <Button Content="{Binding ContractorText}" IsVisible="{Binding HasContractor}" Click="ShowAllContractorsClick" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentContractorFilter"
+          <Button Content="{Binding ContractorText}" IsVisible="{Binding HasContractor}" Click="ShowAllOwnersClick" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentContractorFilter"
                   ToolTip.Tip="Widać wszystkie dokumenty tego kontrahenta. Kliknij, żeby wrócić do dokumentów wszystkich kontrahentów w wybranym miesiącu."/>
+          <!-- ADR-092 §11.32: dokumenty jednego towaru z kartoteki. -->
+          <Button Content="{Binding ProductText}" IsVisible="{Binding HasProduct}" Click="ShowAllOwnersClick" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentProductFilter"
+                  ToolTip.Tip="Widać wszystkie dokumenty, których pozycja jest powiązana z tym towarem. Kliknij, żeby wrócić do wszystkich dokumentów w wybranym miesiącu."/>
           <Panel IsVisible="{Binding HasPeriod}">
             <desktop:TablePeriodBar DataContext="{Binding Period}" Name="DocumentPeriod" AutomationPrefix="Document" ShowsPeriod="False" Margin="0,0,8,4"/>
           </Panel>

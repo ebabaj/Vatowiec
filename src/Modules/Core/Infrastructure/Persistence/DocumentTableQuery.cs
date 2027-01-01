@@ -186,6 +186,7 @@ public static partial class DocumentTableQuery
         if (value.Direction is { } direction) query = query.Where(x => x.Direction == direction);
         if (value.ContractorId is { } contractor)
             query = query.Where(x => x.Document.AuthorContractorId == contractor || db.DocumentParties.Any(p => p.DocumentId == x.Document.Id && p.ContractorId == contractor));
+        if (value.ProductId is { } product) query = query.Where(x => db.DocumentLines.Any(l => l.DocumentId == x.Document.Id && l.ProductId == product));
         if (value.IssueDateFrom is { } from) query = query.Where(x => x.Document.IssueDate >= from);
         if (value.IssueDateTo is { } to) query = query.Where(x => x.Document.IssueDate <= to);
         if (!string.IsNullOrWhiteSpace(value.Text))

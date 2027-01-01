@@ -937,3 +937,17 @@ wartości. Zmienia to §11.22, gdzie cena zostawała, a program podawał różni
 - Odczyt i import niczego nie przeliczają. Niezgodność ceny z wartością w zapisanym dokumencie zostaje, dopóki użytkownik nie zmieni kwoty.
 
 Testy: `DocumentPriceFollowTests`.
+
+### 11.32 Dokumenty towaru (2027-01-01)
+
+Uwaga użytkowniczki 0.2.7: z kartoteki towarów i usług chce przejść do dokumentów z danym towarem, tak jak z kartoteki kontrahentów (§11.21).
+
+- **„Pokaż dokumenty towaru”** jest w kolumnie operacji słownika „Towary i usługi”, dla zaznaczonego wpisu. Otwiera zwykłą listę dokumentów: sprzedaż i zakup,
+  wszystkie okresy, od najnowszych, bez zakładek miesięcy. Autofiltr z wcześniejszej pracy na liście dokumentów jest zdejmowany.
+- Dokument należy do towaru tylko przez **powiązanie pozycji z kartoteką** (`DocumentSearchRequest.ProductId` → `DocumentLine.ProductId`), nigdy przez nazwę. Pusta lista
+  mówi to wprost, bo pozycje z importu bywają niepowiązane („Uzupełnij z kartoteki” proponuje powiązania).
+- Kliknięcie „Towar: … ✕” pokazuje znowu dokumenty w wybranym miesiącu. „Nowy” na tej liście nie wpisuje towaru: pozycję wybiera użytkownik, a program mówi, kiedy dokument
+  zostanie na liście.
+- „Zamknij” wraca do **tego samego ekranu kartoteki** (ten sam obiekt: filtr, wczytane wiersze, zaznaczony towar) ze świeżymi danymi.
+
+Testy: `ProductDocumentsDesktopTests`, `DocumentTableSqlTests`.

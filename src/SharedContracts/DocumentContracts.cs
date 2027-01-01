@@ -178,7 +178,9 @@ public sealed record DocumentSearchRequest(string? Text = null, int? DocumentKin
     // ADR-092 §4.5: tylko dokumenty „do uzupełnienia”.
     bool OnlyIncomplete = false,
     // ADR-092 §11.21: dokumenty, w których kontrahent jest stroną (dowolna rola) albo wystawcą.
-    int? ContractorId = null)
+    int? ContractorId = null,
+    // ADR-092 §11.32: dokumenty, których co najmniej jedna pozycja jest powiązana z tym towarem z kartoteki.
+    int? ProductId = null)
 {
     public override string ToString() => "DocumentSearchRequest (filtry chronione)";
 }

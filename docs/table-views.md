@@ -91,6 +91,8 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
   towaru program proponuje powiązać, gdy zgadza się GTIN albo cała nazwa — zaznacz właściwe propozycje. Innej stawki niż w kartotece nie zmienia, tylko ją pokazuje.
 - W pozycji towar wybierasz z listy: włącz kolumnę „Towar z kartoteki” (prawy przycisk na nagłówku pozycji) i wpisz początek symbolu albo nazwy. W KARTOTEKI → Towary i usługi komórki zmienia się w tabeli,
   a Ctrl+Enter wpisuje wartość do wszystkich zaznaczonych.
+- **Pokaż dokumenty towaru** (KARTOTEKI → Towary i usługi, kolumna po prawej) otwiera wszystkie dokumenty sprzedaży i zakupu, których pozycja jest powiązana z zaznaczonym
+  towarem. „Zamknij” wraca do tego towaru. Pozycji niepowiązanych tam nie ma — powiązania dodaje „Uzupełnij z kartoteki”.
 - Komórki szczegółów zapisują się od razu. **Pusty ostatni wiersz** dopisuje nową pozycję. W fakturze z KSeF zmienia się tylko kategorie.
 - **Z dokumentu do jego wpisu:** kliknij podkreślone „Tak” w kolumnie „W księdze” albo „W ewidencji VAT” (tę drugą włącza się w „Kolumny”) lub użyj
   „Pokaż w księdze” i „Pokaż w rejestrze VAT” po prawej. „Zamknij” wraca do tej samej listy: miesiąc, filtry i zaznaczony dokument zostają.
