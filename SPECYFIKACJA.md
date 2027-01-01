@@ -40,7 +40,9 @@ Ta decyzja zastępuje historyczne ograniczenia ochrony fikcyjnych baz; nie zmien
 docelowych procedur backupu i wdrożenia systemu produkcyjnego.
 
 ADR-092 (2026-12-23): układ „lista i szczegóły”, menu po lewej z pinezką, klawiatura tabel jak w Excelu, kategorie i rejestr VAT wybierane
-w tabeli dokumentów (wybór rejestru od razu wpisuje do ewidencji). Wdrożony 2026-12-23; karta kontrahenta osobno. [Decyzja](docs/adr/ADR-092-uklad-lista-i-szczegoly.md).
+w tabeli dokumentów (wybór rejestru od razu wpisuje do ewidencji). Wdrożony 2026-12-23; karta kontrahenta osobno. Od 2027-01-01 cena jednostkowa
+idzie za wpisaną wartością (§11.31), a z kartoteki towarów otwiera się dokumenty towaru (§11.32); wpis każdego słownika można powielić (§11.33), a kartoteka towarów
+i słowniki mają osobne tytuły i listy (§11.34). [Decyzja](docs/adr/ADR-092-uklad-lista-i-szczegoly.md).
 
 ADR-091 (2026-12-20): instalacja na jednym komputerze to pełny VATowiec (LocalDB, API i Operations jako procesy
 potomne), bez osobnej edycji; nazwa „Personal” jest wyłącznie wewnętrzna. [Decyzja](docs/adr/ADR-091-instalacja-na-jednym-komputerze.md).
@@ -662,7 +664,7 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | ORG-011 | Trwała identyfikacja aktora w historii księgowej mimo usunięcia jego konta z bazy systemowej | P0 |
 | ORG-012 | Indywidualne warunki finansowe Sale/Purchase, sposoby płatności i wielowalutowe limity kontrahenta | P1 |
 | ORG-013 | Dokumenty kontrahenta na jego karcie, historia kontaktów (data, rodzaj, notatka) i przypomnienia o terminie — odłożone, projekt: [ADR-097](docs/adr/ADR-097-dokumenty-i-historia-kontaktow-kontrahenta.md) | P1 |
-| ORG-014 | Pola własne: administrator definiuje dowolną liczbę dodatkowych pól (tekst, kwota, data, wybór z listy) dokumentów, pozycji i wszystkich kartotek oraz ewidencji; edycja w komórkach, filtrowanie, sortowanie, wyszukiwanie i zapis do arkusza — wdrożone 2026-12-30, [ADR-089 §12](docs/adr/ADR-089-definicje-plikow-jpk.md), [instrukcja](docs/pola-wlasne.md) | P1 |
+| ORG-014 | Pola własne: administrator definiuje dowolną liczbę dodatkowych pól (tekst, kwota, data, wybór z listy) dokumentów, pozycji i wszystkich kartotek oraz ewidencji; edycja w komórkach, filtrowanie, sortowanie, wyszukiwanie i zapis do arkusza — wdrożone 2026-12-30, [ADR-089 §12](docs/adr/ADR-089-definicje-plikow-jpk.md), [instrukcja](docs/pola-wlasne.md); skrót do pól danej tabeli w menu jej nagłówka (§14) | P1 |
 | ORG-015 | Naprawa NIP i numeru VAT UE kontrahenta z dokumentami: podgląd skutków, wybór dokumentów, dawny numer na dokumentach zamkniętych i wysłanych — wdrożone, [ADR-112](docs/adr/ADR-112-naprawa-numeru-kontrahenta.md) | P1 |
 
 ### 6.2. Dokumenty i fakturowanie
@@ -829,7 +831,7 @@ Użytkownik ma móc wykonać czynność analogiczną do historycznego rozwiązan
 ### 7.2. Trzy poziomy
 
 1. **Definicje bez kodowania**: szablony wydruków, mapowania XML/JSON/CSV, zestawienia, niestandardowe kolumny i formuły, konfiguracja skrótów/przycisków.
-   Szablony wydruków wdrożone 2026-12-14 ([ADR-083](docs/adr/ADR-083-szablony-wydrukow.md)): HTML + Liquid, zmienia je administrator instalacji w Ustawieniach instalacji → Wydruki, bez kompilacji programu; instrukcja [docs/wydruki.md](docs/wydruki.md). Od 2026-12-31 wydruk zapisuje się od razu jako PDF ([ADR-111](docs/adr/ADR-111-wydruki-w-pdf.md)).
+   Szablony wydruków wdrożone 2026-12-14 ([ADR-083](docs/adr/ADR-083-szablony-wydrukow.md)): HTML + Liquid, zmienia je administrator instalacji w Ustawieniach instalacji → Wydruki, bez kompilacji programu; instrukcja [docs/wydruki.md](docs/wydruki.md). Od 2026-12-31 wydruk zapisuje się od razu jako PDF ([ADR-111](docs/adr/ADR-111-wydruki-w-pdf.md)); nazwę programu oraz datę i godzinę w stopce włącza się osobno (ADR-111 §9).
 2. **Skrypty lub wtyczki**: walidatory, operacje w menu, importery/eksportery, integratory, automatyzacje i obróbka danych przez publiczne kontrakty SDK.
 3. **Wersjonowane API zewnętrzne**: integracja z aplikacjami firm trzecich przez HTTPS; konta techniczne z ograniczonymi zakresami uprawnień.
 
@@ -1299,7 +1301,7 @@ Każde zadanie ma mieć: opis domenowy, kryteria akceptacji, testy, uwagi o bezp
 | [ADR-049](docs/adr/ADR-049-tabela-dokumentow.md) | Tabele dokumentów (model danych faktury FA(3)) | **Przyjęty i wdrożony w zakresie bazy 2026-11-29**: schematy `doc`, `ref`, `core` w bazie firmy — nagłówek, pozycje, stopka VAT, strony, powiązania, opisy, płatność, rozliczenie, kursy, serie numeracji, kartoteka towarów i edytowalne słowniki z danymi startowymi; minimalna wymagalność pól, bez kolumny stanu; plik XML z KSeF w przyszłych tabelach integracji; API i ekrany — kolejne kroki |
 | [ADR-050](docs/adr/ADR-050-historia-danych-kontrahenta.md) | Historia danych kontrahenta | Przyjęty; wdrożony w całości: kontrahent 0 i EORI (2026-11-29), data „obowiązuje od” adresu (2026-11-30), historia nazwy i dane stron dokumentu na dzień wystawienia (2026-12-01) |
 | [ADR-058](docs/adr/ADR-058-kartoteka-kontrahentow-z-kodem.md) | Kartoteka kontrahentów — tylko kontrahenci z kodem | **Przyjęty i wdrożony 2026-12-05**: kod opcjonalny, nadaje go wyłącznie użytkownik, unikalny; kartoteka pokazuje kontrahentów z kodem, pozostali są w bazie przy dokumentach; kody kraj+NIP z importu wyczyszczone; „Nowy” od NIP/VAT UE (baza firmy, potem GUS/VIES); nadanie kodu także ze strony dokumentu |
-| [ADR-079](docs/adr/ADR-079-standard-ekranu-tabel-i-edycji-komorek.md) | Standard ekranu roboczego, tabel i edycji w komórkach | **Przyjęty i wdrożony na ekranach pilotażowych 2026-12-12** ([raport](docs/stabilizacja-etap-4-1-2.md)): operacje w kolumnie po prawej, edycja wszystkich tabel w granicach danych i uprawnień, edytory według typu (data, słownik, odwołanie), stany komórki, okno „Kolumny…” bez zamykania, konfiguracja tabel zapamiętywana dla użytkownika; §13 (2026-12-13): ID zaznaczonego rekordu na pasku stanu, ustawienia firmy → Dokumenty (pola nagłówka, precyzja ilości i ceny tylko do wyświetlania), pozycje dokumentu na wspólnej tabeli, wszystkie pola wiersza rejestru VAT jako kolumny, status VAT dostawców przed JPK |
+| [ADR-079](docs/adr/ADR-079-standard-ekranu-tabel-i-edycji-komorek.md) | Standard ekranu roboczego, tabel i edycji w komórkach | **Przyjęty i wdrożony na ekranach pilotażowych 2026-12-12** ([raport](docs/stabilizacja-etap-4-1-2.md)): operacje w kolumnie po prawej, edycja wszystkich tabel w granicach danych i uprawnień, edytory według typu (data, słownik, odwołanie), stany komórki, okno „Kolumny…” bez zamykania, konfiguracja tabel zapamiętywana dla użytkownika; §13 (2026-12-13): ID zaznaczonego rekordu na pasku stanu, ustawienia firmy → Dokumenty (pola nagłówka, precyzja ilości i ceny tylko do wyświetlania), pozycje dokumentu na wspólnej tabeli, wszystkie pola wiersza rejestru VAT jako kolumny, status VAT dostawców przed JPK; §19 (2027-01-01): „Filtruj według tej wartości” w menu komórki |
 | ADR-006 | Podpisywanie XML i przechowywanie certyfikatów | Przed implementacją wysyłek MF; nie przechowywać sekretów w zwykłej bazie |
 | ADR-007 | API pluginów: manifest, sandbox, granice dostępu | Przed pierwszą wykonywalną wtyczką |
 | ADR-008 | Pełny wykaz typów VAT i deklaracji na 1.0 | Przed M3; uzgodnić precyzyjne scenariusze |

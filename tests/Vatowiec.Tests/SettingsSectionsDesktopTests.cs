@@ -106,7 +106,8 @@ public sealed partial class DesktopTests
         // Dane fikcyjne mają urząd VAT, ale nie mają urzędu PIT.
         Assert.Equal(("uzupełnij", SettingsTone.Attention), (CompanyItem(model, CompanySections.TaxOffices).State, CompanyItem(model, CompanySections.TaxOffices).Tone));
         Assert.Equal("nie podłączono", CompanyItem(model, CompanySections.Ksef).State);
-        foreach (var item in CompanySections.All.Where(x => !x.OpensScreen))
+        Assert.DoesNotContain(CompanySections.All, x => x.OpensScreen);
+        foreach (var item in CompanySections.All.Where(x => x.Key != CompanySections.Currencies))
         {
             await model.OpenCompanySection(item.Key);
             Assert.Equal(item.Key, model.CompanySection); Assert.False(model.HasUnsavedChanges, item.Key);
@@ -123,22 +124,57 @@ public sealed partial class DesktopTests
     }
 
     [Fact]
-    public async Task CompanySections_WithoutCurrencyRight_HideCurrencies_AndReturnToTheirPlaceWithIt()
+    public async Task CompanySections_Currencies_KeepSectionList_AndHideWithoutRight()
     {
         using (var model = await Open(CompanyApi()))
         {
             await model.OpenDataPortSettings();
             Assert.DoesNotContain(model.CompanySectionGroups.SelectMany(x => x.Sections), x => x.Key == CompanySections.Currencies);
+            await model.OpenCompanySection(CompanySections.Currencies); Assert.False(model.IsCurrencyScreen);
         }
         using var full = await Open(CompanyApi("ViewExchangeRates"));
         await full.OpenDataPortSettings(); await full.OpenCompanySection(CompanySections.Currencies);
-        Assert.True(full.IsCurrencyScreen);
+        // Uwaga użytkowniczki 2027-01-01: w Walutach zostaje lista działów, menu i droga w zgłoszeniu wskazują Ustawienia firmy.
+        Assert.True(full.IsCurrencyScreen); Assert.True(full.IsCompanyCurrencies); Assert.True(full.Currencies!.IsCurrencySettings);
+        Assert.Equal(CompanySections.All.Select(x => x.Key), full.CompanySectionGroups.SelectMany(x => x.Sections).Select(x => x.Key));
+        Assert.Equal(CompanySections.Currencies, Assert.Single(full.CompanySectionGroups.SelectMany(x => x.Sections), x => x.IsSelected).Key);
+        Assert.Equal("Ustawienia firmy — Waluty", full.CurrencyTitle); Assert.Equal("CompanySettings", full.MenuScreen);
+        Assert.DoesNotContain(full.WorkspaceOperations, x => x.AutomationId == "RatesTab");
+        // Następny dział otwiera się wprost z listy, a powrót na Waluty nie czyta ustawień od nowa.
+        var integrations = full.CompanyIntegrations;
+        await full.OpenCompanySection(CompanySections.Ksef); await WaitIdle(full);
+        Assert.True(full.IsKsefPart); Assert.Null(full.Currencies); Assert.Same(integrations, full.CompanyIntegrations);
+        await full.OpenCompanySection(CompanySections.Currencies); await WaitIdle(full); Assert.True(full.IsCompanyCurrencies);
+        // „Zamknij” zamyka całe ustawienia — jak w każdym dziale.
         full.CloseCurrencies(); await WaitIdle(full);
-        Assert.True(full.IsDataPortSettings); Assert.True(CompanyItem(full, CompanySections.Currencies).IsSelected);
-        Assert.Equal(["OpenCompanyScreen", "CloseCompanySettings"], full.CompanySectionOperations.Select(x => x.AutomationId));
-        full.CloseDataPortSettings(); Assert.True(full.IsDashboard);
+        Assert.True(full.IsDashboard); Assert.Null(full.CompanyIntegrations); Assert.Empty(full.CompanySectionGroups);
         // Z menu ustawienia zaczynają się od pierwszego działu.
         await full.OpenDataPortSettings(); Assert.Equal(CompanySections.TaxOffices, full.CompanySection);
+    }
+
+    [Fact]
+    public async Task CompanySections_Currencies_AskBeforeLosingCurrency_AndReturnFromAnotherScreen()
+    {
+        var api = CompanyApi("ViewExchangeRates", "ManageCurrencies");
+        using var model = await Open(api);
+        await model.OpenDataPortSettings(); await model.OpenCompanySection(CompanySections.Currencies);
+        void Change() => model.Currencies!.CurrencyEditor!.IsActive = !model.Currencies.CurrencyEditor.IsActive;
+        Change();
+        await model.OpenCompanySection(CompanySections.Sms); Assert.True(model.DiscardPrompt); Assert.True(model.IsCompanyCurrencies);
+        model.KeepEditing(); Assert.True(model.Currencies!.IsDirty);
+        await model.OpenCompanySection(CompanySections.Sms); model.ConfirmDiscard(); await WaitIdle(model);
+        Assert.True(model.IsCompanySmsPart); Assert.False(model.HasUnsavedChanges); Assert.Empty(api.CurrencyWrites);
+
+        // Kursy NBP otwarte z menu zamykają się z powrotem na dziale „Waluty” z listą działów.
+        await model.OpenCompanySection(CompanySections.Currencies); await WaitIdle(model);
+        await model.OpenCurrencies();
+        Assert.False(model.IsCompanyCurrencies); Assert.Empty(model.CompanySectionGroups); Assert.Equal("Kursy walut NBP", model.CurrencyTitle); Assert.Equal("CurrencyRates", model.MenuScreen);
+        model.CloseCurrencies(); await WaitIdle(model);
+        Assert.True(model.IsCompanyCurrencies); Assert.NotEmpty(model.CompanySectionGroups);
+
+        // Z menu SŁOWNIKI → Waluty ekran zostaje na całą szerokość.
+        await model.OpenCurrencies(true);
+        Assert.False(model.IsCompanyCurrencies); Assert.Equal("Waluty firmy", model.CurrencyTitle); Assert.Contains(model.WorkspaceOperations, x => x.AutomationId == "RatesTab");
     }
 
     [Fact]

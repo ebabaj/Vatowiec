@@ -287,7 +287,7 @@ public sealed partial class MainViewModel
     }
 }
 
-// ADR-079 §10: operacje ekranu Słowniki dokumentów i towary w kolumnie po prawej. Przy otwartym wpisie (formularz obok
+// ADR-079 §10: operacje ekranów Towary i usługi oraz Słowniki dokumentów w kolumnie po prawej. Przy otwartym wpisie (formularz obok
 // tabeli) na górze jego zapis i anulowanie.
 public sealed partial class MainViewModel
 {

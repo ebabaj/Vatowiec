@@ -245,7 +245,7 @@ to jako wysłanie danych do chmury), w sieci bez zmian. Nowy komunikat o kopiach
 **Układ ustawień (właściciel 2026-12-31: „Tak, wdrażaj w obu, rób commity i pushe”, [ADR-110](docs/adr/ADR-110-uklad-ustawien.md)):** Ustawienia instalacji i Ustawienia firmy mają po lewej listę działów ze stanem
 (`SettingsSectionList`), a obok tylko wybrany dział; operacje są w kolumnie po prawej. Działy wymieniają wyłącznie `InstallationSections` i `CompanySections` — nowe ustawienie to dział albo pole istniejącego działu,
 nigdy kolejna sekcja długiego ekranu. Dział z dużą tabelą otwiera własny ekran i wraca na swoje miejsce listy. Klucze i hasła czyta i czyści tylko `ISecretFields`; wpisany klucz to niezapisana zmiana, o którą program pyta.
-W zakresie ADR-110 agent sam robi commity (tytuł `ADR-110: …`) i push, bez wydania.
+Waluty firmy są wyjątkiem (§5): ten sam ekran walut stoi obok listy działów (`IsCompanyCurrencies`), a „Zamknij” zamyka całe ustawienia. W zakresie ADR-110 agent sam robi commity (tytuł `ADR-110: …`) i push, bez wydania.
 **Wydruki od razu w PDF (właściciel 2026-12-31: „Zapisuj wszystkie wydruki, które teraz są tworzone w html od razu w pliku .pdf”, [ADR-111](docs/adr/ADR-111-wydruki-w-pdf.md)):** API nadal zwraca HTML z szablonu, a klient
 zapisuje PDF i niczego sam nie otwiera (przy komunikacie jest „Otwórz”). Na PDF zamienia wyłącznie `PdfPrinter`, zapisuje `PrintFiles`, a ekran woła `MainViewModel.SavePrint` — nowy wydruk robi tak samo. Bez parametru firmy
 i instalacji. Biblioteka PuppeteerSharp steruje Edge albo Chrome z systemu, bez sieci; Playwright odrzucono, bo prawie podwaja instalator. Nie włączaj `Tagged` ani `Outline`: duży wydruk wtedy nie powstaje. Bez przeglądarki zostaje
@@ -263,6 +263,8 @@ podaje wyłącznie `KeptPartyNumbers` (w SQL ta sama reguła w `DocumentTableQue
 co pokazuje komórka, a brak wartości ma być `NULL`, nie 0 (w EF samo `Sum()` daje 0); nową tabelę czytaną porcjami dopisz do `CellFilterSqlTests`. Dzień daty z godziną to dzień czasu polskiego.
 **Skrót do pól własnych (ADR-089 §14):** „Zarządzaj polami własnymi…” w menu nagłówka dodaje wyłącznie `ConfigurableTable` (tabele z `OwnColumns.PlaceOf`, tylko administrator), a otwiera i wraca do tabeli
 `MainViewModel.ManageOwnFields` — nowy ekran niczego nie dodaje.
+**Kartoteka towarów i słowniki (ADR-092 §11.34):** to jeden ekran z dwoma wejściami; tytuł, listę wyboru i miejsce w menu rozróżnia wyłącznie `DocumentDictionariesViewModel.IsCatalogue`. Funkcja powrotu w `Current()` nie może
+czytać modelu ekranu dopiero przy powrocie, bo jest już zamknięty — potrzebną wartość zapamiętaj od razu.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

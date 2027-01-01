@@ -105,7 +105,22 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool CanEdit { get; } = canEdit;
-    public DocumentDictionaryDefinition[] Definitions => definitions;
+    // ADR-092 §11.34: jeden ekran ma dwa wejścia z menu. Kartoteka towarów i słowniki dokumentów mają osobny tytuł i osobną listę wyboru.
+    public bool IsCatalogue => OfCatalogue(definition?.Name ?? requested);
+    private string? requested; // wejście z menu, zanim wczytają się definicje
+    private static bool OfCatalogue(string? name) => name is "Products" or "ProductGroups";
+    public string Title => IsCatalogue ? "Towary i usługi" : "Słowniki dokumentów";
+    private (DocumentDictionaryDefinition[] All, bool Catalogue, DocumentDictionaryDefinition[] Shown) choices = ([], false, []);
+    public DocumentDictionaryDefinition[] Definitions
+    {
+        get
+        {
+            // Ta sama tablica przy każdym odczycie — nowa czyściłaby wybór na liście.
+            if (choices.All != definitions || choices.Catalogue != IsCatalogue)
+                choices = (definitions, IsCatalogue, [.. definitions.Where(x => OfCatalogue(x.Name) == IsCatalogue).OrderBy(x => x.Name == "ProductGroups")]);
+            return choices.Shown;
+        }
+    }
     public DocumentDictionaryDefinition? Definition
     {
         get => definition;
@@ -268,14 +283,18 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     public string Status => definition is not null && Rows.Count == 0
         ? hidesInactive && count is { Total: > 0 } ? "Brak aktywnych wpisów — wyłączone pokaże ptaszek „Pokaż nieaktywne”." : "Brak wpisów." : "";
     public string CountText => definition is null ? "" : TableCounts.Text("Wpisy", count, Rows.Count, hasMore);
-    public string CountHint => definition is null ? "" : TableCounts.Hint("Wpisy", $"słownika „{definition.Label}”", hidesInactive ? "tylko aktywne, filtr, autofiltr" : "filtr, autofiltr", count, hasMore);
+    public string CountHint => definition is null ? "" : TableCounts.Hint("Wpisy", IsCatalogue ? $"kartoteki „{definition.Label}”" : $"słownika „{definition.Label}”", hidesInactive ? "tylko aktywne, filtr, autofiltr" : "filtr, autofiltr", count, hasMore);
     public bool IsDirty => fields != null && (Snapshot() != original || OwnInputs.Any(x => x.IsChanged));
 
-    public Task Load(string? name) => run(async () =>
+    public Task Load(string? name)
     {
-        definitions = await api.DocumentDictionaryDefinitions(companyId);
-        await Select(definitions.FirstOrDefault(x => x.Name == name) ?? definitions.First());
-    });
+        requested = name;
+        return run(async () =>
+        {
+            definitions = await api.DocumentDictionaryDefinitions(companyId);
+            await Select(definitions.FirstOrDefault(x => x.Name == name) ?? definitions.First(x => !OfCatalogue(x.Name)));
+        });
+    }
 
     private async Task Select(DocumentDictionaryDefinition value)
     {

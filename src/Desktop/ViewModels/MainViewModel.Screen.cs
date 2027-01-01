@@ -78,6 +78,7 @@ public sealed partial class MainViewModel
     {
         ActiveScreen.Dashboard => ("Dashboard", ShowDashboard),
         ActiveScreen.Contractors => ("Contractors", contractorReturn ?? NavigateContractors),
+        ActiveScreen.Currencies when currenciesInSettings => ("CompanySettings", () => OpenCompanySettings(CompanySections.Currencies)),
         ActiveScreen.Currencies when currencies is { } c => (c.IsCurrencySettings ? "CurrencySettings" : "CurrencyRates", () => OpenCurrencies(c.IsCurrencySettings)),
         ActiveScreen.CompanySettings => ("CompanySettings", () => OpenCompanySettings(companySection)),
         ActiveScreen.CompanyBackups => ("CompanyBackups", OpenCompanyBackups),
@@ -110,8 +111,8 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when legacyImport != null => (LegacyImportScreenKey, ReopenLegacyImport),
         ActiveScreen.DocumentArea when vatImport != null => ("VatImport", OpenVatImport),
         ActiveScreen.DocumentArea when fakturaXl != null => ("FakturaXl", OpenFakturaXl),
-        ActiveScreen.DocumentArea when documentDictionaries != null =>
-            ("Dictionaries", keptDictionaries is { } catalogue ? () => ReturnToDictionaries(catalogue) : () => OpenDocumentDictionaries(documentDictionaries.TableId?[TableCatalog.DictionaryPrefix.Length..])),
+        ActiveScreen.DocumentArea when documentDictionaries is { } dictionaries && dictionaries.TableId?[TableCatalog.DictionaryPrefix.Length..] is var name =>
+            (dictionaries.IsCatalogue ? "Products" : "Dictionaries", keptDictionaries is { } catalogue ? () => ReturnToDictionaries(catalogue) : () => OpenDocumentDictionaries(name)),
         _ => null
     };
 

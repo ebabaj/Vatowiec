@@ -256,7 +256,7 @@
       </desktop:WorkScreen>
 
       <!-- ADR-079: Kursy walut NBP i Waluty firmy na wspólnym szablonie ekranu; operacje (także przełączenie widoku) po prawej. -->
-      <desktop:WorkScreen IsVisible="{Binding IsCurrencyScreen}" Title="{Binding Currencies.CurrencyScreenTitle}" Operations="{Binding WorkspaceOperations}" AutomationProperties.AutomationId="CurrencyScreen">
+      <desktop:WorkScreen IsVisible="{Binding IsCurrencyScreen}" Title="{Binding CurrencyTitle}" Operations="{Binding WorkspaceOperations}" AutomationProperties.AutomationId="CurrencyScreen">
         <desktop:WorkScreen.Toolbar>
           <StackPanel Spacing="6" DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel">
             <TextBlock Text="Kursy NBP (tabele A, B i C, wszystkie waluty) są wspólne dla całej instalacji. Pobiera je automatycznie usługa VATowiec Operations, codziennie około 13:00, także zaległe dni po przerwie w pracy serwera. Daty oznaczają publikacje NBP. PLN nie wymaga kursu." TextWrapping="Wrap" Opacity="0.75"/>
@@ -277,7 +277,10 @@
             </StackPanel></ScrollViewer>
           </StackPanel>
         </desktop:WorkScreen.Footer>
-        <Grid DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel">
+        <Grid ColumnDefinitions="Auto,*">
+        <!-- ADR-110 §5: waluty otwarte z Ustawień firmy mają obok listę działów. -->
+        <Border Classes="surfaceCard" Padding="6,2,6,8" Margin="0,0,16,0" IsVisible="{Binding IsCompanyCurrencies}"><desktop:SettingsSectionList Groups="{Binding CompanySectionGroups}" AutomationProperties.AutomationId="CurrencyCompanySections"/></Border>
+        <Grid Grid.Column="1" DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel">
         <Grid IsVisible="{Binding IsCurrencySettings}" ColumnDefinitions="*,*" ColumnSpacing="18">
           <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -333,6 +336,7 @@
           <desktop:ConfigurableTable IsVisible="{Binding IsRateList}" TableId="CurrencyRates" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateTable}" Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateSort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" SettingsId="RateColumns" SettingsLabel="Konfiguracja kolumn kursów">
             <ListBox ItemsSource="{Binding RateRows}" AutomationProperties.AutomationId="RateList" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:RateResponse"><desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateColumns}"/></DataTemplate></ListBox.ItemTemplate></ListBox>
           </desktop:ConfigurableTable>
+        </Grid>
         </Grid>
       </desktop:WorkScreen>
       <desktop:InstallationSettingsView x:Name="InstallationScreen" IsVisible="{Binding IsInstallationFrame}"/>

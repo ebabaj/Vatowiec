@@ -152,12 +152,19 @@ public sealed partial class DesktopTests
     [RealSecurityUiFact]
     public Task CompanySettings_BindToCompanyIntegrationsModel_InRealWindow()
     {
-        var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations"] };
+        var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations", "ViewExchangeRates", "ManageCurrencies"] };
         return InRealWindow(api, "operator", async (window, model) =>
         {
             model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
             await model.OpenDataPortSettings();
-            await Shown<Button>(window, "OpenDataPortSection"); Click(window, "OpenDataPortSection");
+            // ADR-110 §5: Waluty otwierają się obok listy działów, a z listy przechodzi się dalej.
+            Button Section(string id) => window.GetVisualDescendants().OfType<Button>().Single(x => x.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetAutomationId(x) == id);
+            await Shown<Button>(window, "OpenCompanyCurrencies"); Section("OpenCompanyCurrencies").Focus(); Section("OpenCompanyCurrencies").Command!.Execute(null);
+            await Until(() => model.IsCompanyCurrencies && !model.IsBusy); await Task.Delay(200);
+            Assert.Contains("selected", Section("OpenCompanyCurrencies").Classes); Assert.NotNull(window.FocusManager!.GetFocusedElement());
+            Snapshot(window, "firma-waluty");
+            Section("OpenDataPortSection").Command!.Execute(null);
+            await Until(() => model.IsDataPortPart && !model.IsBusy);
             var status = await Shown<TextBlock>(window, "DataPortStatus");
             Assert.Equal("Nie skonfigurowano", status.Text);
             Find<TextBox>(window, "DataPortKey").Text = "klucz-fikcyjny";

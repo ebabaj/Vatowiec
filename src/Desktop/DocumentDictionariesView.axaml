@@ -6,13 +6,13 @@
              x:Class="Vatowiec.Desktop.DocumentDictionariesView" x:DataType="vm:MainViewModel">
   <!-- ADR-049: SŁOWNIKI → Słowniki dokumentów, KARTOTEKI → Towary i usługi. ADR-079 §10: szablon ekranu Dokumenty — pasek
        (słownik, filtr), tabela, formularz wpisu pod nią (ADR-092 §3.2), operacje w kolumnie po prawej, liczba wpisów na pasku stanu. -->
-  <desktop:WorkScreen DataContext="{Binding DocumentDictionaries}" x:DataType="vm:DocumentDictionariesViewModel" Title="Słowniki dokumentów i towary"
+  <desktop:WorkScreen DataContext="{Binding DocumentDictionaries}" x:DataType="vm:DocumentDictionariesViewModel" Title="{Binding Title, FallbackValue=''}"
                       AutomationProperties.AutomationId="DictionariesScreen"
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryOperations}">
     <desktop:WorkScreen.Toolbar>
       <WrapPanel>
         <ComboBox ItemsSource="{Binding Definitions}" SelectedItem="{Binding Definition, Mode=TwoWay}" Width="260" Margin="0,0,8,4" AutomationProperties.AutomationId="DictionaryChoice"
-                  ToolTip.Tip="Słowniki edytuje użytkownik. Niepotrzebny wpis można usunąć, a używany — wyłączyć polem „Aktywny”. Zmiana działa od razu, także na dokumenty jeszcze niewysłane.">
+                  ToolTip.Tip="Wpisy edytuje użytkownik. Niepotrzebny wpis można usunąć, a używany — wyłączyć polem „Aktywny”. Zmiana działa od razu, także na dokumenty jeszcze niewysłane.">
           <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:DocumentDictionaryDefinition"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
         </ComboBox>
         <TextBox Text="{Binding Filter, Mode=TwoWay}" PlaceholderText="Szukaj: kod lub nazwa" Width="220" Margin="0,0,8,4" MaxLength="256" KeyDown="FilterKeyDown"

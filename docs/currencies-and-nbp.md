@@ -52,6 +52,7 @@ po zaznaczeniu potwierdzenia; serwer sprawdza wersję konfliktu i kursu.
 2. **Słowniki → Waluty** / **Ustawienia firmy → Waluty** (prawo „Zarządzanie walutami”):
    aktywność waluty w tej firmie, pojedynczo lub zbiorczo. Aktywność decyduje tylko
    o widoczności na listach wyboru; kursy wszystkich walut są dostępne niezależnie od niej.
+   W Ustawieniach firmy waluty stoją obok listy działów, a „Zamknij” zamyka całe ustawienia.
 
 ### Obsługa — administrator instalacji
 

@@ -29,7 +29,6 @@ public sealed partial class MainViewModel
     public string? MenuScreen => session == null ? null : ReportScreen switch
     {
         ReportPlaces.Document or ReportPlaces.ContractorCard => Current()?.Key,
-        "Dictionaries" when DocumentDictionaries?.Definition?.Name is "Products" or "ProductGroups" => "Products",
         _ when IsInstallationArea && !IsOwnPasswordChange => nameof(ActiveScreen.InstallationSettings),
         var key => key
     };

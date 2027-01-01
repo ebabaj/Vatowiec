@@ -966,3 +966,17 @@ Uwaga użytkowniczki 0.2.7: nowy rodzaj dokumentu (np. FVS na podstawie FS) wyma
 - Rodzaj dokumentu założony przez użytkownika nie zastępuje rodzaju programu: importy i KSeF dalej wybierają FS, FZ i pozostałe symbole startowe.
 
 Testy: `DocumentDesktopTests.DocumentKind_IsDuplicatedIntoForm_AndSavedAsNewEntry`, `OwnFieldPlacesDesktopTests`, `DocumentApiSqlTests`.
+
+### 11.34 Kartoteka towarów i słowniki dokumentów: jeden ekran, dwa wejścia (2027-01-01)
+
+Uwaga użytkowniczki 0.2.7: KARTOTEKI → Towary i usługi otwierają wspólny ekran „Słowniki dokumentów i towary”.
+
+**Wspólny komponent zostaje.** Jest zamierzony (ADR-049 §7.2, §11.4): towary i grupy mają ten sam formularz, zapis w komórkach, filtry i operacje co słowniki. Brakowało
+tylko informacji, w której kartotece jest użytkownik.
+
+- Tytuł mówi, skąd otwarto ekran: „Towary i usługi” albo „Słowniki dokumentów”. Lista wyboru w kartotece ma tylko „Towary i usługi” i „Grupy towarów”, a w słownikach
+  tylko słowniki. Regułę ma `DocumentDictionariesViewModel.IsCatalogue`.
+- To dwa różne miejsca w menu, w historii powrotów i w zgłoszeniu błędu (`Products`, `Dictionaries`). Słowniki otwarte z kartoteki wracają więc do kartoteki.
+- Naprawiony przy okazji błąd: „Zamknij” na ekranie otwartym ze słowników nie wracało do nich, bo program czytał nazwę słownika z już zamkniętego ekranu.
+
+Testy: `ProductDocumentsDesktopTests.CatalogueAndDictionaries_HaveOwnTitleChoicesAndMenuPlace`.

@@ -137,13 +137,13 @@ public sealed partial class MainViewModel
         Operation("Edytuj", () => _ = EditContractor(), () => CanEditSelectedContractor),
         .. ContractorDocumentsOperation(true),
         Operation("Odśwież", () => _ = LoadContractors(), () => CanBrowse),
-        CloseOperation("CloseContractors", CloseContractors)] : card is { } open ? ContractorCardOperations(open) : IsCurrencyScreen && currencies is { } c ? (c.IsCurrencySettings ? new[] {
+        CloseOperation("CloseContractors", CloseContractors)] : card is { } open ? ContractorCardOperations(open) : IsCurrencyScreen && currencies is { } c ? (c.IsCurrencySettings ? (WorkspaceOperation[])[
         Operation("Odśwież", () => _ = c.RefreshCurrencies(), () => !c.CurrencyActivityPrompt),
         Operation("Aktywuj", () => c.BeginCurrencyActivity(true), () => c.CanStartCurrencyActivity),
         Operation("Dezaktywuj", () => c.BeginCurrencyActivity(false), () => c.CanStartCurrencyActivity),
-        new WorkspaceOperation("Kursy walut NBP", new WorkspaceCommand(() => c.ShowCurrencySettings(false), () => CanInteract && CanViewRates && !c.CurrencyActivityPrompt), "RatesTab", Gap: true),
+        .. IsCompanyCurrencies ? [] : new[] { new WorkspaceOperation("Kursy walut NBP", new WorkspaceCommand(() => c.ShowCurrencySettings(false), () => CanInteract && CanViewRates && !c.CurrencyActivityPrompt), "RatesTab", Gap: true) },
         CloseOperation("CloseCurrencies", CloseCurrencies)
-        } : new[] {
+        ] : new[] {
         Operation("Odśwież", () => _ = c.LoadRates(), () => CanViewRates),
         new WorkspaceOperation("Waluty firmy…", new WorkspaceCommand(() => c.ShowCurrencySettings(true), () => CanInteract && CanViewRates), "CurrencySettingsTab",
             Hint: "Aktywne waluty firmy (listy wyboru) i historia zmian"),

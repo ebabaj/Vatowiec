@@ -27,6 +27,9 @@ danych i dostosowuje je do nowej wersji.
   a numery stron nie zależą od tych pól. [Instrukcja](docs/wydruki.md).
 - **Pola własne wprost z tabeli.** Menu nagłówka tabeli (prawy przycisk) ma pozycję „Zarządzaj polami własnymi…”. Otwiera pola właśnie tej kartoteki, a „Zamknij” wraca do tabeli. Widzi ją
   administrator instalacji. [Instrukcja](docs/pola-wlasne.md).
+- **Waluty w Ustawieniach firmy.** Po wejściu w dział „Waluty” lista działów zostaje po lewej i od razu można przejść do następnego. „Zamknij” zamyka całe ustawienia.
+- **Towary i usługi pod własną nazwą.** Kartoteka ma swój tytuł, a na liście wyboru tylko towary i grupy. Słowniki dokumentów są osobno. „Zamknij” na ekranie otwartym ze słowników
+  wraca teraz do nich; dotąd kończyło się to błędem.
 - **Poprawki filtrów.** W rejestrach VAT „(puste)” w kolumnach kwot znajduje wiersze bez kwoty. Filtr daty z godziną i kolumny „Utworzono” oraz „Zmieniono” używają czasu polskiego.
 - **Numer drugiej faktury w styczniu.** Po fakturze „1/2027” program nie podpowiadał następnego numeru, bo jedynka pasowała też do miesiąca. Teraz podpowiada „2/2027”.
 - **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za

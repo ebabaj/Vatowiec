@@ -16,12 +16,13 @@ public sealed partial class MainViewModel
         if (api == null || profile == null) return;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenCompanySettings(section); }); return; }
         CancelContractorLoading(); ClearNavigationDrafts();
-        Show(ActiveScreen.CompanySettings); companySection = section;
+        Show(ActiveScreen.CompanySettings); companySection = section == CompanySections.Currencies && !CanViewRates ? CompanySections.TaxOffices : section;
         var integrations = companyIntegrations = new CompanyIntegrationsViewModel(api, profile.CompanyId, Host, () => IsDataPortSettings, () => profile?.CompanyId,
             () => selectedCompany?.Permissions.Contains("ManageCompanyIntegrations") == true, request => FilePicker?.Invoke(request) ?? Task.FromResult(FilePickResult.Cancelled));
         void Follow(System.ComponentModel.INotifyPropertyChanged model) => model.PropertyChanged += (_, _) => { if (companyIntegrations == integrations) CompanySettingsChanged(); };
         Follow(integrations); Follow(integrations.Sms);
         await ReadCompanySettings();
+        if (companySection == CompanySections.Currencies) await ShowCompanyCurrencies();
     });
 
     public Task RefreshDataPortStatus()

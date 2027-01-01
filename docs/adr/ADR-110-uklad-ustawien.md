@@ -15,8 +15,8 @@ długą kolumną: skróty do siedmiu ekranów, środowiska i adresy czterech us�
 3. **Jeden dział to jeden temat.** Rzadko potrzebne rzeczy (adresy serwerów, historia zmian, instrukcja założenia konta) są zwinięte, a objaśnienia pól w dymkach.
 4. **Operacje są w kolumnie po prawej** (ADR-079), najpierw zapis, „Zamknij” zawsze ostatni. Zapis jest czynny dopiero po zmianie. „Zamknij” zamyka całe ustawienia.
    Przyciski przy wierszu (np. rok podatkowy, zamknięty okres) zostają przy nim.
-5. **Dział z dużą tabelą** (Użytkownicy, Reguły podatkowe, Pliki JPK, Wydruki, Pola własne, Waluty) otwiera własny ekran na całą szerokość, a po zamknięciu lista
-   stoi na tym samym dziale.
+5. **Dział z dużą tabelą** (Użytkownicy, Reguły podatkowe, Pliki JPK, Wydruki, Pola własne) otwiera własny ekran na całą szerokość, a po zamknięciu lista
+   stoi na tym samym dziale. Waluty firmy są od 2027-01-01 wyjątkiem (§5).
 6. **Niezapisane zmiany:** przejście do innego działu, zamknięcie ustawień i odświeżenie najpierw pytają. Wpisany, niezapisany klucz też jest zmianą.
 7. Zmienia się wyłącznie układ. Ustawienia, uprawnienia, potwierdzenia (np. PRODUKCJA według ADR-029) i API pozostają bez zmian.
 
@@ -46,3 +46,16 @@ Zakładki u góry odrzucono: szesnaście działów nie mieści się w jednym rz�
 - Zgłoszenie błędu podaje dział (`ReportPlaces`, stałe nazwy z wykazu).
 - Z „Kopii zapasowych” firmy przycisk odtwarzania otwiera od razu dział „Kopie i odtwarzanie”, a „Zamknij” wraca do kopii firmy. Kroki na pulpicie prowadzą do
   właściwego działu Ustawień firmy.
+
+## 5. Waluty firmy obok listy działów (2027-01-01)
+
+Uwaga użytkowniczki 0.2.7: po wejściu w Ustawienia firmy → Waluty znika lista działów i nie widać, jak wrócić.
+
+- Dział „Waluty” pokazuje ten sam ekran walut co SŁOWNIKI → Waluty, ale z listą działów po lewej i tytułem „Ustawienia firmy — Waluty”. Następny dział otwiera się wprost
+  z listy, a „Zamknij” i Esc zamykają całe ustawienia, jak w każdym dziale (§2 pkt 4). Strony pośredniej z przyciskiem „Otwórz” w Ustawieniach firmy już nie ma.
+- Tabela walut jest wąska (kod, nazwa, aktywność), więc mieści się obok listy. Działy instalacji z szerokimi tabelami zostają na całą szerokość (§2 pkt 5).
+- Przejście do innego działu przy niezapisanej walucie pyta o porzucenie zmian. Dane pozostałych działów nie są przy tym czytane od nowa.
+- W tym trybie nie ma operacji „Kursy walut NBP”: kursy są wspólne dla instalacji i mają własną pozycję w menu. Wejście ze SŁOWNIKÓW działa bez zmian, na całą szerokość.
+- Menu i droga w zgłoszeniu błędu wskazują Ustawienia firmy, dział „Waluty”. Tryb trzyma `MainViewModel.IsCompanyCurrencies`.
+
+Testy: `DesktopTests.CompanySections_Currencies_…`, `CompanySettings_BindToCompanyIntegrationsModel_InRealWindow`.

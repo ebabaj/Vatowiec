@@ -65,6 +65,30 @@ public sealed class ProductDocumentsDesktopTests
         Assert.True(list.HasPeriod); Assert.False(list.HasProduct);
     }
 
+    // ADR-092 §11.34: wspólny ekran, ale każde wejście z menu ma swój tytuł, listę wyboru i miejsce w menu.
+    [Fact]
+    public async Task CatalogueAndDictionaries_HaveOwnTitleChoicesAndMenuPlace()
+    {
+        var (model, _) = await Open();
+        using var _m = model;
+        var catalogue = model.DocumentDictionaries!;
+        Assert.Equal(("Towary i usługi", "Products"), (catalogue.Title, model.MenuScreen));
+        Assert.Equal(["Products", "ProductGroups"], catalogue.Definitions.Select(x => x.Name));
+        Assert.Same(catalogue.Definitions, catalogue.Definitions);
+        Assert.Contains("kartoteki „", catalogue.CountHint);
+        catalogue.Definition = catalogue.Definitions[1]; await Until(() => !model.IsBusy && catalogue.Definition?.Name == "ProductGroups");
+        Assert.Equal(("Towary i usługi", "Products"), (catalogue.Title, model.MenuScreen));
+
+        await model.OpenDocumentDictionaries();
+        var dictionaries = model.DocumentDictionaries!;
+        Assert.Equal(("Słowniki dokumentów", "Dictionaries"), (dictionaries.Title, model.MenuScreen));
+        Assert.NotEmpty(dictionaries.Definitions); Assert.DoesNotContain(dictionaries.Definitions, x => x.Name is "Products" or "ProductGroups");
+        Assert.Contains(dictionaries.Definition, dictionaries.Definitions);
+        Assert.Contains("słownika „", dictionaries.CountHint);
+        // „Zamknij” wraca do kartoteki, z której otwarto słowniki.
+        model.CloseDocumentArea(); await Until(() => !model.IsBusy && model.MenuScreen == "Products");
+    }
+
     [Fact]
     public async Task OtherDictionaries_HaveNoSuchOperation()
     {

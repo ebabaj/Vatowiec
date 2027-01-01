@@ -15,7 +15,7 @@ public static class CompanySections
         new(VatDeduction, "PODATKI", "Odliczanie VAT", "OpenVatDeduction", "Współczynnik z art. 90 — tylko dla firm, które mają jednocześnie sprzedaż opodatkowaną i zwolnioną z VAT."),
         new(ClosedPeriods, "PODATKI", "Zamknięte okresy", "OpenClosedPeriods", "Rozliczone miesiące, w których program nie pozwala już zmieniać ewidencji."),
         new(Documents, "FIRMA", "Dokumenty", "OpenDocumentSettings", "Wygląd formularza dokumentu i domyślna stawka VAT przy zakupie."),
-        new(Currencies, "FIRMA", "Waluty", "OpenCompanyCurrencies", "Waluty, których używa ta firma.", true),
+        new(Currencies, "FIRMA", "Waluty", "OpenCompanyCurrencies", "Waluty, których używa ta firma."),
         new(Ksef, "POŁĄCZENIA", "KSeF", "OpenKsefSettings", "Logowanie do KSeF, pobieranie i wysyłka faktur."),
         new(FakturaXl, "POŁĄCZENIA", "FakturaXL", "OpenFakturaXlSettings", "Pobieranie dokumentów z konta FakturaXL i dodawanie do niego kosztów z KSeF."),
         new(DataPort, "POŁĄCZENIA", "DataPort", "OpenDataPortSection", "Komercyjny pośrednik danych GUS — zapytania tylko na Twoje polecenie."),
@@ -27,7 +27,6 @@ public static class CompanySections
 
 public sealed partial class MainViewModel
 {
-    // Zostaje po otwarciu Walut, żeby powrót trafił na to samo miejsce listy.
     private string companySection = CompanySections.TaxOffices;
 
     public string CompanySection => companySection;
@@ -44,7 +43,7 @@ public sealed partial class MainViewModel
     public bool IsDataPortPart => IsCompanyPart(CompanySections.DataPort);
     public bool IsCompanySmsPart => IsCompanyPart(CompanySections.Sms);
 
-    public SettingsSectionGroup[] CompanySectionGroups => !IsDataPortSettings ? [] :
+    public SettingsSectionGroup[] CompanySectionGroups => !IsDataPortSettings && !IsCompanyCurrencies ? [] :
         [.. CompanySections.All.Where(x => x.Key != CompanySections.Currencies || CanViewRates).GroupBy(x => x.Group).Select(g => new SettingsSectionGroup(g.Key, [.. g.Select(CompanyItem)]))];
 
     private SettingsSection CompanyItem(InstallationSections.Item item)
@@ -88,9 +87,8 @@ public sealed partial class MainViewModel
 
     public Task OpenCompanySection(string key)
     {
-        if (busy || !IsDataPortSettings) return Task.CompletedTask;
-        var item = CompanySections.Of(key);
-        if (key == companySection && !item.OpensScreen) return Task.CompletedTask;
+        if (busy || !IsDataPortSettings && !IsCompanyCurrencies || key == companySection) return Task.CompletedTask;
+        if (IsCompanyCurrencies) { LeaveCompanyCurrencies(() => _ = OpenCompanySection(key)); return Task.CompletedTask; }
         if (HasCompanyChanges)
         {
             RequestDiscard(() => { DiscardCompanyChanges(); _ = OpenCompanySection(key); });
@@ -98,7 +96,7 @@ public sealed partial class MainViewModel
         }
         message = ""; Secrets?.Clear();
         companySection = key;
-        if (item.OpensScreen) return OpenCurrencies(true);
+        if (key == CompanySections.Currencies) return Run(ShowCompanyCurrencies);
         ChangedAll();
         return Task.CompletedTask;
     }
@@ -115,12 +113,11 @@ public sealed partial class MainViewModel
 
     public WorkspaceOperation[] CompanySectionOperations => !IsDataPortSettings ? [] : [
         .. CompanyPartOf(),
-        .. CompanySectionItem.OpensScreen ? [] : new[] { DocumentOperation("Odśwież", "RefreshCompanySettings", () => Fire(RefreshDataPortStatus), () => true, gap: true) },
+        DocumentOperation("Odśwież", "RefreshCompanySettings", () => Fire(RefreshDataPortStatus), () => true, gap: true),
         CloseOperation("CloseCompanySettings", CloseDataPortSettings, "Zamknij (Esc)")];
 
     private WorkspaceOperation[] CompanyPartOf() => companySection switch
     {
-        CompanySections.Currencies => [DocumentOperation("Otwórz", "OpenCompanyScreen", () => Fire(() => OpenCompanySection(CompanySections.Currencies)), () => true)],
         CompanySections.TaxOffices => [DocumentOperation("Zapisz", "SaveTaxSettings", () => Fire(TaxSettings.Save), () => TaxSettings is { CanEdit: true, IsOfficesDirty: true })],
         CompanySections.TaxForm => [DocumentOperation("Dodaj wpis", "AddTaxYear", TaxSettings.AddTaxYear, () => TaxSettings.CanEdit, hint: "Nowa forma opodatkowania od podanego miesiąca. Każdy wpis zapisuje się osobno.")],
         CompanySections.VatDeduction => [DocumentOperation("Dodaj rok", "AddVatDeductionProportion", TaxSettings.AddVatDeductionProportionYear, () => TaxSettings.CanEdit, hint: "Każdy rok zapisuje się osobno.")],
