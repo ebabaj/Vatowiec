@@ -135,7 +135,8 @@ public sealed class DocumentSaleSqlTests
         await sale.Line(other, 1, "Name", "odlew"); await sale.Line(other, 1, "Quantity", "2", "1"); await sale.Line(other, 1, "UnitPriceNet", "50");
         var typed = await sale.Type(other, DocumentFields.NetTotal, "90", "100");
         Assert.Equal((90m, 20.7m, 110.7m), (typed.Item.NetTotal!.Value, typed.Item.VatTotal!.Value, typed.Item.TotalAmount!.Value));
-        Assert.Contains(typed.Messages, m => m.Contains("100,00 netto"));
+        // Cena idzie za wpisaną wartością (§11.31), więc uwagi o różnicy między ceną a wartością nie ma.
+        Assert.Equal(45m, typed.Item.FirstLineUnitPriceNet); Assert.DoesNotContain(typed.Messages, m => m.Contains("100,00 netto"));
     }
 
     // Faktura zapisana z kwotami w pozycji, ale bez podsumowania VAT, wartości brutto i rejestru: kończy ją wybór rejestru albo zapis formularza.

@@ -21,6 +21,17 @@ public sealed class DocumentNumberSequenceTests
         Assert.Equal("1/11/2026", Next("2026-11-02", monthly));
     }
 
+    // W styczniu jedynka z pierwszego numeru pasuje też do miesiąca; liczba równa rokowi nie jest wtedy licznikiem.
+    [Fact]
+    public void FirstNumberOfJanuary_IsContinued()
+    {
+        Assert.Equal("2/2027", Next("2027-01-02", ("1/2027", "2027-01-01")));
+        Assert.Equal("FV 2/27", Next("2027-01-02", ("FV 1/27", "2027-01-01")));
+        Assert.Equal("6/2027", Next("2027-06-02", ("4/2027", "2027-04-01"), ("5/2027", "2027-05-01")));
+        // Licznik i miesiąc są tu nie do odróżnienia — numer wpisuje użytkownik.
+        Assert.Null(Next("2027-01-02", ("1/1/2027", "2027-01-01")));
+    }
+
     [Fact]
     public void AmbiguousNumbers_GiveNothing()
     {

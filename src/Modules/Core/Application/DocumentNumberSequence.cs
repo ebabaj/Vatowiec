@@ -28,6 +28,8 @@ public static partial class DocumentNumberSequence
             rows.Add(new([.. texts.Select(t => int.Parse(t, CultureInfo.InvariantCulture))], texts, x.Date));
         }
         var layouts = Layouts(rows[0].Values.Length).Where(l => Fits(l, rows)).ToArray();
+        // „1/2027” ze stycznia: jedynka pasuje też do miesiąca, ale liczba równa rokowi we wszystkich numerach jest rokiem, a nie licznikiem.
+        if (layouts.Length > 1) layouts = [.. layouts.Where(l => l.Contains(Role.Year) || !rows.All(x => IsYear(x, Array.IndexOf(l, Role.Counter))))];
         return layouts is [var layout] && Counter(layout, rows, date) is { } counter ? Format(numbers[0].Number.Trim(), layout, rows, counter, date) : null;
     }
 
@@ -46,11 +48,14 @@ public static partial class DocumentNumberSequence
     private static bool Fits(Role[] layout, List<Parsed> rows) =>
         rows.All(x => layout.Select((role, i) => role switch
         {
-            Role.Year => x.Texts[i].Length == 4 && x.Values[i] == x.Date.Year || x.Texts[i].Length == 2 && x.Values[i] == x.Date.Year % 100,
+            Role.Year => IsYear(x, i),
             Role.Month => x.Texts[i].Length <= 2 && x.Values[i] == x.Date.Month,
             _ => true
         }).All(ok => ok)) &&
         rows.GroupBy(x => (Month: layout.Contains(Role.Month) ? x.Date.Month : 0, Counter: Count(layout, x))).All(g => g.Count() == 1);
+
+    private static bool IsYear(Parsed row, int place) =>
+        row.Texts[place].Length == 4 && row.Values[place] == row.Date.Year || row.Texts[place].Length == 2 && row.Values[place] == row.Date.Year % 100;
 
     private static int Count(Role[] layout, Parsed row) => row.Values[Array.IndexOf(layout, Role.Counter)];
 

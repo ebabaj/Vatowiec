@@ -36,7 +36,7 @@ public sealed class DeclarationSubmissionApiSqlTests
         await using (var db = tx.Context())
             (provision, _) = await new CompanyOperationRequests(db, clock).RequestProvision(new(admin.Id, admin.UserName!),
                 Guid.NewGuid(), "Firma fikcyjna wysyłki API " + Guid.NewGuid().ToString("N")[..8], "LocalWindows", Server, default);
-        var fileStore = CompanyDatabaseNames.FileStore(provision.DatabaseName, clock.GetUtcNow().Year);
+        var fileStore = CompanyDatabaseNames.FileStore(provision.DatabaseName, DeclarationSqlTests.JpkYear);
         try
         {
             await using (var db = tx.Context())

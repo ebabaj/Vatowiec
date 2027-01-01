@@ -325,6 +325,8 @@ public sealed class DeclarationSqlTests
     }
 
     // Fikcyjny plik JPK_V7M(3): nagłówek, podmiot i część deklaracyjna (P_39, P_51), bez ewidencji.
+    // Plik trafia do bazy plików roku deklaracji, a nie roku, w którym działa test.
+    internal const int JpkYear = 2026;
     internal const string Jpk = """
         <?xml version="1.0" encoding="UTF-8"?>
         <tns:JPK xmlns:tns="http://crd.gov.pl/wzor/2025/12/19/14090/">

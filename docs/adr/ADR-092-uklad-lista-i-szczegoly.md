@@ -689,6 +689,8 @@ ryczałtu program wpisuje sam, bez osobnego zatwierdzania.
 
 - **Program nie zgaduje.** Gdy wcześniejsze dokumenty mają różne wartości albo układu numeru nie da się ustalić, pole zostaje puste. Wartości wpisanej
   ani wyczyszczonej przez użytkownika w tej samej zmianie program nie zmienia.
+- **Pierwsze numery roku (2027-01-01).** „1/2027” ze stycznia pasuje do dwóch układów: licznik i rok albo miesiąc i licznik 2027. Liczba równa rokowi we wszystkich numerach jest rokiem,
+  więc następny numer to „2/2027”. Przy „1/1/2027” licznika od miesiąca nie da się odróżnić i numer wpisuje użytkownik.
 - Do ewidencji VAT dokument trafia w chwili, w której staje się kompletny (nabywca, data, podsumowanie VAT). Wycofanego z ewidencji program nie
   wpisuje ponownie. Zamknięty miesiąc albo zwolnienie z VAT: bez wpisu; o zamkniętym miesiącu program mówi.
 - Uzupełnianie nie zatrzymuje wpisanej wartości: gdy serwer go odmówi albo użytkownik nie zgodzi się na jego skutek, klient zapisuje samą wartość
