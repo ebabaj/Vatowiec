@@ -95,3 +95,20 @@ Bez przedłużenia od 1 stycznia wraca 23%, więc stawkę paliwa w kartotece tow
 **Paliwa (zastępuje „Otwarte” z §5):** 8% obowiązuje do 31.01.2027. Stawkę paliwa w kartotece towarów trzeba zmienić na 23%
 dopiero od 1.02.2027, o ile termin nie zostanie znowu przesunięty. Listy towarów z § 11c nie było w pobranym materiale
 (rozporządzenie bazowe ma tekst sprzed dodania tego paragrafu); to, że chodzi o paliwa, wynika z §5 (Dz.U. 2026 poz. 1288).
+
+## 8. Zgłoszenia #17–#19 — wynik sprawdzenia (2027-01-01)
+
+| Akt | Czego dotyczy | Program |
+|---|---|---|
+| Dz.U. 2026 poz. 1804 (#18 i #19) | świadczenia opieki zdrowotnej: taryfy, kontrole NFZ, czas pracy i wynagrodzenia osób wykonujących zawody medyczne; w art. 193 nowe brzmienie wykroczeń, także dotyczących składki; od 31.01.2027 | bez wpływu, odliczanie składki zdrowotnej się nie zmienia |
+| Dz.U. 2026 poz. 1814 (#19) | refundacja leków i prawo farmaceutyczne; od 1.01.2027, część później | bez wpływu, składki zdrowotnej nie dotyczy |
+| Dz.U. 2026 poz. 1811 § 1 pkt 1, pkt 2 lit. a tiret drugie, pkt 5 (#17) | z deklaracji i ewidencji JPK_V7 znika podatek od wewnątrzwspólnotowego nabycia środków transportu (dotąd P_35 i K_35), także z pomniejszeń podatku należnego; od okresów od 1.01.2027 | **wymaga zmiany programu i decyzji właściciela** — pozycja zostaje poza `known.json` |
+| Dz.U. 2026 poz. 1811 § 1 pkt 2 lit. a tiret pierwsze, lit. b i pkt 3 (#17) | import towarów z art. 33a: obok zgłoszenia celnego także zgłoszenie uzupełniające i rozliczenie zamknięcia | bez zmian w programie, numer, datę i kontrahenta wpisuje użytkownik |
+| Dz.U. 2026 poz. 1811 § 1 pkt 2 lit. c (#17) | GTU_05, GTU_06 i GTU_08: nowe numery pozycji załącznika nr 15 | bez zmian, słownik GTU wskazuje przepis bez numerów pozycji |
+| Dz.U. 2026 poz. 1811 § 1 pkt 4 (#17) | § 11b rozporządzenia: termin z 31.12.2026 na 30.06.2030, bez słów „w systemie elektroenergetycznym” | bez zmian, w programie nie ma tego terminu; samej treści § 11b nie było w pobranym materiale (tekst bazowy sprzed jego dodania) |
+
+**Otwarte (Dz.U. 2026 poz. 1811):** program nie wypełnia K_35 sam, ale pozwala go wpisać w ewidencji każdego miesiąca,
+a plik pomniejsza wtedy P_38 o P_35 (`JpkV7DeclarationCalculator`, `JpkV7Fields.SaleTaxMinus`). Za okresy od stycznia 2027
+dałoby to zaniżony podatek należny. Propozycja: jak dla pola spoza wzoru miesiąca (`JpkV7Fields.MissingField`) — nie przyjmować
+K_35 od okresu 202701 i wstrzymywać plik z taką kwotą; do tego opisy w `VatEntryContracts` i `JpkVatContracts`. Wzór XSD
+JPK_V7(3) nadal ma P_35 i K_35 jako pola nieobowiązkowe.
