@@ -468,7 +468,7 @@
             </StackPanel>
           </Border>
           <TabControl x:Name="ContractorTabs" SelectionChanged="ContractorTabSelectionChanged" Classes="cardTabs" SelectedIndex="{Binding Card.SelectedTab, Mode=TwoWay}" Margin="0,6,0,0" AutomationProperties.AutomationId="ContractorTabs">
-            <TabItem Header="Dane główne" IsVisible="{Binding Card.IsMainTabAvailable}"/><TabItem Header="Adresy"/><TabItem Header="Kontakty"/><TabItem Header="Rachunki"/><TabItem Header="Historia nazwy" IsEnabled="{Binding Card.HasSavedContractor}"/><TabItem Header="Warunki płatności"/><TabItem Header="Weryfikacje"/><TabItem Header="Historia zmian" IsEnabled="{Binding Card.HasSavedContractor}"/>
+            <TabItem Header="Dane główne" IsVisible="{Binding Card.IsMainTabAvailable}"/><TabItem Header="Adresy"/><TabItem Header="Kontakty"/><TabItem Header="Rachunki"/><TabItem Header="Historia nazwy" IsEnabled="{Binding Card.HasSavedContractor}"/><TabItem Header="Warunki płatności"/><TabItem Header="Weryfikacje"/><TabItem Header="Historia zmian" IsEnabled="{Binding Card.HasSavedContractor}"/><TabItem Header="Naprawa numeru" IsVisible="{Binding Card.IsNumberRepairTab}"/>
           </TabControl>
         </StackPanel>
         <ScrollViewer Grid.Row="1" IsVisible="{Binding Card.IsContractorForm}" HorizontalScrollBarVisibility="Disabled">
@@ -764,6 +764,43 @@
             </StackPanel></ScrollViewer>
           </Border>
         </Grid>
+        <!-- ADR-112: naprawa błędnie zapisanego numeru — numery, zakres i skutki; działania w kolumnie po prawej. -->
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding Card.IsNumberRepairTab}" HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="NumberRepairScroll">
+          <StackPanel MaxWidth="860" HorizontalAlignment="Left" Spacing="8" Margin="0,0,16,12" DataContext="{Binding Card.NumberRepair}" x:DataType="vm:ContractorNumberRepairViewModel">
+            <TextBlock Classes="cardSection" Text="Naprawa numeru tego samego podmiotu" Margin="0"/>
+            <TextBlock Classes="cardHint" TextWrapping="Wrap" Text="Numer trafił w złe pole albo jest w nim błąd. Jeżeli to inny podmiot, załóż nowego kontrahenta."/>
+            <TextBlock Text="{Binding CurrentText}" TextWrapping="Wrap" AutomationProperties.AutomationId="NumberRepairCurrent"/>
+            <TextBlock Text="{Binding SuggestionText}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" IsVisible="{Binding SuggestionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="NumberRepairSuggestion"/>
+            <WrapPanel>
+              <StackPanel Classes="field"><TextBlock Text="NIP / nr podatkowy"/><TextBox Text="{Binding TaxId, Mode=TwoWay}" MaxLength="100" Width="220" AutomationProperties.AutomationId="NumberRepairTaxId"/></StackPanel>
+              <StackPanel Classes="field"><TextBlock Text="Numer VAT UE (z prefiksem)"/><TextBox x:Name="NumberRepairVatEuIdInput" Text="{Binding VatEuId, Mode=TwoWay}" MaxLength="100" Width="220" AutomationProperties.AutomationId="NumberRepairVatEuId"/></StackPanel>
+            </WrapPanel>
+            <WrapPanel>
+              <StackPanel Classes="field"><TextBlock Text="Co poprawić"/><ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding Scope, Mode=TwoWay}" Width="440" AutomationProperties.AutomationId="NumberRepairScope"/></StackPanel>
+              <StackPanel Classes="field" IsVisible="{Binding IsFromDate}"><TextBlock Text="Dokumenty wystawione od"/><CalendarDatePicker SelectedDate="{Binding From, Mode=TwoWay}" Width="150" AutomationProperties.AutomationId="NumberRepairFrom"/></StackPanel>
+            </WrapPanel>
+            <TextBlock Classes="cardHint" TextWrapping="Wrap" IsVisible="{Binding !HasPreview}" Text="Wybierz „Pokaż skutki” — program policzy dokumenty i pokaże, co się zmieni. Niczego wtedy nie zapisuje."/>
+            <StackPanel Spacing="8" IsVisible="{Binding HasPreview}">
+              <TextBlock Classes="cardSection" Text="Skutki"/>
+              <SelectableTextBlock Text="{Binding ChangeText}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="NumberRepairChange"/>
+              <TextBlock Text="{Binding KindText}" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding CountText}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="NumberRepairCount"/>
+              <ItemsControl ItemsSource="{Binding Consequences}" AutomationProperties.AutomationId="NumberRepairConsequences"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+              <StackPanel Spacing="6" IsVisible="{Binding HasWarnings}">
+                <TextBlock Text="{Binding WarningText}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" AutomationProperties.AutomationId="NumberRepairWarnings"/>
+                <CheckBox Content="Zapisz mimo ostrzeżeń" IsChecked="{Binding AcceptWarnings, Mode=TwoWay}" AutomationProperties.AutomationId="NumberRepairAcceptWarnings"/>
+              </StackPanel>
+              <StackPanel Spacing="6" IsVisible="{Binding NeedsConfirmation}">
+                <CheckBox Content="Potwierdzam: to ten sam podmiot, a w jego numerze był błąd" IsChecked="{Binding SameEntity, Mode=TwoWay}" AutomationProperties.AutomationId="NumberRepairSameEntity"/>
+                <StackPanel Classes="field"><TextBlock Text="Skąd to wiadomo *"/><TextBox Text="{Binding Reason, Mode=TwoWay}" MaxLength="500" Width="660" TextWrapping="Wrap" AutomationProperties.AutomationId="NumberRepairReason"/></StackPanel>
+              </StackPanel>
+              <StackPanel Spacing="6" IsVisible="{Binding HasDocuments}">
+                <TextBlock Classes="cardSection" Text="Dokumenty"/>
+                <ListBox ItemsSource="{Binding Documents}" MaxHeight="260" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="NumberRepairDocuments"><ListBox.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate></ListBox>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
         <Grid Grid.Row="1" IsVisible="{Binding Card.IsVerificationsTab}" ColumnDefinitions="2*,3*" ColumnSpacing="24">
           <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
             <TextBlock Classes="cardSection" Text="Historia sprawdzeń" Margin="0" ToolTip.Tip="Historia jest niezmienna; każde sprawdzenie dodaje nowe zdarzenie. TEST/MOCK nie potwierdzają rzeczywistej rejestracji. DataPort to pośrednik danych GUS (możliwy cache)."/>

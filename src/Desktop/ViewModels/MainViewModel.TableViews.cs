@@ -183,6 +183,15 @@ public sealed partial class MainViewModel
             }
             if (card.IsMainTab) list.Add(Op("Sprawdź numery", "ValidateIdentifiers", () => _ = card.CheckIdentifiers(), () => card.CanModifyContractor));
         }
+        // ADR-112: błędnie zapisany numer kontrahenta z dokumentami — podgląd skutków i zapis na osobnej zakładce.
+        if (card.IsNumberRepairTab && card.NumberRepair is { } repair)
+        {
+            list.Add(Op("Pokaż skutki", "NumberRepairPreview", () => _ = repair.Preview(), () => true, gap: list.Count > 0));
+            list.Add(Op("Zapisz naprawę (Ctrl+S)", "NumberRepairSave", () => _ = repair.Save(), () => repair.CanSave));
+            list.Add(Op("Sprawdź w VIES", "NumberRepairVies", () => _ = repair.CheckVies(), () => card.CanVerify));
+            list.Add(Op("Anuluj naprawę", "NumberRepairCancel", () => card.SelectedTab = card.IsContractorReadOnly ? ContractorCardViewModel.AddressesTab : ContractorCardViewModel.MainTab, () => true));
+        }
+        else if (card.CanRepairNumber) list.Add(Op("Napraw numer…", "NumberRepair", () => card.SelectedTab = ContractorCardViewModel.NumberRepairTab, () => true));
         // ADR-060: pozycje (adresy, kontakty, rachunki) — dodanie (w podglądzie przechodzi w edycję),
         // szczegóły zaznaczonej, odświeżenie listy.
         if (card.IsDetailTab && card.HasSavedContractor)
@@ -217,11 +226,14 @@ public sealed partial class MainViewModel
         }
         if (card.IsChangesTab && card.HasSavedContractor) list.Add(Op("Odśwież", "RefreshContractorChanges", () => _ = card.LoadChanges(), () => true, gap: list.Count > 0));
         if (card is { HasSavedContractor: true, IsCardFromDocument: false }) list.AddRange(ContractorDocumentsOperation(list.Count > 0));
-        list.Add(Op("Sprawdź w GUS", "VerifyGus", () => _ = card.VerifyRegistry("Gus"), () => card.CanVerify, gap: true));
-        list.Add(Op("Sprawdź na białej liście MF", "VerifyMfTaxpayer", () => _ = card.VerifyRegistry("MfTaxpayer"), () => card.CanVerify));
-        list.Add(Op("Sprawdź w VIES", "VerifyVies", () => _ = card.VerifyRegistry("Vies"), () => card.CanVerify));
-        if (card.IsVerificationsTab) list.Add(Op("Sam status VAT (MF)", "VerifyMfStatus", () => _ = card.VerifyRegistry("MfStatus"), () => card.CanVerify));
-        list.Add(Op("Sprawdź w DataPort", "VerifyDataPort", () => _ = card.VerifyRegistry("DataPort"), () => card.CanVerify));
+        if (!card.IsNumberRepairTab)
+        {
+            list.Add(Op("Sprawdź w GUS", "VerifyGus", () => _ = card.VerifyRegistry("Gus"), () => card.CanVerify, gap: true));
+            list.Add(Op("Sprawdź na białej liście MF", "VerifyMfTaxpayer", () => _ = card.VerifyRegistry("MfTaxpayer"), () => card.CanVerify));
+            list.Add(Op("Sprawdź w VIES", "VerifyVies", () => _ = card.VerifyRegistry("Vies"), () => card.CanVerify));
+            if (card.IsVerificationsTab) list.Add(Op("Sam status VAT (MF)", "VerifyMfStatus", () => _ = card.VerifyRegistry("MfStatus"), () => card.CanVerify));
+            list.Add(Op("Sprawdź w DataPort", "VerifyDataPort", () => _ = card.VerifyRegistry("DataPort"), () => card.CanVerify));
+        }
         list.Add(new(card.IsCardFromDocument ? "Wróć do dokumentu (Esc)" : "Zamknij (Esc)", new WorkspaceCommand(CancelEditor, () => CanInteract), "CancelContractor", true, IsClose: true));
         return [.. list];
     }

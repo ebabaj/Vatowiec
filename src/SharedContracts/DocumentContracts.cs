@@ -112,8 +112,8 @@ public sealed record DocumentPartyView(int ContractorId, string? Name, string? A
         (CorrespondenceAddress is { Length: > 0 } k ? $" · do korespondencji: {k}" : "");
 }
 
-// ADR-061: dane stron dla niezapisanego jeszcze wyboru w formularzu dokumentu (te same reguły co PartyViews).
-public sealed record DocumentPartyViewsRequest(int[] ContractorIds, DateOnly? IssueDate = null);
+// ADR-061: dane stron dla niezapisanego jeszcze wyboru w formularzu dokumentu (te same reguły co PartyViews). DocumentId — dokument już zapisany (ADR-112).
+public sealed record DocumentPartyViewsRequest(int[] ContractorIds, DateOnly? IssueDate = null, int? DocumentId = null);
 
 // ADR-065: wizualizacja PDF dokumentu. Dokument pobrany z KSeF (powiązany ze skrzynką) — oryginał XML z KSeF;
 // pozostałe — plik FA(3) zbudowany wyłącznie z tabel dokumentów, gdy ma dane wymagane przez wzór.

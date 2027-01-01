@@ -206,6 +206,7 @@ public partial class MainWindow : Window, IProgramWindow
             else if (card.IsDetailTab && card.IsDetailEditing && card.CanEditDetails)
                 (card.IsBankTab ? DetailAccountNumberInput : card.IsContactsTab ? DetailNameInput : (Control)DetailStreetInput).Focus(NavigationMethod.Tab);
             else if (card.IsDetailTab && DetailRowsList.IsEffectivelyVisible && DetailRowsList.ItemCount > 0) FocusRow(DetailRowsList);
+            else if (card.IsNumberRepairTab) NumberRepairVatEuIdInput.Focus(NavigationMethod.Tab);
             else if (card.IsNameEditing) NameHistoryNameInput.Focus(NavigationMethod.Tab);
             else if (card.IsHistoryTab && CardHistoryList.IsEffectivelyVisible && CardHistoryList.ItemCount > 0) FocusRow(CardHistoryList);
             else ContractorTabs.Focus(NavigationMethod.Tab);
@@ -709,6 +710,12 @@ public partial class MainWindow : Window, IProgramWindow
                 if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; if (card.Finance is { } finance) await finance.SaveTradeTerms(); }
                 else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; card.Finance?.NewCreditLimit(); }
                 else if (e.Key == Key.F2) { e.Handled = true; card.Finance?.EditCreditLimit(); }
+                else if (e.Key == Key.Escape) { e.Handled = true; model.CancelEditor(); }
+                return;
+            }
+            if (card is { IsNumberRepairTab: true, NumberRepair: { } repair })
+            {
+                if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await repair.Save(); }
                 else if (e.Key == Key.Escape) { e.Handled = true; model.CancelEditor(); }
                 return;
             }

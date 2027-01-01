@@ -127,7 +127,12 @@ public static class ContractorIdentity
         _ => field
     };
 
-    public static string LockedMessage(IEnumerable<string> fields) =>
-        $"Kontrahent występuje na dokumentach — {string.Join(", ", fields.Select(Label))} to jego tożsamość i nie można go zmienić. " +
-        "Jeśli numer jest błędny, załóż nowego kontrahenta z poprawnym numerem (dokumenty zostają przy dotychczasowym).";
+    // ADR-112: błędny zapis numeru tego samego podmiotu poprawia osobna operacja na karcie; inny podmiot to zawsze nowy kontrahent. IDWew ta operacja nie zmienia.
+    public static string LockedMessage(IEnumerable<string> fields)
+    {
+        var all = fields.ToArray();
+        return $"Kontrahent występuje na dokumentach — {string.Join(", ", all.Select(Label))} to jego tożsamość i tutaj się nie zmienia. " +
+            (all.Any(x => x != "KsefIdWew") ? "Błędnie zapisany numer tego samego podmiotu poprawia „Napraw numer…” na karcie kontrahenta. " : "") +
+            "Jeżeli to inny podmiot, załóż nowego kontrahenta (dokumenty zostają przy dotychczasowym).";
+    }
 }

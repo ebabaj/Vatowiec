@@ -66,12 +66,14 @@ public static class DocumentFaSource
             .Where(x => ids.Contains(x.ContractorId) && (x.AddressTypeId == RegisteredAddress || x.AddressTypeId == CorrespondenceAddress)).ToListAsync(ct);
         FaAddress? Address(int id, int type, DateOnly on) => ContractorHistory.AddressOn(addresses.Where(x => x.ContractorId == id), type, on) is { } a
             ? new FaAddress(a.CountryCode, a.Street, a.BuildingNo, a.ApartmentNo, a.PostalCode, a.City) : null;
+        var kept = await KeptPartyNumbers.Read(db, [documentId], ct);
         var faParties = new List<FaParty>();
         foreach (var party in parties)
         {
             if (!roles.TryGetValue(party.PartyRoleId, out var role) || !contractors.TryGetValue(party.ContractorId, out var c)) continue;
             var on = role.FaElement is "Podmiot1K" or "Podmiot2K" ? correctedDay : day;
-            faParties.Add(new FaParty(role.Name ?? role.Code, role.FaElement, role.FaRoleCode, new FaContractor(c.CountryCode, c.TaxId, c.VatEuId, c.KsefIdWew,
+            var old = kept.Of(documentId, c.Id);
+            faParties.Add(new FaParty(role.Name ?? role.Code, role.FaElement, role.FaRoleCode, new FaContractor(c.CountryCode, old is null ? c.TaxId : old.TaxId, old is null ? c.VatEuId : old.VatEuId, c.KsefIdWew,
                 c.EoriNumber, ContractorHistory.NameOn(names.Where(x => x.ContractorId == c.Id), on)?.Name,
                 Address(c.Id, RegisteredAddress, on), Address(c.Id, CorrespondenceAddress, on), c.Regon, c.Krs, c.Bdo), party.Share));
         }

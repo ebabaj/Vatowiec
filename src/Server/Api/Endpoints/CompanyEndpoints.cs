@@ -43,6 +43,7 @@ public static class CompanyEndpoints
         group.MapLumpSum();
         group.MapAssets();
         group.MapContractorNames();
+        group.MapContractorNumberRepair();
         group.MapContractorChanges();
         group.MapContractorFinance();
         group.MapVerifications();

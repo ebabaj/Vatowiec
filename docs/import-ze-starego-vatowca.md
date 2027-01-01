@@ -63,7 +63,7 @@ Zakładka **Kontrahenci** pokazuje, co program zrobi z każdym kontrahentem:
 | Stan | Znaczenie |
 |---|---|
 | gotowy | zostanie przeniesiony |
-| do decyzji | ten sam numer lub nazwa u kilku kontrahentów albo kod powtórzony lub zajęty |
+| do decyzji | ten sam numer lub nazwa u kilku kontrahentów, kod powtórzony lub zajęty albo numer z kraju UE bez prefiksu |
 | czeka | najpierw zatwierdź kraj na zakładce **Słowniki** |
 | pominięty | ma decyzję „Nie przenoś” i zostaje tylko w starym programie |
 | przeniesiony | jest już w Vatowcu |
@@ -72,6 +72,10 @@ Zakładka **Kontrahenci** pokazuje, co program zrobi z każdym kontrahentem:
 1. Przy kontrahencie „do decyzji” wybierz pod tabelą, czy to nowy kontrahent, istniejący, czy ten sam co inny. Możesz też poprawić kod. Potem **Zapisz decyzję**.
 2. **Zatwierdź propozycje** przyjmuje wszystkie propozycje widoczne w tabeli, a gdy zaznaczysz kilka wierszy — tylko propozycje zaznaczonych.
 3. **Przenieś kontrahentów** zakłada karty „gotowych”. Pozostali poczekają, przycisku możesz użyć ponownie.
+
+**Numer z kraju UE bez prefiksu.** Gdy kontrahent z UE ma numer bez liter kraju (np. `123456789` zamiast `DE123456789`), program pyta, czy to numer VAT UE, czy krajowy numer
+podatkowy. Od tego zależy informacja VAT-UE i sprawdzanie w VIES. Jeżeli nie masz pewności, sprawdź numer na fakturze. Wiele takich wierszy zatwierdzisz naraz przez
+**Zatwierdź propozycje**. Numer przeniesiony wcześniej w złe miejsce poprawisz na karcie kontrahenta: [Napraw numer](contractors.md#naprawa-numeru).
 
 **Wiele kontrahentów albo dokumentów naraz**
 

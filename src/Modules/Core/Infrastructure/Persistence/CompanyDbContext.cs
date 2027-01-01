@@ -41,6 +41,7 @@ public sealed class CompanyDbContext(
     public DbSet<DocumentLine> DocumentLines => Set<DocumentLine>();
     public DbSet<DocumentVatSummary> DocumentVatSummaries => Set<DocumentVatSummary>();
     public DbSet<DocumentParty> DocumentParties => Set<DocumentParty>();
+    public DbSet<DocumentPartyNumber> DocumentPartyNumbers => Set<DocumentPartyNumber>(); // ADR-112
     public DbSet<DocumentPartyRole> DocumentPartyRoles => Set<DocumentPartyRole>();
     public DbSet<DocumentRelation> DocumentRelations => Set<DocumentRelation>();
     public DbSet<DocumentRelationKind> DocumentRelationKinds => Set<DocumentRelationKind>();
@@ -202,6 +203,7 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new DocumentLineConfiguration());
         modelBuilder.ApplyConfiguration(new DocumentVatSummaryConfiguration());
         modelBuilder.ApplyConfiguration(new DocumentPartyConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentPartyNumberConfiguration());
         modelBuilder.ApplyConfiguration(new DocumentPartyRoleConfiguration());
         modelBuilder.ApplyConfiguration(new DocumentRelationConfiguration());
         modelBuilder.ApplyConfiguration(new DocumentRelationKindConfiguration());
@@ -227,7 +229,7 @@ public sealed class CompanyDbContext(
         // Jak w pozostałych tabelach: odczyt tylko w zgodnym kontekście firmy.
         Filter<Document>(modelBuilder); Filter<DocumentKind>(modelBuilder); Filter<NumberingSeries>(modelBuilder);
         Filter<NumberingCounter>(modelBuilder); Filter<DocumentLine>(modelBuilder); Filter<DocumentVatSummary>(modelBuilder);
-        Filter<DocumentParty>(modelBuilder); Filter<DocumentPartyRole>(modelBuilder); Filter<DocumentRelation>(modelBuilder);
+        Filter<DocumentParty>(modelBuilder); Filter<DocumentPartyNumber>(modelBuilder); Filter<DocumentPartyRole>(modelBuilder); Filter<DocumentRelation>(modelBuilder);
         Filter<DocumentRelationKind>(modelBuilder); Filter<DocumentDescription>(modelBuilder); Filter<DocumentDescriptionKind>(modelBuilder);
         Filter<DocumentBankAccount>(modelBuilder); Filter<DocumentPayment>(modelBuilder); Filter<DocumentSettlement>(modelBuilder);
         Filter<DocumentExchangeRate>(modelBuilder); Filter<ExchangeRateKind>(modelBuilder); Filter<VatRate>(modelBuilder);

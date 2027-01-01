@@ -420,7 +420,7 @@ public sealed partial class DocumentsViewModel(IVatowiecApiClient api, Guid comp
     public Func<string?, CancellationToken, Task<IEnumerable<object>>> ProductPopulator => productPopulator ??= async (text, token) => await Cells.SearchProducts(text ?? "", token);
     private DocumentEditor Edit(DocumentEditor value)
     {
-        value.UsePartyLoader(request => api.DocumentPartyViews(companyId, request));
+        value.UsePartyLoader(request => api.DocumentPartyViews(companyId, request with { DocumentId = value.Response?.Id }));
         if (CanSearchContractors) value.UseBankAccountLoader(id => api.Details(companyId, id, "bank-accounts", 0, 100));
         value.UseProducts(Cells.SearchProducts, LoadProduct);
         value.UseOwn(OwnTable?.Invoke() ?? [], OwnLines?.Invoke() ?? []);

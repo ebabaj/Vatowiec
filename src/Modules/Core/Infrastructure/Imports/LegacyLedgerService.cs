@@ -189,10 +189,12 @@ public sealed class LegacyLedgerService(CompanyDbContext db, LegacyImportService
         var ksef = await db.Documents.AsNoTracking().Where(x => documentIds.Contains(x.Id) && x.KsefNumber != null).ToDictionaryAsync(x => x.Id, x => x.KsefNumber, ct);
 
         var rows = new List<(LegacyLedgerPlan Plan, object Row, Func<int> Id)>();
+        var kept = await KeptPartyNumbers.Read(db, documentIds, ct);
         foreach (var plan in portion)
         {
             var x = plan.Entry!;
             var party = x.ContractorId is { } id ? views.GetValueOrDefault((id, x.PartyDate)) : null;
+            if (party is not null && plan.DocumentId is { } document && kept.Of(document, x.ContractorId!.Value) is { } number) party = party with { TaxId = number.TaxId, VatEuId = number.VatEuId };
             switch (x.Target)
             {
                 case LegacyLedgerTargets.Kpir:

@@ -4058,6 +4058,38 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("DocumentParties", "doc");
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.DocumentPartyNumber", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ContractorId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TaxId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("VatEuId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContractorId");
+
+                    b.HasIndex("DocumentId", "ContractorId")
+                        .IsUnique();
+
+                    b.ToTable("DocumentPartyNumbers", "doc");
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.DocumentPartyRole", b =>
                 {
                     b.Property<int>("Id")
@@ -6104,6 +6136,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<bool?>("IsVatEu")
+                        .HasColumnType("bit");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -10215,6 +10250,21 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .WithMany()
                         .HasForeignKey("PartyRoleId")
                         .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.DocumentPartyNumber", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Contractor", null)
+                        .WithMany()
+                        .HasForeignKey("ContractorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

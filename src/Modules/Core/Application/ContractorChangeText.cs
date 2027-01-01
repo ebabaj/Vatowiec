@@ -32,7 +32,8 @@ public static class ContractorChangeText
             ("AccountHolderName", "Właściciel"), ("Name", "Nazwa"), ("IsDefault", "Domyślny"), ("IsActive", "Status"), ("Notes", "Uwagi")],
         ["ContractorTradeTerms"] = [("PaymentDays", "Termin płatności (dni)"), ("PaymentMethodCode", "Sposób płatności"), ("CurrencyCode", "Waluta"),
             ("DiscountPercent", "Rabat (%)"), ("Notes", "Uwagi")],
-        ["ContractorCreditLimit"] = [("CurrencyCode", "Waluta"), ("Amount", "Kwota limitu"), ("IsActive", "Status")]
+        ["ContractorCreditLimit"] = [("CurrencyCode", "Waluta"), ("Amount", "Kwota limitu"), ("IsActive", "Status")],
+        ["ContractorNumberRepair"] = [("Scope", "Zakres"), ("From", "Dokumenty od"), ("Changed", "Zmienione dokumenty"), ("Kept", "Dokumenty z dawnym numerem"), ("Reason", "Ustalenie")]
     };
 
     public static ContractorChangeItem[] Rows(ContractorChangeEvent change, ContractorChangeNames names, bool withPesel)
@@ -59,6 +60,7 @@ public static class ContractorChangeText
         {
             "Contractor" => "Dane główne",
             "ContractorName" => "Historia nazwy",
+            "ContractorNumberRepair" => "Naprawa numeru",
             "ContractorAddress" => With("Adres", Value(data, "AddressTypeId", names)),
             "ContractorContact" => With("Kontakt", Join(" ", Value(data, "FirstName", names), Value(data, "Name", names))),
             "ContractorBankAccount" => With("Rachunek", Value(data, "AccountNumber", names)),
@@ -96,7 +98,8 @@ public static class ContractorChangeText
             "PaymentMethodCode" => names.PaymentMethods.GetValueOrDefault(value.GetString() ?? "") ?? "(pozycja usunięta ze słownika)",
             "IsActive" => value.ValueKind == JsonValueKind.True ? "aktywny" : "nieaktywny",
             "IsDefault" or "IsRelatedParty" or "VatByReceipt" => value.ValueKind == JsonValueKind.True ? "tak" : "nie",
-            "ValidFrom" or "BirthDate" => DateOnly.TryParseExact(value.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            "Scope" => NumberRepairScopes.Label(value.GetString()),
+            "ValidFrom" or "BirthDate" or "From" => DateOnly.TryParseExact(value.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
                 ? day == ContractorNameItem.Always ? "od zawsze" : day.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : value.GetString(),
             "Phone" => PhoneNumberService.FormatForDisplay(value.GetString()),
             "OwnerTerms" => Terms(value),

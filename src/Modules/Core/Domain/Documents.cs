@@ -149,6 +149,16 @@ public sealed class DocumentParty
     public decimal? Share { get; set; }
 }
 
+// ADR-112: numer, przy którym dokument został po naprawie numeru na karcie kontrahenta. Bez wiersza obowiązuje numer z karty.
+public sealed class DocumentPartyNumber
+{
+    public int Id { get; private set; }
+    public int DocumentId { get; set; }
+    public int ContractorId { get; set; }
+    public string? TaxId { get; set; }
+    public string? VatEuId { get; set; }
+}
+
 public sealed class DocumentPartyRole : ITrackedEntity
 {
     public int Id { get; private set; }

@@ -49,7 +49,7 @@ public static class DocumentStore
             .Select(x => new { x.DocumentLineId, Value = new OwnValue(x.Name, x.Amount, x.Text, x.Date) }).ToArrayAsync(ct);
         return new DocumentResponse(d.Id, companyId, data, d.NumberNormalized, d.CreatedAtUtc, d.UpdatedAtUtc, Convert.ToBase64String(d.RowVersion))
         {
-            PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct),
+            PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct, id),
             BankAccountViews = await BankAccountViews(db, data.BankAccounts ?? [], ct),
             LineIds = lineIds,
             OwnValues = [.. own.Where(x => x.DocumentLineId is null).Select(x => x.Value)],
@@ -74,14 +74,18 @@ public static class DocumentStore
     // ADR-050: nazwa i adresy (rejestrowy, korespondencyjny) stron na dzień wystawienia dokumentu;
     // dokument bez daty wystawienia — na dziś. Dane z historii kartoteki, nie z treści faktury.
     public static async Task<DocumentPartyView[]> PartyViews(CompanyDbContext db, int? author, DocumentPartyData[] parties, DateOnly? issueDate,
-        CancellationToken ct) =>
-        await PartyViews(db, parties.Select(x => x.ContractorId).Prepend(author ?? -1), issueDate, ct);
+        CancellationToken ct, int? document = null) =>
+        await PartyViews(db, parties.Select(x => x.ContractorId).Prepend(author ?? -1), issueDate, ct, document);
 
-    public static async Task<DocumentPartyView[]> PartyViews(CompanyDbContext db, IEnumerable<int> contractorIds, DateOnly? issueDate, CancellationToken ct)
+    // document — zapisany dokument, którego dotyczą strony: numer zachowany na nim (ADR-112) ma pierwszeństwo przed numerem z karty.
+    public static async Task<DocumentPartyView[]> PartyViews(CompanyDbContext db, IEnumerable<int> contractorIds, DateOnly? issueDate, CancellationToken ct, int? document = null)
     {
         var ids = contractorIds.Where(x => x >= 0).Distinct().ToArray();
         var views = await PartyViews(db, ids.Select(id => (id, issueDate)), ct);
-        return [.. ids.Select(id => views.GetValueOrDefault((id, issueDate))).OfType<DocumentPartyView>()];
+        var found = ids.Select(id => views.GetValueOrDefault((id, issueDate))).OfType<DocumentPartyView>();
+        if (document is not { } saved) return [.. found];
+        var kept = await KeptPartyNumbers.Read(db, [saved], ct);
+        return [.. found.Select(x => kept.Apply(saved, x))];
     }
 
     // ADR-109: strony wielu dokumentów, każda na swój dzień, trzema zapytaniami łącznie — bez osobnych zapytań dla każdej daty wystawienia.

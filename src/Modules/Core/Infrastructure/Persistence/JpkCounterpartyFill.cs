@@ -105,8 +105,9 @@ public sealed class JpkCounterpartyFill(CompanyDbContext db, TimeProvider clock)
                               }).ToListAsync(ct);
             var known = rows.Where(x => x.Party is not null).ToList();
             var views = await DocumentStore.PartyViews(db, known.Select(x => (x.Party!.Value, x.IssueDate)), ct);
+            var kept = await KeptPartyNumbers.Read(db, known.Select(x => x.Id), ct);
             foreach (var x in known)
-                if (views.GetValueOrDefault((x.Party!.Value, x.IssueDate)) is { } view) result[x.Id] = new(view.CountryCode, view.TaxId, view.VatEuId, view.Name, view.Address);
+                if (views.GetValueOrDefault((x.Party!.Value, x.IssueDate)) is { } card && kept.Apply(x.Id, card) is var view) result[x.Id] = new(view.CountryCode, view.TaxId, view.VatEuId, view.Name, view.Address);
         }
         return result;
     }

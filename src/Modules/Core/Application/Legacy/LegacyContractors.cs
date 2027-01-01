@@ -21,6 +21,8 @@ public sealed record LegacyContractor(string Key, byte[] Hash, string Name, stri
     LegacyName[] Names, LegacyAddress[] Addresses, LegacyAccount[] Accounts, LegacyContact? Contact, string[] Warnings, string[] Remarks)
 {
     public string? Number => VatEuId ?? TaxId;
+    // ADR-112: numer zapisany bez prefiksu u kontrahenta z kraju UE, który z prefiksem pasuje do wzoru numeru VAT UE. Czym jest naprawdę, rozstrzyga użytkownik.
+    public string? SuggestedVatEuId { get; init; }
 }
 
 // ADR-080 §4.4: odczyt kartoteki starego programu (DK, DKA, KNTBNK). Niczego nie poprawia: czego nie da się przenieść wprost, trafia do uwag.
@@ -63,13 +65,15 @@ public static class LegacyContractors
             if (warning is not null) warnings.Add(warning);
             return result;
         }
-        // Polska — NIP; kraj UE — numer VAT UE tylko wtedy, gdy ma prefiks kraju (bez prefiksu nie wiadomo, czy to numer VAT UE); pozostałe — numer krajowy.
+        // Polska — NIP; kraj UE — numer VAT UE, gdy ma prefiks kraju; bez prefiksu nie wiadomo, czy to numer VAT UE, więc pyta o to plan (ADR-112); pozostałe — numer krajowy.
         var number = x.Has("NIPBK") ? x["NIPBK"] : x["NIP"];
         var compact = Compact(number);
         var prefix = country == "GR" ? "EL" : country;
         var isVatEu = country is not (null or "PL") && TaxSchemeSeed.VatEuPrefixes.Contains(prefix!) && compact.StartsWith(prefix!, StringComparison.Ordinal);
         var taxId = isVatEu ? null : Checked("TaxId", number);
         var vatEuId = isVatEu ? Checked("VatEuId", compact) : null;
+        var suggested = !isVatEu && taxId is not null && ContractorNumberRepair.WithVatEuPrefix(country, number) is { } prefixed
+            && check("VatEuId", prefixed, country!) is { Item1: { } valid, Item2: null } ? valid : null;
         // Przy urzędzie skarbowym stary program trzyma w polu PESEL czterocyfrowy kod urzędu (ustalenie właściciela 2026-12-19) — to nie jest numer osoby.
         var office = taxOffices.TryGetValue(x["PESEL"], out var officeName) ? $"Kod urzędu skarbowego: {x["PESEL"]} ({officeName})" : null;
         if (office is not null) remarks.Add($"W polu PESEL jest kod urzędu skarbowego {x["PESEL"]} — zapisze się w uwagach kontaktu, a nie jako PESEL.");
@@ -96,7 +100,8 @@ public static class LegacyContractors
             else remarks.Add("Rachunek bankowy o niepoprawnym numerze pominięto.");
         }
         return new(key, Hash(x, history, accounts), name, Text(x["NAZWA_SKR"])?.ToUpperInvariant() ?? "", country, country is null ? countryKey : null,
-            taxId, vatEuId, Checked("Regon", x["REGON"]), Checked("Krs", x["KRS"]), pesel, x["J"] != "N", names, [.. addresses], [.. bank], Contact(x, office), [.. warnings.Distinct()], [.. remarks.Distinct()]);
+            taxId, vatEuId, Checked("Regon", x["REGON"]), Checked("Krs", x["KRS"]), pesel, x["J"] != "N", names, [.. addresses], [.. bank], Contact(x, office), [.. warnings.Distinct()], [.. remarks.Distinct()])
+        { SuggestedVatEuId = suggested };
     }
 
     // Historia z DKA: wpisy z datą to kolejne wersje, a ostatni musi zgadzać się z bieżącą kartą. Inaczej nie wiadomo, od kiedy co obowiązywało — zostaje sama karta.

@@ -56,7 +56,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         // Kontrahentów spoza zakresu lat nie ma na liście i nikt nie czeka na decyzję o nich; przeniesieni wcześniej zostają.
         var moved = links.Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
         if (scope is not null) sources = [.. sources.Where(x => scope.Contains(x.Key) || moved.Contains(x.Key))];
-        var decisions = await db.LegacyContractorDecisions.AsNoTracking().ToDictionaryAsync(x => x.SourceKey, x => new LegacyContractorChoice(x.Action, x.ContractorId, x.SameAsKey, x.Code), StringComparer.Ordinal, ct);
+        var decisions = await db.LegacyContractorDecisions.AsNoTracking().ToDictionaryAsync(x => x.SourceKey, x => new LegacyContractorChoice(x.Action, x.ContractorId, x.SameAsKey, x.Code, x.IsVatEu), StringComparer.Ordinal, ct);
         var plans = LegacyContractorPlanner.Plan(sources, known, links, decisions);
         // Skrót planu: to, co użytkownik widzi i zatwierdza. Zmiana kartoteki, decyzji albo danych źródłowych daje inny skrót.
         var token = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(plans.Select(x => new { x.Source.Key, Hash = Convert.ToHexString(x.Source.Hash), x.Source.CountryCode, x.State, x.Choice, x.Proposal, x.MovedTo }), Json))));
@@ -67,8 +67,10 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
     {
         var names = state.Plans.ToDictionary(x => x.Source.Key, x => x.Source.Name, StringComparer.Ordinal);
         string Existing(int id) => state.Known.GetValueOrDefault(id) is { } x ? x.Code is null ? x.Name : $"{x.Code} — {x.Name}" : $"kontrahent {id}";
-        string Text(LegacyContractorChoice x) => x.Action switch
+        string Text(LegacyContractorChoice x, LegacyContractor source) => x.Action switch
         {
+            LegacyContractorActions.Create when x.IsVatEu == true => $"Nowy kontrahent — numer VAT UE {source.SuggestedVatEuId}",
+            LegacyContractorActions.Create when x.IsVatEu == false => $"Nowy kontrahent — krajowy numer podatkowy {source.TaxId}",
             LegacyContractorActions.Create => "Nowy kontrahent",
             LegacyContractorActions.Link => $"Istniejący: {Existing(x.ContractorId ?? 0)}",
             LegacyContractorActions.SameAs => $"Ten sam co {x.SameAsKey} — {names.GetValueOrDefault(x.SameAsKey ?? "")}",
@@ -79,7 +81,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         string? Remark(LegacyContractorPlan x) => x.State == LegacyContractorStates.Skipped && state.Documents.GetValueOrDefault(x.Source.Key) is > 0 and var count
             ? $"{x.Remark} Jego dokumenty w starym programie ({count}) będą czekać: przywróć kontrahenta albo ich też nie przenoś." : x.Remark;
         return new([.. state.Plans.Select(x => new LegacyContractorRow(x.Source.Key, x.Source.Name, x.Source.ShortName, x.Source.Number, x.Source.CountryCode, x.State, x.Choice, x.Proposal,
-            [.. x.Options.Select(o => new LegacyContractorOption(o, Text(o)))], x.MovedTo is { } id ? Existing(id) : x.Choice is { } choice ? Text(choice) : "", Remark(x), x.IsDecided,
+            [.. x.Options.Select(o => new LegacyContractorOption(o, Text(o, x.Source)))], x.MovedTo is { } id ? Existing(id) : x.Choice is { } choice ? Text(choice, x.Source) : "", Remark(x), x.IsDecided,
             state.Documents.GetValueOrDefault(x.Source.Key), x.Source.CountryKey, x.Source.CountryKey is { } key ? CountryText(key) : null))], state.Token);
     }
 
@@ -137,7 +139,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
             // Tylko możliwości pokazane na liście: nowy, istniejący o tym numerze albo nazwie, ten sam co inny kontrahent starego programu, „nie przenoś”.
             if (!plan.Options.Contains(choice with { Code = null })) throw Error(400, "validation_failed", $"Kontrahent {key}: wybierz jedną z możliwości z listy.");
             if (row is null) db.LegacyContractorDecisions.Add(row = new LegacyContractorDecision { SourceKey = key });
-            (row.Action, row.ContractorId, row.SameAsKey, row.Code) = (choice.Action, choice.ContractorId, choice.SameAsKey, code);
+            (row.Action, row.ContractorId, row.SameAsKey, row.Code, row.IsVatEu) = (choice.Action, choice.ContractorId, choice.SameAsKey, code, choice.IsVatEu);
             changed.Add((row, before));
         }
         await db.SaveChangesAsync(ct);
@@ -148,7 +150,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         return result;
     }
 
-    private static string Snapshot(LegacyContractorDecision x) => JsonSerializer.Serialize(new { x.SourceKey, x.Action, x.ContractorId, x.SameAsKey, x.Code }, Json);
+    private static string Snapshot(LegacyContractorDecision x) => JsonSerializer.Serialize(new { x.SourceKey, x.Action, x.ContractorId, x.SameAsKey, x.Code, x.IsVatEu }, Json);
 
     // Przenosi gotowych (z Keys — tylko wskazanych); czekający na decyzję albo kraj zostają. Powtórzone żądanie nie utworzy drugiego kontrahenta — po przeniesieniu
     // zmienia się skrót planu. „Ten sam co” wskazanego idzie z nim: bez tamtego nie wiadomo, do kogo go dołączyć.
@@ -186,7 +188,8 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         var created = new List<(LegacyContractor Source, Contractor Row)>();
         foreach (var (source, choice) in ready.Where(x => x.Choice!.Action == LegacyContractorActions.Create).Select(x => (x.Source, x.Choice!)))
         {
-            var row = new Contractor(choice.Code, source.Names[0].Name, source.CountryCode!, source.TaxId, source.VatEuId);
+            var (taxId, vatEuId) = choice.IsVatEu == true ? (null, source.SuggestedVatEuId) : (source.TaxId, source.VatEuId);
+            var row = new Contractor(choice.Code, source.Names[0].Name, source.CountryCode!, taxId, vatEuId);
             row.SetStandardIdentifiers(source.Regon, source.Krs, null, source.Pesel);
             if (!source.IsActive) row.Update(row.Code, row.Name, row.CountryCode, false);
             db.Contractors.Add(row);

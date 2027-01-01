@@ -10,7 +10,7 @@ public sealed record LegacyContractorPlan(LegacyContractor Source, string State,
     LegacyContractorChoice[] Options, string? Remark, bool IsDecided, int? MovedTo);
 
 // ADR-080 §4.4 i §9 pkt 3: co zrobić z każdym kontrahentem starego programu. Bez EF. Do decyzji użytkownika trafia tylko to, czego nie rozstrzyga numer:
-// kilku kontrahentów o tym samym numerze, ta sama nazwa bez numeru oraz kod powtórzony albo zajęty. Pozostali są gotowi do przeniesienia.
+// kilku kontrahentów o tym samym numerze, ta sama nazwa bez numeru, numer z kraju UE bez prefiksu oraz kod powtórzony albo zajęty. Pozostali są gotowi do przeniesienia.
 public static class LegacyContractorPlanner
 {
     private sealed class Item(LegacyContractor source)
@@ -59,13 +59,15 @@ public static class LegacyContractorPlanner
             var same = item.Numbers.SelectMany(n => knownNumbers[n]).DistinctBy(x => x.Id).OrderBy(x => x.Id).ToArray();
             var named = knownNames[item.Name].Except(same).ToArray();
             var others = item.Numbers.SelectMany(n => numbers[n]).Concat(names[item.Name]).Where(x => x != item).Distinct().OrderBy(x => x.Source.Key, StringComparer.Ordinal).ToArray();
-            item.Options = [new(LegacyContractorActions.Create), .. same.Concat(named).Take(20).Select(x => new LegacyContractorChoice(LegacyContractorActions.Link, x.Id)),
+            LegacyContractorChoice[] create = item.Source.SuggestedVatEuId is null ? [new(LegacyContractorActions.Create)]
+                : [new(LegacyContractorActions.Create, IsVatEu: true), new(LegacyContractorActions.Create, IsVatEu: false)];
+            item.Options = [.. create, .. same.Concat(named).Take(20).Select(x => new LegacyContractorChoice(LegacyContractorActions.Link, x.Id)),
                 .. others.Take(20).Select(x => new LegacyContractorChoice(LegacyContractorActions.SameAs, SameAsKey: x.Source.Key)), skip];
             if (decisions.TryGetValue(item.Source.Key, out var decision))
             {
                 var isValid = decision.Action switch
                 {
-                    LegacyContractorActions.Create => true,
+                    LegacyContractorActions.Create => decision.IsVatEu is null == item.Source.SuggestedVatEuId is null,
                     LegacyContractorActions.Link => byId.ContainsKey(decision.ContractorId ?? -1),
                     LegacyContractorActions.SameAs => decision.SameAsKey != item.Source.Key && byKey.TryGetValue(decision.SameAsKey ?? "", out var target) && !target.IsSkipped
                         && decisions.GetValueOrDefault(target.Source.Key)?.Action != LegacyContractorActions.SameAs,
@@ -142,6 +144,13 @@ public static class LegacyContractorPlanner
         {
             item.Reasons.Add("Brak numeru podatkowego, a w Vatowcu jest już kontrahent o tej nazwie.");
             if (named.Length == 1) item.Proposal = new(LegacyContractorActions.Link, named[0].Id);
+            return;
+        }
+        // ADR-112: kraj UE i numer bez prefiksu. Program proponuje numer VAT UE, bo pasuje do wzoru kraju, ale sam tego nie zakłada — może to być krajowy numer podatkowy.
+        if (item.Source.SuggestedVatEuId is { } number)
+        {
+            item.Proposal = new(LegacyContractorActions.Create, IsVatEu: true);
+            item.Reasons.Add($"Numer {item.Source.TaxId} nie ma prefiksu kraju ({item.Source.CountryCode}). Wybierz, czy to numer VAT UE ({number}), czy krajowy numer podatkowy.");
             return;
         }
         item.Choice = new(LegacyContractorActions.Create);

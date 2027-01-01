@@ -7,7 +7,7 @@ namespace Vatowiec.Desktop.ViewModels;
 public sealed partial class ContractorCardViewModel
 {
     // Kolejność zakładek karty (SelectedIndex w oknie).
-    public const int MainTab = 0, AddressesTab = 1, ContactsTab = 2, BankTab = 3, NameHistoryTab = 4, FinanceTab = 5, VerificationsTab = 6, ChangesTab = 7;
+    public const int MainTab = 0, AddressesTab = 1, ContactsTab = 2, BankTab = 3, NameHistoryTab = 4, FinanceTab = 5, VerificationsTab = 6, ChangesTab = 7, NumberRepairTab = 8;
     private int tab;
     private bool previewTabChosen;
     private DetailEditor? detailEditor;
@@ -29,7 +29,7 @@ public sealed partial class ContractorCardViewModel
             if (value == tab || busy) return;
             if (IsContractorReadOnly) previewTabChosen = true;
             void Switch() => _ = EnterTab(value);
-            if (finance?.HasFinanceChanges == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName)) host.RequestDiscard(Switch);
+            if (finance?.HasFinanceChanges == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || numberRepair?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName)) host.RequestDiscard(Switch);
             else Switch();
         }
     }
@@ -49,10 +49,13 @@ public sealed partial class ContractorCardViewModel
         nameHistory = tab == NameHistoryTab && HasSavedContractor && editor is not null
             ? new ContractorNameHistoryViewModel(api, companyId, editor.Id, CanModifyContractor, host.Run, host.Report, RefreshContractorAfterNameChange, () => ArrangeHistory())
             : null;
+        numberRepair = tab == NumberRepairTab && CanRepairNumber && editor is not null
+            ? new ContractorNumberRepairViewModel(api, companyId, editor.Id, editor.RowVersion!, host, NumberRepaired) : null;
         host.ChangedAll();
         if (!HasSavedContractor) return Task.CompletedTask;
         return tab switch
         {
+            NumberRepairTab when numberRepair is not null => numberRepair.Load(),
             AddressesTab or ContactsTab or BankTab => LoadDetails(),
             NameHistoryTab when nameHistory is not null => LoadNames(nameHistory),
             FinanceTab when finance is not null => finance.LoadFinance(),
@@ -73,6 +76,27 @@ public sealed partial class ContractorCardViewModel
     private ContractorNameHistoryViewModel? nameHistory;
     public ContractorNameHistoryViewModel? NameHistory => nameHistory;
     public bool IsNameHistoryTab => tab == NameHistoryTab;
+
+    // ADR-112: naprawa numeru kontrahenta z dokumentami — zakładka widoczna tylko po „Napraw numer…”.
+    private ContractorNumberRepairViewModel? numberRepair;
+    public ContractorNumberRepairViewModel? NumberRepair => numberRepair;
+    public bool IsNumberRepairTab => tab == NumberRepairTab;
+    public bool CanRepairNumber => CanEditContractors && editor is { IsNew: false, HasDocuments: true, Id: not 0 };
+    private async Task NumberRepaired(ContractorNumberRepairResult result)
+    {
+        if (editor is not { IsNew: false } current) return;
+        numberRepair = null;
+        var row = await api.Contractor(companyId, current.Id);
+        CheckContractorCompany(row);
+        // Niezapisane zmiany danych głównych zostają w formularzu; ich zapis pokaże konflikt wersji.
+        if (!current.IsDirty) { editor = new ContractorEditor(row); ObserveIdentifierEdits(); }
+        access.Saved(row);
+        tab = contractorReadOnly ? AddressesTab : MainTab;
+        host.ChangedAll();
+        host.Report($"Poprawiono numer kontrahenta. Dokumenty z nowym numerem: {result.Changed}, z dawnym: {result.Kept}, poprawione wpisy księgi: {result.LedgerEntries}."
+            + (current.IsDirty ? " Dane główne mają niezapisane zmiany — przy ich zapisie program pokaże konflikt wersji." : ""));
+        if (IsDetailTab) await LoadDetailRows();
+    }
 
     // ADR-031: zakładka „Finanse” — model powstaje przy wejściu na nią i znika przy zmianie zakładki (§12 krok 9).
     private ContractorFinanceViewModel? finance;

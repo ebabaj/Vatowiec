@@ -663,6 +663,7 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | ORG-012 | Indywidualne warunki finansowe Sale/Purchase, sposoby płatności i wielowalutowe limity kontrahenta | P1 |
 | ORG-013 | Dokumenty kontrahenta na jego karcie, historia kontaktów (data, rodzaj, notatka) i przypomnienia o terminie — odłożone, projekt: [ADR-097](docs/adr/ADR-097-dokumenty-i-historia-kontaktow-kontrahenta.md) | P1 |
 | ORG-014 | Pola własne: administrator definiuje dowolną liczbę dodatkowych pól (tekst, kwota, data, wybór z listy) dokumentów, pozycji i wszystkich kartotek oraz ewidencji; edycja w komórkach, filtrowanie, sortowanie, wyszukiwanie i zapis do arkusza — wdrożone 2026-12-30, [ADR-089 §12](docs/adr/ADR-089-definicje-plikow-jpk.md), [instrukcja](docs/pola-wlasne.md) | P1 |
+| ORG-015 | Naprawa NIP i numeru VAT UE kontrahenta z dokumentami: podgląd skutków, wybór dokumentów, dawny numer na dokumentach zamkniętych i wysłanych — wdrożone, [ADR-112](docs/adr/ADR-112-naprawa-numeru-kontrahenta.md) | P1 |
 
 ### 6.2. Dokumenty i fakturowanie
 

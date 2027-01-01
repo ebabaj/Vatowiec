@@ -31,6 +31,8 @@ public sealed class LegacyContractorDecision : ITrackedEntity
     public int? ContractorId { get; set; }
     public string? SameAsKey { get; set; }
     public string? Code { get; set; }
+    // ADR-112: numer z kraju UE bez prefiksu — true: numer VAT UE, false: krajowy numer podatkowy; null — pytanie nie dotyczy kontrahenta.
+    public bool? IsVatEu { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];

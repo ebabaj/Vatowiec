@@ -90,6 +90,9 @@ public static class TaxSchemeSeed
     public static readonly IReadOnlySet<string> VatEuPrefixes =
         Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!).ToHashSet(StringComparer.Ordinal);
 
+    // Prefiks numerów VAT UE kraju (Grecja — EL) albo null, gdy kraj nie nadaje numerów VAT UE.
+    public static string? VatEuPrefix(string? country) => (country == "GR" ? "EL" : country) is { } prefix && VatEuPrefixes.Contains(prefix) ? prefix : null;
+
     public static TaxIdentifierScheme[] Rules()
     {
         (string Country, string Prefix, string Pattern)[] formats = [

@@ -40,7 +40,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
                                       where p.DocumentId == documentId && r.Code == role
                                       orderby p.Id
                                       select (int?)p.ContractorId).FirstOrDefaultAsync(ct);
-            if (contractorId is { } id && (await DocumentStore.PartyViews(db, [id], document.IssueDate, ct)).FirstOrDefault() is { } view)
+            if (contractorId is { } id && (await DocumentStore.PartyViews(db, [id], document.IssueDate, ct, documentId)).FirstOrDefault() is { } view)
                 counterparty = new KpirCounterparty(view.CountryCode, view.TaxId, view.VatEuId, view.Name, view.Address);
         }
         var purchaseEntries = await db.VatRegisterEntries.AsNoTracking()

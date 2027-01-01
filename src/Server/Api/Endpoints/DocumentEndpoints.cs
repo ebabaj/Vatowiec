@@ -181,7 +181,7 @@ public static class DocumentEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value.ContractorIds is null || value.ContractorIds.Length > 20) return Invalid(new() { ["contractorIds"] = ["Podaj od 0 do 20 kontrahentów."] });
-        return Results.Ok(await PartyViews(access.Context, value.ContractorIds, value.IssueDate, http.RequestAborted));
+        return Results.Ok(await PartyViews(access.Context, value.ContractorIds, value.IssueDate, http.RequestAborted, value.DocumentId));
     }
 
     private static IResult Conflict(DocumentResponse? current) => Results.Json(new

@@ -254,6 +254,9 @@ drukuje tylko pod warunkiem `wydruk.stopka`; ustawienie całej instalacji ma wy�
 **Uwagi użytkowniczki 0.2.7 (polecenie właściciela 2027-01-01):** dziesięć punktów według priorytetów; w tym zakresie agent sam robi commit i push po każdym punkcie, **bez wydania**.
 **Cena za wartością (ADR-092 §11.31):** cenę jednostkową po zmianie wartości pozycji przelicza wyłącznie `DocumentAmounts.FollowPrice`, przy każdej ilości, z rabatem i w korekcie; pustej ceny nie wpisuje, a przy odczycie
 i imporcie niczego nie liczy.
+**Numery kontrahenta z dokumentami (ADR-112, instrukcja [docs/contractors.md](docs/contractors.md)):** blokada z ADR-062 zostaje; NIP i numer VAT UE tego samego podmiotu poprawia wyłącznie `ContractorNumberRepairService`
+(„Napraw numer…”), po podglądzie skutków. Dokument, którego naprawa nie zmienia (poza zakresem, zamknięty okres, wysłany z programu do KSeF), zachowuje dawny numer w `doc.DocumentPartyNumbers`, a numer strony dokumentu
+podaje wyłącznie `KeptPartyNumbers` (w SQL ta sama reguła w `DocumentTableQuery` i `VatEntryTableQuery`) — nowy odczyt numeru na dokumencie musi jej użyć. W imporcie numer z kraju UE bez prefiksu jest pytaniem do użytkownika, nigdy założeniem.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

@@ -635,3 +635,9 @@ Polecenie właściciela 2026-12-30: „Zapewnij import pól CEL i MIEJSCE ze sta
 - Miejsce pozycji, której import nie przenosi (bez nazwy albo bez kwoty), jest podane w uwadze dokumentu.
 - Dokument przeniesiony przed tą zmianą nie staje się „zmieniony w starym programie” przez same te pola.
 - „Miejsce” środka trwałego trafia jak dotąd do zwykłego pola karty środka.
+
+### 10.16. Numer z kraju UE bez prefiksu — wdrożone 2027-01-01
+
+Numer kontrahenta z UE zapisany w starym programie bez prefiksu kraju trafiał do pola „NIP / nr podatkowy”. Gdy po dodaniu prefiksu pasuje do wzoru numeru VAT UE, kontrahent jest teraz
+„do decyzji” z propozycją „numer VAT UE”; zatwierdza ją użytkownik (`legacy.ContractorDecisions.IsVatEu`). Kontrahentów przeniesionych wcześniej poprawia się na karcie. Reguła:
+[ADR-112](ADR-112-naprawa-numeru-kontrahenta.md).

@@ -142,7 +142,8 @@ public static partial class DocumentTableQuery
                    InVatRegister = db.VatRegisterEntries.Any(e => e.DocumentId == d.Id),
                    InLedger = db.KpirEntries.Any(e => e.DocumentId == d.Id) || db.RevenueEntries.Any(e => e.DocumentId == d.Id),
                    CounterpartyCode = contractor!.Code,
-                   CounterpartyTaxId = contractor.TaxId,
+                   CounterpartyTaxId = db.DocumentPartyNumbers.Any(n => n.DocumentId == d.Id && n.ContractorId == party)
+                       ? db.DocumentPartyNumbers.Where(n => n.DocumentId == d.Id && n.ContractorId == party).Select(n => n.TaxId).FirstOrDefault() : contractor.TaxId,
                    CounterpartyCountry = contractor.CountryCode,
                    CounterpartyStreet = address!.Street,
                    CounterpartyBuildingNo = address.BuildingNo,

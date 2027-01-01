@@ -85,7 +85,7 @@ public static class LegacyContractorActions
 
 // Decyzja o kontrahencie: nowy, połączenie z istniejącym (ContractorId) ten sam co inny kontrahent starego programu (SameAsKey) albo „nie przenoś”.
 // Code — kod w kartotece; null — bez kodu. Documents w wierszu — liczba jego dokumentów w starym programie.
-public sealed record LegacyContractorChoice(string Action, int? ContractorId = null, string? SameAsKey = null, string? Code = null);
+public sealed record LegacyContractorChoice(string Action, int? ContractorId = null, string? SameAsKey = null, string? Code = null, bool? IsVatEu = null);
 
 public sealed record LegacyContractorOption(LegacyContractorChoice Choice, string Text);
 

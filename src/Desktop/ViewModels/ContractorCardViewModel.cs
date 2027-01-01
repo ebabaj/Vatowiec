@@ -220,7 +220,7 @@ public sealed partial class ContractorCardViewModel : INotifyPropertyChanged
     }
 
     // Niezapisane zmiany karty (bez układów tabel i innych ekranów okna).
-    public bool HasCardChanges => editor?.IsDirty == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || OwnInputs.Any(x => x.IsChanged) ||
+    public bool HasCardChanges => editor?.IsDirty == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || numberRepair?.IsDirty == true || OwnInputs.Any(x => x.IsChanged) ||
         finance?.HasFinanceChanges == true || !string.IsNullOrEmpty(NewAddressTypeName);
 
     private void CheckContractorCompany(ContractorResponse row)

@@ -161,6 +161,27 @@ Ta podstawowa kontrola nie sprawdza sumy kontrolnej, kraju, białej listy ani
 innego rejestru. Jej przejście ani potwierdzenie ostrzeżenia nie oznacza,
 że rachunek jest prawidłowy lub został zweryfikowany urzędowo.
 
+## Naprawa numeru
+
+NIP i numeru VAT UE kontrahenta, który ma już dokumenty, nie zmienisz w tabeli ani w formularzu. Inny numer to zwykle inny podmiot, więc wtedy załóż nowego kontrahenta. Jeżeli to
+**ten sam podmiot**, a numer jest w złym polu (np. po imporcie ze starego programu) albo ma błąd, użyj operacji **Napraw numer…** na karcie kontrahenta.
+
+1. Wpisz właściwe numery. Gdy numer z pola NIP wygląda na numer VAT UE bez liter kraju, program sam go proponuje, np. `DE123456789`.
+2. Wybierz zakres:
+   - **tylko kartoteka** — wszystkie dotychczasowe dokumenty zostają przy dawnym numerze,
+   - **wszystkie dokumenty, które można poprawić**,
+   - **dokumenty wystawione od wskazanego dnia**.
+3. Możesz kliknąć **Sprawdź w VIES**, żeby upewnić się, że numer jest aktywny.
+4. Kliknij **Pokaż skutki**. Zobaczysz stary i nowy numer, liczbę dokumentów, ich listę oraz skutki dla JPK_VAT, VAT-UE, księgi i KSeF. Nic nie jest jeszcze zapisane.
+5. Gdy zmieniają się same znaki numeru, potwierdź, że to ten sam podmiot, i napisz, skąd to wiadomo.
+6. Kliknij **Zapisz naprawę**.
+
+**Dawny numer zachowują** dokumenty z zamkniętych miesięcy i wysłane z programu do KSeF. Oryginały faktur z KSeF, wytworzone pliki i kwoty się nie zmieniają. Jeżeli plik za jakiś miesiąc
+jest już wysłany z dawnym numerem, program go wymieni — sprawdź wtedy, czy potrzebna jest korekta.
+
+Do zmiany samej karty wystarczy prawo do edycji kontrahentów, a do zmiany dokumentów potrzebne jest też prawo do ich edycji. Numerów własnej firmy i IDWew w ten sposób nie poprawisz.
+Zasady: [ADR-112](adr/ADR-112-naprawa-numeru-kontrahenta.md).
+
 ## Klawiatura, szkice i konflikty
 
 Tab/Shift+Tab przechodzi po kontrolkach. Ctrl+N tworzy w aktywnej kartotece,

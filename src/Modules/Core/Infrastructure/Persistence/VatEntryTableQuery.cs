@@ -62,7 +62,8 @@ public sealed class VatEntryTableQuery(CompanyDbContext db, OwnField[]? own = nu
             DocumentNumber = d.Number ?? d.InternalNumber,
             CounterpartyId = party,
             CounterpartyName = partyName,
-            CounterpartyTaxId = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.TaxId).FirstOrDefault(),
+            CounterpartyTaxId = party == null ? null : db.DocumentPartyNumbers.Any(n => n.DocumentId == d.Id && n.ContractorId == party)
+                ? db.DocumentPartyNumbers.Where(n => n.DocumentId == d.Id && n.ContractorId == party).Select(n => n.TaxId).FirstOrDefault() : db.Contractors.Where(c => c.Id == party).Select(c => c.TaxId).FirstOrDefault(),
             CounterpartyCode = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.Code).FirstOrDefault(),
             CounterpartyCountry = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.CountryCode).FirstOrDefault(),
             KsefNumber = d.KsefNumber,

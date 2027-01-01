@@ -188,6 +188,20 @@ internal sealed class DocumentPartyConfiguration : IEntityTypeConfiguration<Docu
     }
 }
 
+internal sealed class DocumentPartyNumberConfiguration : IEntityTypeConfiguration<DocumentPartyNumber>
+{
+    public void Configure(EntityTypeBuilder<DocumentPartyNumber> b)
+    {
+        b.ToTable("DocumentPartyNumbers", "doc");
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.TaxId).HasMaxLength(100);
+        b.Property(x => x.VatEuId).HasMaxLength(100);
+        b.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<Contractor>().WithMany().HasForeignKey(x => x.ContractorId).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.DocumentId, x.ContractorId }).IsUnique();
+    }
+}
+
 internal sealed class DocumentPartyRoleConfiguration : IEntityTypeConfiguration<DocumentPartyRole>
 {
     public void Configure(EntityTypeBuilder<DocumentPartyRole> b)

@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence.Files;
 using Vatowiec.SharedContracts;
 
@@ -90,6 +91,7 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         var partyIds = rows.Where(x => x.Party != null).Select(x => x.Party!.Value).Distinct().ToList();
         var parties = await db.Contractors.AsNoTracking().Where(x => partyIds.Contains(x.Id))
             .Select(x => new { x.Id, x.CountryCode, x.TaxId, x.VatEuId }).ToDictionaryAsync(x => x.Id, ct);
+        var kept = await KeptPartyNumbers.Read(db, rows.Select(x => x.DocumentId), ct);
         var amounts = (await (from a in db.VatRegisterAmounts.AsNoTracking()
                               join e in selected on a.EntryId equals e.Id
                               select new { a.EntryId, a.Field, a.Amount }).ToListAsync(ct)).ToLookup(x => x.EntryId);
@@ -99,9 +101,10 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         return [.. rows.Select(x =>
         {
             var party = x.Party is { } id ? parties.GetValueOrDefault(id) : null;
+            var old = party is null ? null : kept.Of(x.DocumentId, party.Id);
             var sums = amounts[x.Id].GroupBy(a => a.Field, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(a => a.Amount), StringComparer.Ordinal);
             return new JpkV7Entry(x.Id, x.DocumentId, x.Register, x.Period, x.EventKind, x.IssueDate, x.SaleDate, x.ReceivedDate, party?.CountryCode,
-                party?.TaxId, party?.VatEuId, x.Name, x.Number, x.KsefMarker, x.KsefNumber, x.JpkNoKsefMarker, [.. markers[x.Id]], sums,
+                old is null ? party?.TaxId : old.TaxId, old is null ? party?.VatEuId : old.VatEuId, x.Name, x.Number, x.KsefMarker, x.KsefNumber, x.JpkNoKsefMarker, [.. markers[x.Id]], sums,
                 x.PaymentDueDate, x.PaidDate, x.Party);
         })];
     }

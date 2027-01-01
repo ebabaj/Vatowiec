@@ -36,6 +36,9 @@ kontrahenta, zwarty podgląd), ADR-060 (zapis pozycji adresu z audytem).
    `HasDocuments` (lista, pojedynczy kontrahent, wynik zapisu).
 6. Blokada nie zastępuje kontroli po stronie serwera — serwer sprawdza dokumenty przy każdym zapisie
    (`ContractorIdentityLock`, w transakcji zapisu).
+7. **Uzupełnienie 2027-01-01 ([ADR-112](ADR-112-naprawa-numeru-kontrahenta.md)):** błędny numer *tego samego* podmiotu poprawia
+   osobna operacja „Napraw numer…” na karcie, z podglądem skutków i wyborem dokumentów. Blokada w pozostałych miejscach się nie zmienia,
+   a inny podmiot to nadal nowy kontrahent.
 
 ## 2. Stałe ostrzeżenie zapisanego numeru
 

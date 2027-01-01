@@ -8,6 +8,10 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **Naprawa NIP i numeru VAT UE kontrahenta z dokumentami.** Na karcie kontrahenta jest operacja „Napraw numer…”. Przenosi numer wpisany w złe pole (np. numer VAT UE z pola NIP po imporcie)
+  albo poprawia błędny. Wybierasz, czy zmienić tylko kartotekę, wszystkie dokumenty, czy dokumenty od wskazanej daty. Przed zapisem widać, ile dokumentów się zmieni i co to znaczy dla
+  JPK_VAT, VAT-UE i księgi. Dokumenty z zamkniętych miesięcy i wysłane do KSeF zachowują dawny numer. [Instrukcja](docs/contractors.md#naprawa-numeru).
+- **Import ze starego VATowca pyta o numery z UE bez prefiksu.** Zamiast wpisywać taki numer w pole NIP, program proponuje numer VAT UE, a Ty to zatwierdzasz.
 - **Cena jednostkowa idzie za wpisaną wartością.** Gdy zmienisz wartość netto albo brutto pozycji, program przeliczy też jej cenę jednostkową: przy dowolnej ilości, z rabatem
   i w korektach, tak samo w formularzu i w tabeli. Dotąd po zmianie wartości brutto cena netto zostawała stara. Zapisanych dokumentów program sam nie przelicza.
 - **Ryczałt wszystkich wspólników w jednej tabeli.** Ekran „Ryczałt” ma teraz pozycję „Wszyscy podatnicy”, tak jak zaliczki. Obok siebie widać udział każdej osoby, przychody i najem za

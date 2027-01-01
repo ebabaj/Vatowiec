@@ -175,6 +175,10 @@ public interface IVatowiecApiClient : IDisposable
     Task<ContractorChangesResponse> ContractorChanges(Guid companyId, int contractorId, int offset, int limit) => Task.FromResult(new ContractorChangesResponse(contractorId, [], false));
     Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) => throw new NotSupportedException();
     Task<ContractorNameItem> SaveContractorName(Guid companyId, int contractorId, int? nameId, ContractorNameWriteRequest value) => throw new NotSupportedException();
+    // ADR-112: naprawa numeru kontrahenta z dokumentami.
+    Task<ContractorNumberRepairStart> NumberRepairStart(Guid companyId, int contractorId) => throw new NotSupportedException();
+    Task<ContractorNumberRepairPreview> NumberRepairPreview(Guid companyId, int contractorId, ContractorNumberRepairRequest value) => throw new NotSupportedException();
+    Task<ContractorNumberRepairResult> RepairNumber(Guid companyId, int contractorId, ContractorNumberRepairRequest value) => throw new NotSupportedException();
     Task<AddressTypeResponse> AddAddressType(Guid companyId, AddressTypeWriteRequest value) => throw new NotSupportedException();
     Task<ContractorResponse[]> ParentCandidates(Guid companyId, string search, int excludeId, int offset = 0) => Task.FromResult<ContractorResponse[]>([]);
     Task<ContractorResponse[]> Children(Guid companyId, int parentId, int offset = 0) => Task.FromResult<ContractorResponse[]>([]);
@@ -1174,6 +1178,12 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Write<ContractorNameImpactResponse>($"api/v1/companies/{companyId}/contractors/{contractorId}/names/impact", value, false);
     public Task<ContractorNameItem> SaveContractorName(Guid companyId, int contractorId, int? nameId, ContractorNameWriteRequest value) =>
         Write<ContractorNameItem>($"api/v1/companies/{companyId}/contractors/{contractorId}/names" + (nameId is { } id ? $"/{id}" : ""), value, nameId.HasValue);
+    public Task<ContractorNumberRepairStart> NumberRepairStart(Guid companyId, int contractorId) =>
+        Get<ContractorNumberRepairStart>($"api/v1/companies/{companyId}/contractors/{contractorId}/number-repair");
+    public Task<ContractorNumberRepairPreview> NumberRepairPreview(Guid companyId, int contractorId, ContractorNumberRepairRequest value) =>
+        Write<ContractorNumberRepairPreview>($"api/v1/companies/{companyId}/contractors/{contractorId}/number-repair/preview", value, false);
+    public Task<ContractorNumberRepairResult> RepairNumber(Guid companyId, int contractorId, ContractorNumberRepairRequest value) =>
+        Write<ContractorNumberRepairResult>($"api/v1/companies/{companyId}/contractors/{contractorId}/number-repair", value, false);
     public Task<AddressTypeResponse> AddAddressType(Guid companyId, AddressTypeWriteRequest value) => Write<AddressTypeResponse>($"api/v1/companies/{companyId}/address-types", value, false);
     public Task<ContractorResponse[]> ParentCandidates(Guid companyId, string search, int excludeId, int offset = 0) =>
         Post<ContractorResponse[]>($"api/v1/companies/{companyId}/contractors/search", new ContractorSearchRequest(search, ExcludeId: excludeId, Offset: offset, Limit: 51));
