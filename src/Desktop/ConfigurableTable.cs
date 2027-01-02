@@ -246,7 +246,7 @@ public sealed class ConfigurableTable : Grid
             if (!e.TryGetPosition(this, out Point _)) { e.Handled = true; OpenHeaderMenu(showColumns: true); }
             else if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) is { } row) { e.Handled = true; OpenCellMenu(row, e.Source as Visual); }
         });
-        body.ScrollChanged += (_, _) => heading.Offset = new Vector(body.Offset.X, 0);
+        body.ScrollChanged += (_, _) => { heading.Offset = new Vector(body.Offset.X, 0); KeepRowsBarInView(); };
         heading.ScrollChanged += (_, _) =>
         {
             if (Math.Abs(body.Offset.X - heading.Offset.X) > 0.01) body.Offset = new Vector(heading.Offset.X, 0);
@@ -595,6 +595,19 @@ public sealed class ConfigurableTable : Grid
         if (localStates.Count == 0) return;
         localStates = new(StringComparer.Ordinal);
         foreach (var row in body.GetVisualDescendants().OfType<TableCells>()) row.Refresh();
+    }
+
+    // Lista wierszy ma szerokość wszystkich kolumn, więc jej pionowy suwak leżałby przy ostatniej kolumnie — w wąskim oknie
+    // poza ekranem. Suwak przesuwamy o tę część listy, która wystaje z prawej strony widoku.
+    private ScrollBar? rowsBar;
+    private void KeepRowsBarInView()
+    {
+        if (body.Content is not ListBox { Scroll: ScrollViewer rows }) return;
+        if (rowsBar?.TemplatedParent != rows)
+            rowsBar = rows.GetVisualDescendants().OfType<ScrollBar>().FirstOrDefault(x => x.TemplatedParent == rows && x.Orientation == Orientation.Vertical);
+        if (rowsBar is null) return;
+        var hidden = Math.Max(0, body.Extent.Width - body.Viewport.Width - body.Offset.X);
+        rowsBar.RenderTransform = hidden > 0 ? new TranslateTransform(-hidden, 0) : null;
     }
 
     // Pionowe przewijanie należy do listy wierszy (jej własny ScrollViewer), nie do nagłówka.

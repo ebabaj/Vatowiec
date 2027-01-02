@@ -277,6 +277,23 @@ public sealed class DesktopStartupSmokeTests
         window.Show(); await Settle();
         try
         {
+            // Zgłoszenie #21: w wąskim oknie pionowy suwak zostaje przy prawej krawędzi, także po przewinięciu w poziomie.
+            var viewer = (ScrollViewer)list.Scroll!;
+            var vertical = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(viewer).OfType<Avalonia.Controls.Primitives.ScrollBar>()
+                .Single(x => x.Orientation == Avalonia.Layout.Orientation.Vertical && x.TemplatedParent == viewer);
+            void AtRightEdge(string when)
+            {
+                var right = vertical.TranslatePoint(new Point(vertical.Bounds.Width, 0), window)!.Value.X;
+                Assert.True(vertical.IsVisible && vertical.Bounds.Width > 0 && Math.Abs(right - window.Bounds.Width) <= 2,
+                    $"{when}: pionowy suwak kończy się na {right:0.#}, okno ma szerokość {window.Bounds.Width:0.#}.");
+            }
+            AtRightEdge("Wąskie okno");
+            table.Body.Offset = new Vector(300, 0); await Settle(); AtRightEdge("Po przewinięciu w poziomie");
+            table.Body.Offset = new Vector(table.Body.Extent.Width, 0); await Settle(); AtRightEdge("Na końcu kolumn");
+            table.Body.Offset = default; await Settle(); AtRightEdge("Z powrotem na początku");
+            window.Width = 900; await Settle(); AtRightEdge("Po zmianie szerokości okna");
+            window.Width = 700; table.Zoom = 130; await Settle(); AtRightEdge("W powiększeniu");
+            table.Zoom = 100; await Settle(); AtRightEdge("Bez powiększenia");
             list.ScrollIntoView(rows.Length - 1); await Settle();
             var bar = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(table.Body).OfType<Avalonia.Controls.Primitives.ScrollBar>()
                 .Single(x => x.Orientation == Avalonia.Layout.Orientation.Horizontal && x.TemplatedParent == table.Body);
